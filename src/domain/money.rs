@@ -130,6 +130,102 @@ pub fn aplicar_descuento_bp(
     restar_centavos(base, monto_descuento)
 }
 
+fn factor_desde_bp(bp: BasisPoints) -> Result<Decimal, MoneyError> {
+    if bp.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "la tasa en basis points no puede ser negativa".to_string(),
+        ));
+    }
+    let fraccion = Decimal::from(bp.0)
+        .checked_div(Decimal::from(10_000_i64))
+        .ok_or(MoneyError::Overflow)?;
+    Decimal::ONE
+        .checked_add(fraccion)
+        .ok_or(MoneyError::Overflow)
+}
+
+/// Calcula el precio de venta en cascada multiplicativa continua:
+/// `costo_neto * (1 + flete) * (1 + ganancia) * (1 + iva)`,
+/// redondeando al final a la centena más cercana con Half-Up (`MidpointAwayFromZero`).
+pub fn calcular_precio_cascada_half_up(
+    costo_neto: Centavos,
+    flete: BasisPoints,
+    ganancia: BasisPoints,
+    iva: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    if costo_neto.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "el costo neto no puede ser negativo".to_string(),
+        ));
+    }
+    let f_flete = factor_desde_bp(flete)?;
+    let f_ganancia = factor_desde_bp(ganancia)?;
+    let f_iva = factor_desde_bp(iva)?;
+
+    let continuo = Decimal::from(costo_neto.0)
+        .checked_mul(f_flete)
+        .ok_or(MoneyError::Overflow)?
+        .checked_mul(f_ganancia)
+        .ok_or(MoneyError::Overflow)?
+        .checked_mul(f_iva)
+        .ok_or(MoneyError::Overflow)?;
+
+    let cien = Decimal::from(100_i64);
+    let redondeado = continuo
+        .checked_div(cien)
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .checked_mul(cien)
+        .ok_or(MoneyError::Overflow)?;
+    decimal_to_centavos(redondeado)
+}
+
+/// Calcula el `Costo Aterrizado` unitario en centavos: `costo_neto * (1 + flete) * (1 + iva)`,
+/// redondeado al centavo (`MidpointAwayFromZero`).
+pub fn calcular_costo_aterrizado(
+    costo_neto: Centavos,
+    flete: BasisPoints,
+    iva: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    if costo_neto.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "el costo neto no puede ser negativo".to_string(),
+        ));
+    }
+    let f_flete = factor_desde_bp(flete)?;
+    let f_iva = factor_desde_bp(iva)?;
+
+    let aterrizado = Decimal::from(costo_neto.0)
+        .checked_mul(f_flete)
+        .ok_or(MoneyError::Overflow)?
+        .checked_mul(f_iva)
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    decimal_to_centavos(aterrizado)
+}
+
+/// Calcula el subtotal facturado por el proveedor para un ítem (sin flete):
+/// `costo_neto * unidades * (1 + iva)`, redondeado al centavo (`MidpointAwayFromZero`).
+pub fn calcular_subtotal_proveedor_item(
+    costo_neto: Centavos,
+    unidades: i64,
+    iva: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    if costo_neto.0 < 0 || unidades <= 0 {
+        return Err(MoneyError::InvalidInput(
+            "el costo neto debe ser no negativo y las unidades mayores a cero".to_string(),
+        ));
+    }
+    let f_iva = factor_desde_bp(iva)?;
+    let subtotal = Decimal::from(costo_neto.0)
+        .checked_mul(Decimal::from(unidades))
+        .ok_or(MoneyError::Overflow)?
+        .checked_mul(f_iva)
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    decimal_to_centavos(subtotal)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,5 +298,65 @@ mod tests {
             sumar_centavos(Centavos(10_000), recargo).unwrap(),
             Centavos(11_500)
         );
+    }
+
+    #[test]
+    fn cascada_half_up_costo_aterrizado_y_subtotal_proveedor() {
+        // 10000 * 1.10 * 1.30 * 1.21 = 17303 -> Half-Up centena = 17300
+        assert_eq!(
+            calcular_precio_cascada_half_up(
+                Centavos(10_000),
+                BasisPoints(1000),
+                BasisPoints(3000),
+                BasisPoints(2100),
+            )
+            .unwrap(),
+            Centavos(17_300)
+        );
+
+        // 10000 * 1.00 * 1.25 * 1.10 = 13750 -> Half-Up centena = 13800
+        assert_eq!(
+            calcular_precio_cascada_half_up(
+                Centavos(10_000),
+                BasisPoints(0),
+                BasisPoints(2500),
+                BasisPoints(1000),
+            )
+            .unwrap(),
+            Centavos(13_800)
+        );
+
+        // Costo aterrizado Alfa: 10000 * 1.15 * 1.21 = 13915
+        assert_eq!(
+            calcular_costo_aterrizado(Centavos(10_000), BasisPoints(1500), BasisPoints(2100))
+                .unwrap(),
+            Centavos(13_915)
+        );
+        // Costo aterrizado Beta: 10500 * 1.00 * 1.21 = 12705
+        assert_eq!(
+            calcular_costo_aterrizado(Centavos(10_500), BasisPoints(0), BasisPoints(2100))
+                .unwrap(),
+            Centavos(12_705)
+        );
+
+        // Subtotal proveedor (sin flete): 10000 * 10 * 1.21 = 121000
+        assert_eq!(
+            calcular_subtotal_proveedor_item(Centavos(10_000), 10, BasisPoints(2100)).unwrap(),
+            Centavos(121_000)
+        );
+
+        assert!(matches!(
+            calcular_precio_cascada_half_up(
+                Centavos(-1),
+                BasisPoints(0),
+                BasisPoints(0),
+                BasisPoints(0)
+            ),
+            Err(MoneyError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            calcular_subtotal_proveedor_item(Centavos(100), 0, BasisPoints(0)),
+            Err(MoneyError::InvalidInput(_))
+        ));
     }
 }

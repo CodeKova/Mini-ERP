@@ -13,6 +13,12 @@ invariants:
     mode: "binary"
     timeout_ms: 180000
     enabled: true
+  - id: "no-float-domain-db"
+    description: "Rechaza cualquier ocurrencia de f32 o f64 en código de src/domain/** y src/db/**."
+    command: "node -e \"const fs=require('fs'),path=require('path');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.rs')?[path.join(d,e.name)]:[]);const hits=[];for(const dir of ['src/domain','src/db']){for(const f of walk(dir)){const lines=fs.readFileSync(f,'utf8').split(/\\r?\\n/);lines.forEach((l,i)=>{const code=l.replace(/\\/\\/.*$/,'');if(/\\bf(32|64)\\b/.test(code))hits.push(f+':'+(i+1)+': '+l.trim());});}}if(hits.length){console.error(hits.join('\\n'));process.exit(1);}console.log('OK: sin f32/f64 en src/domain ni src/db');\""
+    mode: "binary"
+    timeout_ms: 30000
+    enabled: true
 
 locked_paths_during_apply:
   - "specs-workspace/specs/**"

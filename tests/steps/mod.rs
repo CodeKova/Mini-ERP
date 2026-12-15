@@ -1,5 +1,6 @@
 pub mod auth_steps;
 pub mod caja_steps;
+pub mod compras_steps;
 pub mod money_steps;
 pub mod pedidos_steps;
 pub mod sqlite_steps;
@@ -72,6 +73,17 @@ pub struct ErpWorld {
     pub last_pedido_cobro_payload: Option<Value>,
     pub pedido_concurrent_results: Vec<(StatusCode, Value)>,
     pub pedido_op_statuses: Vec<StatusCode>,
+
+    // Compras, precios y proveedores
+    pub proveedor_id: Option<i64>,
+    pub proveedor_alfa_id: Option<i64>,
+    pub proveedor_beta_id: Option<i64>,
+    pub factura_compra_id: Option<i64>,
+    pub compra_idempotency_key: Option<String>,
+    pub compra_last_payload: Option<Value>,
+    pub pago_proveedor_last_payload: Option<Value>,
+    pub precio_cascada_calculado: Option<i64>,
+    pub comparador_items: Option<Value>,
 }
 
 impl ErpWorld {

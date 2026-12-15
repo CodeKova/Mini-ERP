@@ -9,7 +9,7 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
 ## Stack Técnico
 
 - **Backend & CLI:** Rust (edition 2021) + `tokio` + `tokio-stream` (SSE) + `axum` `0.8` + `clap` `4`
-- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Isla JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`)
+- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, y [static/compras.js](static/compras.js) con caché en `localStorage`)
 - **Persistencia:** SQLite ≥ 3.51.3 (`rusqlite` `0.43` `bundled` con `FTS5` + `r2d2_sqlite`)
 - **Aritmética exacta:** Enteros `i64` (`Centavos`, `BasisPoints`, `MiliUnidades`) + `rust_decimal` con redondeo Half-Up (`MidpointAwayFromZero`)
 - **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`, `VENDEDOR`)
@@ -33,6 +33,11 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Circuito Mostrador POS → Caja con `Pedido POS` que congela `precio_unitario_centavos` sin descontar stock.
   - Toma atómica (`PENDIENTE` → `EN_PROCESO`) con `terminal_lock_id`, *heartbeat* cada `60 s`, liberación voluntaria y "Liberar y retomar" tras `>= 600 s` sin actividad.
   - Cobro atómico vinculado a `ventas.pedido_id` (índice único parcial) y stream SSE `/caja/pedidos/stream` con `Page Visibility API`.
+- **`compras-precios-y-proveedores` (Completado y archivado):**
+  - Carga de facturas de compra con Isla JS + `localStorage` (sin borradores en DB), `UNIQUE(proveedor_id, tipo_comp, nro_comp)` y percepciones separadas del costo unitario.
+  - Fórmula en cascada multiplicativa con redondeo Half-Up (`MidpointAwayFromZero`), prevalencia de `Ganancia Objetivo` por producto y override manual puntual sin alterar la `Ganancia Objetivo`.
+  - Anulación integral con asiento compensatorio, restauración de costo/precio previos y bloqueo ante ventas posteriores o pagos imputados.
+  - Gestión de proveedores, pagos idempotentes con impacto explícito en `Turno de Caja` y comparador de proveedores por `Costo Aterrizado`.
 
 ---
 
@@ -74,6 +79,7 @@ cargo run -- serve
 - `GET /health`: verificación de disponibilidad contra SQLite (`200 OK` o `503 Service Unavailable` si el escritor está ocupado).
 - `GET /static/htmx.min.js`: entrega local de HTMX `2.0.4`.
 - `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
+- `GET /static/compras.js`: Isla JS Vanilla para carga de facturas de compra con respaldo en `localStorage` y cálculo en cascada.
 - `GET /login` / `POST /login`: inicio de sesión con emisión de cookie `erp_session`.
 - `POST /logout`: revocación de sesión en servidor y limpieza de cookie.
 - `GET /admin/panel`: área protegida (`ADMIN`).
@@ -82,6 +88,9 @@ cargo run -- serve
 - `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`, `VENDEDOR`).
 - `GET /caja/pedidos`, `GET /caja/pedidos/{id}`, `GET /caja/pedidos/stream`: cola de `Pedido POS`, detalle y stream SSE en Caja (`ADMIN`, `CAJA`).
 - `POST /caja/pedidos/{id}/tomar`, `/heartbeat`, `/liberar`, `/liberar-y-retomar`, `/cobrar`, `/cancelar`: ciclo de vida completo y cobro atómico de `Pedido POS` (`ADMIN`, `CAJA`).
+- `GET /admin/compras`, `POST /admin/compras/facturas`, `POST /admin/compras/facturas/{id}/anular`: panel, alta idempotente y anulación integral de facturas de compra (`ADMIN`).
+- `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
+- `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).
 
 ---
 
@@ -105,7 +114,7 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql .. 0003_pedidos_pos_a_caja.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0004_compras_precios_y_proveedores.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC
@@ -115,7 +124,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve y reset-admin
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (htmx.min.js, pedidos-pos.js)
+├── static/                  # Activos locales sin CDN (htmx.min.js, pedidos-pos.js, compras.js)
 ├── templates/               # Plantillas HTML MiniJinja
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained

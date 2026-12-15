@@ -13,6 +13,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_pedidos_pos_a_caja",
         include_str!("../../migrations/0003_pedidos_pos_a_caja.sql"),
     ),
+    (
+        "0004_compras_precios_y_proveedores",
+        include_str!("../../migrations/0004_compras_precios_y_proveedores.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -172,6 +176,8 @@ mod tests {
                 for trg_name in [
                     "trg_pedido_items_validar_insert",
                     "trg_pedido_items_validar_update",
+                    "trg_factura_compra_items_validar_insert",
+                    "trg_proveedor_pagos_validar_insert",
                 ] {
                     let exists: bool = conn.query_row(
                         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
@@ -179,6 +185,48 @@ mod tests {
                         |r| r.get(0),
                     )?;
                     assert!(exists, "falta trigger {trg_name}");
+                }
+
+                let count_v4: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0004_compras_precios_y_proveedores'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v4, 1);
+
+                for idx_name in [
+                    "idx_proveedor_pagos_idempotency_key",
+                    "idx_venta_items_producto_id",
+                    "idx_factura_compra_items_producto_id",
+                    "idx_facturas_compra_proveedor_estado",
+                    "idx_proveedor_pagos_factura_id",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+
+                for (table, col) in [
+                    ("facturas_compra", "payload_hash"),
+                    ("facturas_compra", "anulada_ts"),
+                    ("facturas_compra", "anulada_por_id"),
+                    ("facturas_compra", "motivo_anulacion"),
+                    ("factura_compra_items", "costo_previo_centavos"),
+                    ("factura_compra_items", "precio_previo_centavos"),
+                    ("factura_compra_items", "ultima_compra_prev_ts"),
+                    ("proveedor_pagos", "idempotency_key"),
+                    ("proveedor_pagos", "payload_hash"),
+                    ("proveedor_pagos", "caja_movimiento_id"),
+                ] {
+                    let has_col: bool = conn.query_row(
+                        &format!("SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),
+                        [col],
+                        |r| r.get(0),
+                    )?;
+                    assert!(has_col, "falta columna {table}.{col}");
                 }
                 Ok(())
             })

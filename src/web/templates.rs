@@ -27,6 +27,14 @@ impl TemplateEngine {
             "pos/panel.html",
             include_str!("../../templates/pos/panel.html"),
         )?;
+        env.add_template(
+            "admin/compras.html",
+            include_str!("../../templates/admin/compras.html"),
+        )?;
+        env.add_template(
+            "admin/proveedores.html",
+            include_str!("../../templates/admin/proveedores.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -69,5 +77,31 @@ impl TemplateEngine {
         self.env
             .get_template("caja/arqueo.html")?
             .render(context!(arqueo => arqueo))
+    }
+
+    pub fn render_admin_compras(
+        &self,
+        username: &str,
+        rol: &str,
+        proveedores: &[crate::domain::compras::ProveedorResumen],
+        facturas: &[crate::domain::compras::FacturaCompraResumen],
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/compras.html")?.render(context!(
+            username => username,
+            rol => rol,
+            proveedores => proveedores,
+            facturas => facturas
+        ))
+    }
+
+    pub fn render_admin_proveedores(
+        &self,
+        username: &str,
+        rol: &str,
+        proveedores: &[crate::domain::compras::ProveedorResumen],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/proveedores.html")?
+            .render(context!(username => username, rol => rol, proveedores => proveedores))
     }
 }

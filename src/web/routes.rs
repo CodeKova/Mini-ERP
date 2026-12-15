@@ -18,6 +18,7 @@ use super::templates::TemplateEngine;
 
 const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
 const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
+const COMPRAS_JS: &str = include_str!("../../static/compras.js");
 
 #[derive(Clone)]
 pub struct AppState {
@@ -53,12 +54,14 @@ pub fn build_router(state: AppState) -> Router {
         .route("/health", get(health_handler))
         .route("/static/htmx.min.js", get(htmx_handler))
         .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
+        .route("/static/compras.js", get(compras_js_handler))
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/admin/panel", get(admin_panel_handler))
         .route("/pos/panel", get(pos_panel_handler))
         .merge(super::caja_routes::caja_router())
         .merge(super::pedidos_routes::pedidos_router())
+        .merge(super::compras_routes::compras_router())
         .with_state(state)
 }
 
@@ -94,6 +97,15 @@ async fn pedidos_pos_js_handler() -> Response {
         StatusCode::OK,
         [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
         PEDIDOS_POS_JS,
+    )
+        .into_response()
+}
+
+async fn compras_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        COMPRAS_JS,
     )
         .into_response()
 }

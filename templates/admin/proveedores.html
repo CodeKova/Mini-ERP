@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Proveedores — erp-mini{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Proveedores y Pagos</h1>
+  <p>Administrador: <strong>{{ username }}</strong> ({{ rol }})</p>
+
+  <ul>
+    {% for p in proveedores %}
+    <li>#{{ p.id }} — {{ p.razon_social }}{% if p.cuit %} (CUIT {{ p.cuit }}){% endif %}</li>
+    {% else %}
+    <li>Sin proveedores registrados.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
