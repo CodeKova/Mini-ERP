@@ -1,0 +1,78 @@
+schema_version: "2.0"
+project:
+  name: "erp-mini"
+  repo_type: "greenfield"
+  worktree_isolation: true
+  agents:
+    - "antigravity"
+  script_type: "ps"
+  user_language: "es-AR"
+
+bdd:
+  mode: "hybrid"
+  gherkin_keywords_language: "en"
+  domain_language: "es-AR"
+  allowed_technical_loanwords:
+    - "SQLite"
+    - "WAL"
+    - "FTS5"
+    - "HTMX"
+    - "MiniJinja"
+    - "Axum"
+    - "ESC/POS"
+    - "CSV"
+    - "USB HID"
+    - "PIN"
+    - "RBAC"
+    - "SKU"
+    - "EAN-13"
+    - "LAN"
+    - "UPS"
+    - "idempotency_key"
+    - "localStorage"
+    - "heartbeat"
+    - "snapshot"
+    - "ledger"
+    - "Argon2id"
+  near_duplicate_step_threshold: 0.85
+  ubiquitous_glossary:
+    - term: "Turno de Caja"
+      definition: "Sesión operativa de caja con fondo inicial, movimientos de efectivo y cierre mediante arqueo ciego inmutable."
+    - term: "Arqueo Ciego"
+      definition: "Cierre de turno donde el operador declara el conteo físico sin ver el saldo teórico calculado."
+    - term: "Boleta de Cuenta Corriente"
+      definition: "Comprobante de venta fiada a cliente con saldo_pendiente_centavos actualizado atómicamente."
+    - term: "Ledger"
+      definition: "Registro append-only inmutable de movimientos financieros (COBRO, REVERSION) sin UPDATE ni DELETE."
+    - term: "Asiento Compensatorio"
+      definition: "Registro de REVERSION autorizado por Admin o PIN supervisor para corregir un cobro erróneo sin mutar el histórico."
+    - term: "Devolución"
+      definition: "Nota de crédito interna con efecto financiero explícito (reintegro en efectivo, reducción de boleta CC o imputación en cambio)."
+    - term: "Ganancia Objetivo"
+      definition: "Margen porcentual por producto (ganancia_objetivo_bp) con prioridad sobre el encabezado de facturas de compra."
+    - term: "Costo Aterrizado"
+      definition: "Costo real comparable entre proveedores calculado como costo_neto + flete + IVA."
+    - term: "Mili-unidad"
+      definition: "Entero i64 donde 1000 equivale a 1,000 unidad/kg/m para stock y cantidades fraccionadas."
+    - term: "Basis Points"
+      definition: "Entero i64 para tasas y porcentajes donde 2100 equivale a 21,00 %."
+    - term: "Pedido POS"
+      definition: "Pedido tomado en mostrador que pasa a Caja con bloqueo por terminal (terminal_lock_id y locked_at)."
+    - term: "Documento Interno"
+      definition: "Comprobante no fiscal emitido por ERP Mini con leyenda obligatoria DOCUMENTO INTERNO — NO VÁLIDO COMO FACTURA."
+
+testing:
+  step_definitions_globs:
+    - "tests/steps/**/*.rs"
+
+laya:
+  enabled: true
+  endpoint: "http://127.0.0.1:8000"
+  model: "laya-multilingual"
+  min_confidence: 0.75
+  timeout_ms: 2500
+  venv_path: "~/.unchained/laya-venv"
+  features:
+    loop2_evals: true
+    soft_guidelines: true
+    risk_triage: true

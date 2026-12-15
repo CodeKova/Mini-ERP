@@ -1,0 +1,141 @@
+schema_version: "2.0"
+skills:
+  - name: spec-apply
+    source: .unchained/skills/spec-apply/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - execution
+      - atdd
+      - apply-lock
+    keywords:
+      - apply
+      - lock
+      - impact
+      - escape-valve
+      - testgen
+  - name: spec-archive
+    source: .unchained/skills/spec-archive/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - archive
+      - merge
+      - living-specs
+    keywords:
+      - archive
+      - dry-run
+      - merge-tree
+      - lint
+      - same-day
+  - name: spec-explore
+    source: .unchained/skills/spec-explore/SKILL.md
+    disable_model_invocation: false
+    tags:
+      - discovery
+      - read-only
+    keywords:
+      - explore
+      - analysis
+      - read-only
+      - steps
+  - name: spec-hotfix
+    source: .unchained/skills/spec-hotfix/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - carril-0
+      - hotfix
+      - emergency
+    keywords:
+      - hotfix
+      - carril-0
+      - needs-spec-reconcile
+      - invariants
+      - reconcile
+  - name: spec-interview
+    source: .unchained/skills/spec-interview/SKILL.md
+    disable_model_invocation: false
+    tags:
+      - grilling
+      - discovery
+      - horizons
+    keywords:
+      - interview
+      - grilling
+      - open-questions
+      - example-mapping
+  - name: spec-migrate
+    source: .unchained/skills/spec-migrate/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - migration
+      - speckit
+      - openspec
+      - governance
+    keywords:
+      - migrate
+      - speckit
+      - openspec
+      - constitution
+      - invariants
+      - guidelines
+  - name: spec-propose
+    source: .unchained/skills/spec-propose/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - proposal
+      - bdd
+      - risk-tiered
+    keywords:
+      - propose
+      - triage
+      - delta
+      - gherkin
+      - lint
+  - name: spec-reconcile
+    source: .unchained/skills/spec-reconcile/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - carril-0
+      - reconciliation
+      - drift
+    keywords:
+      - reconcile
+      - hotfix
+      - drift
+      - needs-spec-reconcile
+  - name: spec-roadmap
+    source: .unchained/skills/spec-roadmap/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - horizons
+      - planning
+    keywords:
+      - roadmap
+      - now
+      - next
+      - future
+  - name: spec-verify
+    source: .unchained/skills/spec-verify/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - verification
+      - audit
+      - governance
+    keywords:
+      - verify
+      - tamper-check
+      - invariants
+      - must-be-true
+      - advisory
+      - unlock
+  - name: spec-wire
+    source: .unchained/skills/spec-wire/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - wiring
+      - skills
+      - governance
+    keywords:
+      - wire
+      - unwire
+      - resolve-skills
+      - wires

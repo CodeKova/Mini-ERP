@@ -1,0 +1,33 @@
+# Invariantes verificables de `erp-mini` (Rust + SQLite + Cucumber BDD).
+schema_version: "2.0"
+invariants:
+  - id: "rust-clippy"
+    description: "Compilación y lint estricto sin warnings en todos los targets Rust."
+    command: "cargo clippy --all-targets -- -D warnings"
+    mode: "binary"
+    timeout_ms: 180000
+    enabled: true
+  - id: "rust-test"
+    description: "Suite completa de tests unitarios y escenarios BDD cucumber-rs."
+    command: "cargo test"
+    mode: "binary"
+    timeout_ms: 180000
+    enabled: true
+
+locked_paths_during_apply:
+  - "specs-workspace/specs/**"
+  - "specs-workspace/changes/*/features/**"
+  - "**/*.feature"
+  - "tests/fixtures/**"
+  - "test/fixtures/**"
+  - ".unchained/invariants.yaml"
+  - ".claude/**"
+  - ".cursor/**"
+  - ".codex/**"
+  - ".github/hooks/**"
+
+tamper_detection:
+  forbid_test_deletion_or_skip: true
+  forbid_process_exit_in_tests: true
+  forbid_mocking_third_party_owners: true
+  max_mock_to_assertion_ratio: 0.5
