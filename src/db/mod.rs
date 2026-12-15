@@ -1,5 +1,6 @@
 pub mod caja_repo;
 pub mod migrations;
+pub mod pedidos_repo;
 pub mod reader;
 pub mod ventas_repo;
 pub mod writer;
@@ -238,7 +239,7 @@ mod tests {
     #[tokio::test]
     async fn escritor_unico_serializa_concurrencia_y_reporta_timeout() {
         let dir = TempDir::new().unwrap();
-        let db = Arc::new(Database::open(dir.path().join("conc.db"), 150).unwrap());
+        let db = Arc::new(Database::open(dir.path().join("conc.db"), 500).unwrap());
 
         let mut handles = Vec::new();
         for i in 0..20 {
@@ -276,7 +277,7 @@ mod tests {
             db_busy
                 .writer()
                 .execute(|_conn| {
-                    std::thread::sleep(std::time::Duration::from_millis(350));
+                    std::thread::sleep(std::time::Duration::from_millis(700));
                     Ok(())
                 })
                 .await

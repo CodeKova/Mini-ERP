@@ -11,8 +11,8 @@ use crate::domain::money::{
 };
 use crate::domain::ventas::{
     calcular_payload_hash, evaluar_alerta_stock, AlertaStock, EstadoTransferencia, MedioPago,
-    NuevaVentaInput, TransferenciaConciliada, VentaConfirmada, VentaError,
-    LEYENDA_DOCUMENTO_INTERNO,
+    NuevaVentaInput, PagoVentaInput, SupervisorAuthInput, TransferenciaConciliada, VentaConfirmada,
+    VentaError, LEYENDA_DOCUMENTO_INTERNO,
 };
 
 fn now_ts() -> i64 {
@@ -101,7 +101,7 @@ fn cargar_config_comercio(conn: &Connection) -> Result<ConfigComercioRow, DbErro
     .map_err(DbError::from)
 }
 
-fn buscar_venta_idempotente(
+pub(crate) fn buscar_venta_idempotente(
     conn: &Connection,
     idempotency_key: &str,
     payload_hash: &str,
@@ -160,6 +160,388 @@ fn buscar_venta_idempotente(
     }))
 }
 
+pub(crate) struct ItemCobroInput {
+    pub producto_id: i64,
+    pub cantidad_mili: i64,
+    pub descuento_bp: i64,
+    pub precio_unitario_congelado: Option<i64>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ejecutar_venta_en_conn(
+    conn: &Connection,
+    usuario_id: i64,
+    actor_role: Role,
+    key: &str,
+    payload_hash: &str,
+    pedido_id: Option<i64>,
+    items: &[ItemCobroInput],
+    descuento_total_bp: i64,
+    pagos: &[PagoVentaInput],
+    supervisor_auth: Option<&SupervisorAuthInput>,
+    ts: i64,
+) -> Result<VentaConfirmada, VentaError> {
+    if let Some(reused) = buscar_venta_idempotente(conn, key, payload_hash)? {
+        return Ok(reused);
+    }
+
+    if items.is_empty() || pagos.is_empty() {
+        return Err(VentaError::VentaVacia);
+    }
+
+    let turno_id: i64 = conn
+        .query_row(
+            "SELECT id FROM caja_turnos WHERE usuario_id = ?1 AND estado = 'ABIERTO'",
+            [usuario_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(DbError::from)?
+        .ok_or(VentaError::SinTurnoAbierto)?;
+
+    let config = cargar_config_comercio(conn)?;
+
+    let mut items_prep = Vec::with_capacity(items.len());
+    let mut total_items_neto = Centavos(0);
+    let mut max_descuento_bp = descuento_total_bp;
+
+    for item in items {
+        if item.cantidad_mili <= 0 {
+            return Err(VentaError::CantidadInvalida {
+                producto_id: item.producto_id,
+                motivo: "la cantidad debe ser mayor a cero".to_string(),
+            });
+        }
+
+        let row: Option<(String, i64, i64, i64, i64, i64)> = conn
+            .query_row(
+                "SELECT nombre, permite_fraccion, precio_venta_centavos, costo_neto_centavos,
+                        stock_minimo_mili, activo
+                 FROM productos WHERE id = ?1",
+                [item.producto_id],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(DbError::from)?;
+
+        let (nombre, permite_fraccion, precio_catalogo, costo_unit, stock_min, activo) =
+            row.ok_or(VentaError::ProductoInvalido(item.producto_id))?;
+
+        if activo == 0 {
+            return Err(VentaError::ProductoInvalido(item.producto_id));
+        }
+
+        if permite_fraccion == 0 && item.cantidad_mili % 1000 != 0 {
+            return Err(VentaError::CantidadInvalida {
+                producto_id: item.producto_id,
+                motivo: "el producto no permite fraccionamiento".to_string(),
+            });
+        }
+
+        let precio_unit = item.precio_unitario_congelado.unwrap_or(precio_catalogo);
+        let bruto =
+            calcular_importe_neto(MiliUnidades(item.cantidad_mili), Centavos(precio_unit))?;
+        let subtotal = aplicar_descuento_bp(bruto, BasisPoints(item.descuento_bp))?;
+        total_items_neto = sumar_centavos(total_items_neto, subtotal)?;
+
+        let d_item = item.descuento_bp as i128;
+        let d_total = descuento_total_bp as i128;
+        let effective_bp = (d_item + d_total - (d_item * d_total) / 10_000) as i64;
+        if effective_bp > max_descuento_bp {
+            max_descuento_bp = effective_bp;
+        }
+
+        items_prep.push(ItemPreparado {
+            producto_id: item.producto_id,
+            nombre,
+            cantidad_mili: item.cantidad_mili,
+            precio_unitario_centavos: precio_unit,
+            costo_unitario_centavos: costo_unit,
+            descuento_bp: item.descuento_bp,
+            subtotal_centavos: subtotal.0,
+            stock_minimo_mili: stock_min,
+        });
+    }
+
+    let total_neto = aplicar_descuento_bp(total_items_neto, BasisPoints(descuento_total_bp))?;
+
+    let tope_rol_bp = config.tope_para_rol(actor_role);
+    let autorizado_por_id: Option<i64> = if max_descuento_bp > tope_rol_bp {
+        match supervisor_auth {
+            Some(sup) => Some(crate::auth::supervisor::verificar_pin_supervisor_conn(
+                conn,
+                &sup.username,
+                &sup.pin,
+            )?),
+            None => {
+                return Err(VentaError::AutorizacionSupervisorRequerida {
+                    tope_bp: tope_rol_bp,
+                });
+            }
+        }
+    } else {
+        None
+    };
+
+    let mut pagos_prep = Vec::with_capacity(pagos.len());
+    let mut sum_pagos_base = Centavos(0);
+    let mut total_recargos = Centavos(0);
+
+    for pago in pagos {
+        if pago.monto_centavos <= 0 {
+            return Err(VentaError::PagoInvalido(
+                "el monto de cada pago debe ser mayor a cero".to_string(),
+            ));
+        }
+
+        match pago.medio {
+            MedioPago::CuentaCorriente => {
+                return Err(VentaError::CuentaCorrienteNoSoportada);
+            }
+            MedioPago::Efectivo => {
+                sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
+                pagos_prep.push(PagoPreparado {
+                    medio: MedioPago::Efectivo,
+                    monto_centavos: pago.monto_centavos,
+                    cuotas: None,
+                    tasa_bp: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: pago.referencia_corta.clone(),
+                });
+            }
+            MedioPago::Tarjeta => {
+                let cuotas = pago.cuotas.unwrap_or(1);
+                if cuotas < 1 {
+                    return Err(VentaError::PagoInvalido(
+                        "la cantidad de cuotas debe ser >= 1".to_string(),
+                    ));
+                }
+                let tarjeta = pago
+                    .nombre_tarjeta
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| {
+                        VentaError::PagoInvalido(
+                            "nombre_tarjeta obligatorio para pagos con tarjeta".to_string(),
+                        )
+                    })?;
+
+                let tasa_row: Option<Option<i64>> = conn
+                    .query_row(
+                        "SELECT tasa_bp FROM tarjetas_tasas WHERE lower(nombre_tarjeta) = lower(?1) AND cuotas = ?2",
+                        params![tarjeta, cuotas],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let tasa_bp = match tasa_row {
+                    Some(Some(bp)) => bp,
+                    Some(None) => {
+                        return Err(VentaError::CuotasNoOfrecidas {
+                            tarjeta: tarjeta.to_string(),
+                            cuotas,
+                        });
+                    }
+                    None if cuotas == 1 => 0,
+                    None => {
+                        return Err(VentaError::CuotasNoOfrecidas {
+                            tarjeta: tarjeta.to_string(),
+                            cuotas,
+                        });
+                    }
+                };
+
+                let recargo =
+                    calcular_recargo_bp(Centavos(pago.monto_centavos), BasisPoints(tasa_bp))?;
+                let monto_con_recargo = sumar_centavos(Centavos(pago.monto_centavos), recargo)?;
+                total_recargos = sumar_centavos(total_recargos, recargo)?;
+                sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
+
+                pagos_prep.push(PagoPreparado {
+                    medio: MedioPago::Tarjeta,
+                    monto_centavos: monto_con_recargo.0,
+                    cuotas: Some(cuotas),
+                    tasa_bp: Some(tasa_bp),
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: pago.referencia_corta.clone(),
+                });
+            }
+            MedioPago::Transferencia => {
+                let cuenta_id = pago.cuenta_destino_id.ok_or_else(|| {
+                    VentaError::PagoInvalido(
+                        "cuenta_destino_id obligatorio para transferencia".to_string(),
+                    )
+                })?;
+
+                let activa: Option<i64> = conn
+                    .query_row(
+                        "SELECT activa FROM cuentas_transferencia WHERE id = ?1",
+                        [cuenta_id],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                if activa != Some(1) {
+                    return Err(VentaError::CuentaTransferenciaInvalida(cuenta_id));
+                }
+
+                let estado_tx = pago
+                    .estado_transferencia
+                    .unwrap_or(EstadoTransferencia::Pendiente);
+
+                sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
+
+                pagos_prep.push(PagoPreparado {
+                    medio: MedioPago::Transferencia,
+                    monto_centavos: pago.monto_centavos,
+                    cuotas: None,
+                    tasa_bp: None,
+                    cuenta_destino_id: Some(cuenta_id),
+                    estado_transferencia: Some(estado_tx),
+                    referencia_corta: pago.referencia_corta.clone(),
+                });
+            }
+        }
+    }
+
+    if sum_pagos_base.0 != total_neto.0 {
+        return Err(VentaError::TotalPagosNoCoincide {
+            pagos: sum_pagos_base.0,
+            total_neto: total_neto.0,
+        });
+    }
+
+    let total_final = sumar_centavos(total_neto, total_recargos)?.0;
+
+    conn.execute(
+        "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, pedido_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash, creado_ts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            key,
+            turno_id,
+            usuario_id,
+            pedido_id,
+            total_final,
+            descuento_total_bp,
+            autorizado_por_id,
+            payload_hash,
+            ts
+        ],
+    )
+    .map_err(DbError::from)?;
+
+    let venta_id = conn.last_insert_rowid();
+    let mut alertas_stock: Vec<AlertaStock> = Vec::new();
+
+    for item in items_prep {
+        conn.execute(
+            "INSERT INTO venta_items (venta_id, producto_id, cantidad_mili, precio_unitario_centavos, costo_unitario_snapshot_centavos, descuento_bp, subtotal_centavos)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                venta_id,
+                item.producto_id,
+                item.cantidad_mili,
+                item.precio_unitario_centavos,
+                item.costo_unitario_centavos,
+                item.descuento_bp,
+                item.subtotal_centavos
+            ],
+        )
+        .map_err(DbError::from)?;
+
+        let nuevo_stock: i64 = conn
+            .query_row(
+                "UPDATE productos SET stock_mili = stock_mili - ?1, ultima_venta_ts = ?2 WHERE id = ?3 RETURNING stock_mili",
+                params![item.cantidad_mili, ts, item.producto_id],
+                |r| r.get(0),
+            )
+            .map_err(DbError::from)?;
+
+        conn.execute(
+            "INSERT INTO stock_movimientos (producto_id, cantidad_mili, motivo, referencia_tipo, referencia_id, usuario_id, creado_ts)
+             VALUES (?1, ?2, 'VENTA', 'VENTA', ?3, ?4, ?5)",
+            params![item.producto_id, -item.cantidad_mili, venta_id, usuario_id, ts],
+        )
+        .map_err(DbError::from)?;
+
+        if let Some(alerta) = evaluar_alerta_stock(
+            item.producto_id,
+            item.nombre,
+            nuevo_stock,
+            item.stock_minimo_mili,
+        ) {
+            if let Some(pos) = alertas_stock
+                .iter()
+                .position(|a| a.producto_id == alerta.producto_id)
+            {
+                alertas_stock[pos] = alerta;
+            } else {
+                alertas_stock.push(alerta);
+            }
+        }
+    }
+
+    for pago in pagos_prep {
+        conn.execute(
+            "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, cuotas, tasa_bp, cuenta_destino_id, estado_transferencia, referencia_corta)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                venta_id,
+                pago.medio.as_str(),
+                pago.monto_centavos,
+                pago.cuotas,
+                pago.tasa_bp,
+                pago.cuenta_destino_id,
+                pago.estado_transferencia.map(|e| e.as_str()),
+                pago.referencia_corta
+            ],
+        )
+        .map_err(DbError::from)?;
+    }
+
+    let snapshot = config.snapshot_json();
+    let leyenda = if config.leyenda_comprobante.trim().is_empty() {
+        LEYENDA_DOCUMENTO_INTERNO.to_string()
+    } else {
+        config.leyenda_comprobante
+    };
+
+    conn.execute(
+        "INSERT INTO comprobantes (tipo, referencia_id, estado, snapshot_comercio_json, leyenda, creado_ts)
+         VALUES ('VENTA_CAJA', ?1, 'EMITIDO', ?2, ?3, ?4)",
+        params![venta_id, snapshot, leyenda, ts],
+    )
+    .map_err(DbError::from)?;
+    let comprobante_id = conn.last_insert_rowid();
+
+    Ok(VentaConfirmada {
+        venta_id,
+        idempotency_key: key.to_string(),
+        turno_id,
+        total_centavos: total_final,
+        descuento_total_bp,
+        autorizado_por_id,
+        comprobante_id,
+        leyenda_comprobante: leyenda,
+        alertas_stock,
+        reused: false,
+    })
+}
+
 pub async fn registrar_venta(
     db: &Database,
     usuario_id: i64,
@@ -175,369 +557,33 @@ pub async fn registrar_venta(
     }
 
     let payload_hash = calcular_payload_hash(&input);
+    let items_cobro: Vec<ItemCobroInput> = input
+        .items
+        .iter()
+        .map(|i| ItemCobroInput {
+            producto_id: i.producto_id,
+            cantidad_mili: i.cantidad_mili,
+            descuento_bp: i.descuento_bp,
+            precio_unitario_congelado: None,
+        })
+        .collect();
 
     db.writer()
         .execute(move |conn| {
             with_savepoint(conn, "sp_registrar_venta", |conn| {
-                if let Some(reused) = buscar_venta_idempotente(conn, &key, &payload_hash)? {
-                    return Ok(reused);
-                }
-
-                let turno_id: i64 = conn
-                    .query_row(
-                        "SELECT id FROM caja_turnos WHERE usuario_id = ?1 AND estado = 'ABIERTO'",
-                        [usuario_id],
-                        |r| r.get(0),
-                    )
-                    .optional()
-                    .map_err(DbError::from)?
-                    .ok_or(VentaError::SinTurnoAbierto)?;
-
-                let config = cargar_config_comercio(conn)?;
-
-                let mut items_prep = Vec::with_capacity(input.items.len());
-                let mut total_items_neto = Centavos(0);
-                let mut max_descuento_bp = input.descuento_total_bp;
-
-                for item in &input.items {
-                    if item.cantidad_mili <= 0 {
-                        return Err(VentaError::CantidadInvalida {
-                            producto_id: item.producto_id,
-                            motivo: "la cantidad debe ser mayor a cero".to_string(),
-                        });
-                    }
-
-                    let row: Option<(String, i64, i64, i64, i64, i64)> = conn
-                        .query_row(
-                            "SELECT nombre, permite_fraccion, precio_venta_centavos, costo_neto_centavos,
-                                    stock_minimo_mili, activo
-                             FROM productos WHERE id = ?1",
-                            [item.producto_id],
-                            |r| {
-                                Ok((
-                                    r.get(0)?,
-                                    r.get(1)?,
-                                    r.get(2)?,
-                                    r.get(3)?,
-                                    r.get(4)?,
-                                    r.get(5)?,
-                                ))
-                            },
-                        )
-                        .optional()
-                        .map_err(DbError::from)?;
-
-                    let (nombre, permite_fraccion, precio_unit, costo_unit, stock_min, activo) =
-                        row.ok_or(VentaError::ProductoInvalido(item.producto_id))?;
-
-                    if activo == 0 {
-                        return Err(VentaError::ProductoInvalido(item.producto_id));
-                    }
-
-                    if permite_fraccion == 0 && item.cantidad_mili % 1000 != 0 {
-                        return Err(VentaError::CantidadInvalida {
-                            producto_id: item.producto_id,
-                            motivo: "el producto no permite fraccionamiento".to_string(),
-                        });
-                    }
-
-                    let bruto =
-                        calcular_importe_neto(MiliUnidades(item.cantidad_mili), Centavos(precio_unit))?;
-                    let subtotal = aplicar_descuento_bp(bruto, BasisPoints(item.descuento_bp))?;
-                    total_items_neto = sumar_centavos(total_items_neto, subtotal)?;
-
-                    let d_item = item.descuento_bp as i128;
-                    let d_total = input.descuento_total_bp as i128;
-                    let effective_bp = (d_item + d_total - (d_item * d_total) / 10_000) as i64;
-                    if effective_bp > max_descuento_bp {
-                        max_descuento_bp = effective_bp;
-                    }
-
-                    items_prep.push(ItemPreparado {
-                        producto_id: item.producto_id,
-                        nombre,
-                        cantidad_mili: item.cantidad_mili,
-                        precio_unitario_centavos: precio_unit,
-                        costo_unitario_centavos: costo_unit,
-                        descuento_bp: item.descuento_bp,
-                        subtotal_centavos: subtotal.0,
-                        stock_minimo_mili: stock_min,
-                    });
-                }
-
-                let total_neto =
-                    aplicar_descuento_bp(total_items_neto, BasisPoints(input.descuento_total_bp))?;
-
-                let tope_rol_bp = config.tope_para_rol(actor_role);
-                let autorizado_por_id: Option<i64> = if max_descuento_bp > tope_rol_bp {
-                    match &input.supervisor_auth {
-                        Some(sup) => Some(crate::auth::supervisor::verificar_pin_supervisor_conn(
-                            conn,
-                            &sup.username,
-                            &sup.pin,
-                        )?),
-                        None => {
-                            return Err(VentaError::AutorizacionSupervisorRequerida {
-                                tope_bp: tope_rol_bp,
-                            });
-                        }
-                    }
-                } else {
-                    None
-                };
-
-                let mut pagos_prep = Vec::with_capacity(input.pagos.len());
-                let mut sum_pagos_base = Centavos(0);
-                let mut total_recargos = Centavos(0);
-
-                for pago in &input.pagos {
-                    if pago.monto_centavos <= 0 {
-                        return Err(VentaError::PagoInvalido(
-                            "el monto de cada pago debe ser mayor a cero".to_string(),
-                        ));
-                    }
-
-                    match pago.medio {
-                        MedioPago::CuentaCorriente => {
-                            return Err(VentaError::CuentaCorrienteNoSoportada);
-                        }
-                        MedioPago::Efectivo => {
-                            sum_pagos_base =
-                                sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
-                            pagos_prep.push(PagoPreparado {
-                                medio: MedioPago::Efectivo,
-                                monto_centavos: pago.monto_centavos,
-                                cuotas: None,
-                                tasa_bp: None,
-                                cuenta_destino_id: None,
-                                estado_transferencia: None,
-                                referencia_corta: pago.referencia_corta.clone(),
-                            });
-                        }
-                        MedioPago::Tarjeta => {
-                            let cuotas = pago.cuotas.unwrap_or(1);
-                            if cuotas < 1 {
-                                return Err(VentaError::PagoInvalido(
-                                    "la cantidad de cuotas debe ser >= 1".to_string(),
-                                ));
-                            }
-                            let tarjeta = pago
-                                .nombre_tarjeta
-                                .as_deref()
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                                .ok_or_else(|| {
-                                    VentaError::PagoInvalido(
-                                        "nombre_tarjeta obligatorio para pagos con tarjeta".to_string(),
-                                    )
-                                })?;
-
-                            let tasa_row: Option<Option<i64>> = conn
-                                .query_row(
-                                    "SELECT tasa_bp FROM tarjetas_tasas WHERE lower(nombre_tarjeta) = lower(?1) AND cuotas = ?2",
-                                    params![tarjeta, cuotas],
-                                    |r| r.get(0),
-                                )
-                                .optional()
-                                .map_err(DbError::from)?;
-
-                            let tasa_bp = match tasa_row {
-                                Some(Some(bp)) => bp,
-                                Some(None) => {
-                                    return Err(VentaError::CuotasNoOfrecidas {
-                                        tarjeta: tarjeta.to_string(),
-                                        cuotas,
-                                    });
-                                }
-                                None if cuotas == 1 => 0,
-                                None => {
-                                    return Err(VentaError::CuotasNoOfrecidas {
-                                        tarjeta: tarjeta.to_string(),
-                                        cuotas,
-                                    });
-                                }
-                            };
-
-                            let recargo =
-                                calcular_recargo_bp(Centavos(pago.monto_centavos), BasisPoints(tasa_bp))?;
-                            let monto_con_recargo =
-                                sumar_centavos(Centavos(pago.monto_centavos), recargo)?;
-                            total_recargos = sumar_centavos(total_recargos, recargo)?;
-                            sum_pagos_base =
-                                sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
-
-                            pagos_prep.push(PagoPreparado {
-                                medio: MedioPago::Tarjeta,
-                                monto_centavos: monto_con_recargo.0,
-                                cuotas: Some(cuotas),
-                                tasa_bp: Some(tasa_bp),
-                                cuenta_destino_id: None,
-                                estado_transferencia: None,
-                                referencia_corta: pago.referencia_corta.clone(),
-                            });
-                        }
-                        MedioPago::Transferencia => {
-                            let cuenta_id = pago.cuenta_destino_id.ok_or_else(|| {
-                                VentaError::PagoInvalido(
-                                    "cuenta_destino_id obligatorio para transferencia".to_string(),
-                                )
-                            })?;
-
-                            let activa: Option<i64> = conn
-                                .query_row(
-                                    "SELECT activa FROM cuentas_transferencia WHERE id = ?1",
-                                    [cuenta_id],
-                                    |r| r.get(0),
-                                )
-                                .optional()
-                                .map_err(DbError::from)?;
-
-                            if activa != Some(1) {
-                                return Err(VentaError::CuentaTransferenciaInvalida(cuenta_id));
-                            }
-
-                            let estado_tx = pago
-                                .estado_transferencia
-                                .unwrap_or(EstadoTransferencia::Pendiente);
-
-                            sum_pagos_base =
-                                sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
-
-                            pagos_prep.push(PagoPreparado {
-                                medio: MedioPago::Transferencia,
-                                monto_centavos: pago.monto_centavos,
-                                cuotas: None,
-                                tasa_bp: None,
-                                cuenta_destino_id: Some(cuenta_id),
-                                estado_transferencia: Some(estado_tx),
-                                referencia_corta: pago.referencia_corta.clone(),
-                            });
-                        }
-                    }
-                }
-
-                if sum_pagos_base.0 != total_neto.0 {
-                    return Err(VentaError::TotalPagosNoCoincide {
-                        pagos: sum_pagos_base.0,
-                        total_neto: total_neto.0,
-                    });
-                }
-
-                let total_final = sumar_centavos(total_neto, total_recargos)?.0;
-                let ts = now_ts();
-
-                conn.execute(
-                    "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash, creado_ts)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        key,
-                        turno_id,
-                        usuario_id,
-                        total_final,
-                        input.descuento_total_bp,
-                        autorizado_por_id,
-                        payload_hash,
-                        ts
-                    ],
+                ejecutar_venta_en_conn(
+                    conn,
+                    usuario_id,
+                    actor_role,
+                    &key,
+                    &payload_hash,
+                    None,
+                    &items_cobro,
+                    input.descuento_total_bp,
+                    &input.pagos,
+                    input.supervisor_auth.as_ref(),
+                    now_ts(),
                 )
-                .map_err(DbError::from)?;
-
-                let venta_id = conn.last_insert_rowid();
-                let mut alertas_stock: Vec<AlertaStock> = Vec::new();
-
-                for item in items_prep {
-                    conn.execute(
-                        "INSERT INTO venta_items (venta_id, producto_id, cantidad_mili, precio_unitario_centavos, costo_unitario_snapshot_centavos, descuento_bp, subtotal_centavos)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                        params![
-                            venta_id,
-                            item.producto_id,
-                            item.cantidad_mili,
-                            item.precio_unitario_centavos,
-                            item.costo_unitario_centavos,
-                            item.descuento_bp,
-                            item.subtotal_centavos
-                        ],
-                    )
-                    .map_err(DbError::from)?;
-
-                    let nuevo_stock: i64 = conn
-                        .query_row(
-                            "UPDATE productos SET stock_mili = stock_mili - ?1, ultima_venta_ts = ?2 WHERE id = ?3 RETURNING stock_mili",
-                            params![item.cantidad_mili, ts, item.producto_id],
-                            |r| r.get(0),
-                        )
-                        .map_err(DbError::from)?;
-
-                    conn.execute(
-                        "INSERT INTO stock_movimientos (producto_id, cantidad_mili, motivo, referencia_tipo, referencia_id, usuario_id, creado_ts)
-                         VALUES (?1, ?2, 'VENTA', 'VENTA', ?3, ?4, ?5)",
-                        params![item.producto_id, -item.cantidad_mili, venta_id, usuario_id, ts],
-                    )
-                    .map_err(DbError::from)?;
-
-                    if let Some(alerta) = evaluar_alerta_stock(
-                        item.producto_id,
-                        item.nombre,
-                        nuevo_stock,
-                        item.stock_minimo_mili,
-                    ) {
-                        if let Some(pos) = alertas_stock
-                            .iter()
-                            .position(|a| a.producto_id == alerta.producto_id)
-                        {
-                            alertas_stock[pos] = alerta;
-                        } else {
-                            alertas_stock.push(alerta);
-                        }
-                    }
-                }
-
-                for pago in pagos_prep {
-                    conn.execute(
-                        "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, cuotas, tasa_bp, cuenta_destino_id, estado_transferencia, referencia_corta)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                        params![
-                            venta_id,
-                            pago.medio.as_str(),
-                            pago.monto_centavos,
-                            pago.cuotas,
-                            pago.tasa_bp,
-                            pago.cuenta_destino_id,
-                            pago.estado_transferencia.map(|e| e.as_str()),
-                            pago.referencia_corta
-                        ],
-                    )
-                    .map_err(DbError::from)?;
-                }
-
-                let snapshot = config.snapshot_json();
-                let leyenda = if config.leyenda_comprobante.trim().is_empty() {
-                    LEYENDA_DOCUMENTO_INTERNO.to_string()
-                } else {
-                    config.leyenda_comprobante
-                };
-
-                conn.execute(
-                    "INSERT INTO comprobantes (tipo, referencia_id, estado, snapshot_comercio_json, leyenda, creado_ts)
-                     VALUES ('VENTA_CAJA', ?1, 'EMITIDO', ?2, ?3, ?4)",
-                    params![venta_id, snapshot, leyenda, ts],
-                )
-                .map_err(DbError::from)?;
-                let comprobante_id = conn.last_insert_rowid();
-
-                Ok(VentaConfirmada {
-                    venta_id,
-                    idempotency_key: key,
-                    turno_id,
-                    total_centavos: total_final,
-                    descuento_total_bp: input.descuento_total_bp,
-                    autorizado_por_id,
-                    comprobante_id,
-                    leyenda_comprobante: leyenda,
-                    alertas_stock,
-                    reused: false,
-                })
             })
         })
         .await?

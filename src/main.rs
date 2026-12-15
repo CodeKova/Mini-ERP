@@ -23,11 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Serve => {
             let templates = TemplateEngine::new()?;
             let addr = config.bind_addr;
-            let app = build_router(AppState {
-                db,
-                config,
-                templates,
-            });
+            let app = build_router(AppState::new(db, config, templates));
             tracing::info!("Servidor erp-mini escuchando en http://{addr}");
             let listener = tokio::net::TcpListener::bind(addr).await?;
             axum::serve(listener, app).await?;

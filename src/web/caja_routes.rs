@@ -290,11 +290,11 @@ mod tests {
         let (_, caja_tok) = authenticate_user(&db, "cajero", "pass123", 24).await.unwrap();
         let (_, admin_tok) = authenticate_user(&db, "admin", "pass123", 24).await.unwrap();
 
-        let state = AppState {
+        let state = AppState::new(
             db,
-            config: Config::from_env().unwrap(),
-            templates: TemplateEngine::new().unwrap(),
-        };
+            Config::from_env().unwrap(),
+            TemplateEngine::new().unwrap(),
+        );
         (dir, build_router(state), caja_tok, admin_tok)
     }
 

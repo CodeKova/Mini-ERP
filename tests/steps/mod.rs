@@ -1,6 +1,7 @@
 pub mod auth_steps;
 pub mod caja_steps;
 pub mod money_steps;
+pub mod pedidos_steps;
 pub mod sqlite_steps;
 pub mod ventas_steps;
 
@@ -63,6 +64,14 @@ pub struct ErpWorld {
     pub closed_op_statuses: Vec<StatusCode>,
     pub pending_venta_cantidad_mili: Option<i64>,
     pub pending_venta_key: Option<String>,
+
+    // Pedidos POS a Caja
+    pub pedido_id: Option<i64>,
+    pub vendedor_cookie: Option<String>,
+    pub pedido_base_centavos: Option<i64>,
+    pub last_pedido_cobro_payload: Option<Value>,
+    pub pedido_concurrent_results: Vec<(StatusCode, Value)>,
+    pub pedido_op_statuses: Vec<StatusCode>,
 }
 
 impl ErpWorld {

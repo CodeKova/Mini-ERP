@@ -9,6 +9,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_caja_turnos_y_ventas",
         include_str!("../../migrations/0002_caja_turnos_y_ventas.sql"),
     ),
+    (
+        "0003_pedidos_pos_a_caja",
+        include_str!("../../migrations/0003_pedidos_pos_a_caja.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -148,6 +152,34 @@ mod tests {
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                 )?;
                 assert_eq!((tope_v, tope_c, tope_a), (0, 500, 10_000));
+
+                let count_v3: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0003_pedidos_pos_a_caja'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v3, 1);
+
+                for idx_name in ["idx_pedidos_estado_creado", "idx_ventas_pedido_id_unique"] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+
+                for trg_name in [
+                    "trg_pedido_items_validar_insert",
+                    "trg_pedido_items_validar_update",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
+                        [trg_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta trigger {trg_name}");
+                }
                 Ok(())
             })
             .unwrap();

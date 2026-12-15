@@ -8,8 +8,8 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
 
 ## Stack Técnico
 
-- **Backend & CLI:** Rust (edition 2021) + `tokio` + `axum` `0.8` + `clap` `4`
-- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Isla JS Vanilla (en próximos incrementos)
+- **Backend & CLI:** Rust (edition 2021) + `tokio` + `tokio-stream` (SSE) + `axum` `0.8` + `clap` `4`
+- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Isla JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`)
 - **Persistencia:** SQLite ≥ 3.51.3 (`rusqlite` `0.43` `bundled` con `FTS5` + `r2d2_sqlite`)
 - **Aritmética exacta:** Enteros `i64` (`Centavos`, `BasisPoints`, `MiliUnidades`) + `rust_decimal` con redondeo Half-Up (`MidpointAwayFromZero`)
 - **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`, `VENDEDOR`)
@@ -26,6 +26,13 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Módulo monetario exacto sin `f32`/`f64` ([src/domain/money.rs](src/domain/money.rs)).
   - Autenticación Argon2id, sesiones en servidor con cookie `HttpOnly; SameSite=Lax`, RBAC y subcomando `erp-mini reset-admin`.
   - Especificaciones vivas en [specs-workspace/specs/](specs-workspace/specs/).
+- **`caja-turnos-y-ventas` (Completado y archivado):**
+  - Apertura de `Turno de Caja` único por usuario, ingresos/egresos manuales, `Arqueo Ciego` y cierre con tolerancia e historial.
+  - Ventas atómicas con pagos combinados, recargos por cuotas en `Basis Points`, descuentos con `PIN` supervisor (`Argon2id`), `idempotency_key`, descuento de stock (permitiendo stock negativo alertado) y emisión de `Documento Interno`.
+- **`pedidos-pos-a-caja` (Completado y archivado):**
+  - Circuito Mostrador POS → Caja con `Pedido POS` que congela `precio_unitario_centavos` sin descontar stock.
+  - Toma atómica (`PENDIENTE` → `EN_PROCESO`) con `terminal_lock_id`, *heartbeat* cada `60 s`, liberación voluntaria y "Liberar y retomar" tras `>= 600 s` sin actividad.
+  - Cobro atómico vinculado a `ventas.pedido_id` (índice único parcial) y stream SSE `/caja/pedidos/stream` con `Page Visibility API`.
 
 ---
 
@@ -66,11 +73,15 @@ cargo run -- serve
 
 - `GET /health`: verificación de disponibilidad contra SQLite (`200 OK` o `503 Service Unavailable` si el escritor está ocupado).
 - `GET /static/htmx.min.js`: entrega local de HTMX `2.0.4`.
+- `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
 - `GET /login` / `POST /login`: inicio de sesión con emisión de cookie `erp_session`.
 - `POST /logout`: revocación de sesión en servidor y limpieza de cookie.
 - `GET /admin/panel`: área protegida (`ADMIN`).
 - `GET /caja/panel`: área protegida (`ADMIN`, `CAJA`).
 - `GET /pos/panel`: área protegida (`ADMIN`, `CAJA`, `VENDEDOR`).
+- `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`, `VENDEDOR`).
+- `GET /caja/pedidos`, `GET /caja/pedidos/{id}`, `GET /caja/pedidos/stream`: cola de `Pedido POS`, detalle y stream SSE en Caja (`ADMIN`, `CAJA`).
+- `POST /caja/pedidos/{id}/tomar`, `/heartbeat`, `/liberar`, `/liberar-y-retomar`, `/cobrar`, `/cancelar`: ciclo de vida completo y cobro atómico de `Pedido POS` (`ADMIN`, `CAJA`).
 
 ---
 
@@ -94,7 +105,7 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0003_pedidos_pos_a_caja.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC
@@ -104,7 +115,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve y reset-admin
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (htmx.min.js)
+├── static/                  # Activos locales sin CDN (htmx.min.js, pedidos-pos.js)
 ├── templates/               # Plantillas HTML MiniJinja
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained

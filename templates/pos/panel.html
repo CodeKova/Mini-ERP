@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Mostrador POS — erp-mini{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Mostrador POS</h1>
+  <p>Operador: <strong>{{ username }}</strong> ({{ rol }})</p>
+
+  <h2>Nuevo Pedido POS</h2>
+  <form id="pos-nuevo-pedido-form">
+    <label>Producto ID: <input type="number" name="producto_id" min="1" required></label>
+    <label>Cantidad (Mili-unidad): <input type="number" name="cantidad_mili" min="1" value="1000" required></label>
+    <label>Descuento (Basis Points): <input type="number" name="descuento_bp" min="0" max="10000" value="0"></label>
+    <button type="submit">Enviar Pedido POS a Caja</button>
+  </form>
+
+  <div id="pos-feedback" aria-live="polite"></div>
+  <script src="/static/pedidos-pos.js"></script>
+</section>
+{% endblock %}

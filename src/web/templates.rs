@@ -23,6 +23,10 @@ impl TemplateEngine {
             "caja/arqueo.html",
             include_str!("../../templates/caja/arqueo.html"),
         )?;
+        env.add_template(
+            "pos/panel.html",
+            include_str!("../../templates/pos/panel.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -50,6 +54,12 @@ impl TemplateEngine {
         self.env
             .get_template("caja/panel.html")?
             .render(context!(username => username, rol => rol, turno => turno))
+    }
+
+    pub fn render_pos_panel(&self, username: &str, rol: &str) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("pos/panel.html")?
+            .render(context!(username => username, rol => rol))
     }
 
     pub fn render_arqueo_admin(

@@ -17,12 +17,23 @@ use crate::db::{Database, DbError};
 use super::templates::TemplateEngine;
 
 const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
+const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
     pub config: Config,
     pub templates: TemplateEngine,
+}
+
+impl AppState {
+    pub fn new(db: Database, config: Config, templates: TemplateEngine) -> Self {
+        Self {
+            db,
+            config,
+            templates,
+        }
+    }
 }
 
 impl HasDatabase for AppState {
@@ -41,11 +52,13 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/static/htmx.min.js", get(htmx_handler))
+        .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/admin/panel", get(admin_panel_handler))
         .route("/pos/panel", get(pos_panel_handler))
         .merge(super::caja_routes::caja_router())
+        .merge(super::pedidos_routes::pedidos_router())
         .with_state(state)
 }
 
@@ -72,6 +85,15 @@ async fn htmx_handler() -> Response {
         StatusCode::OK,
         [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
         HTMX_JS,
+    )
+        .into_response()
+}
+
+async fn pedidos_pos_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        PEDIDOS_POS_JS,
     )
         .into_response()
 }
@@ -163,7 +185,13 @@ async fn pos_panel_handler(
     State(state): State<AppState>,
     RequirePos(user): RequirePos,
 ) -> Response {
-    render_panel_response(&state, "Mostrador POS", &user.username, user.rol.as_str())
+    match state
+        .templates
+        .render_pos_panel(&user.username, user.rol.as_str())
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 fn render_panel_response(state: &AppState, area: &str, username: &str, rol: &str) -> Response {
@@ -191,11 +219,7 @@ mod tests {
         };
         let db = Database::open(&config.db_path, config.busy_timeout_ms).unwrap();
         let templates = TemplateEngine::new().unwrap();
-        AppState {
-            db,
-            config,
-            templates,
-        }
+        AppState::new(db, config, templates)
     }
 
     #[tokio::test]

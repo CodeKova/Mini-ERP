@@ -86,11 +86,11 @@ async fn setup_harness() -> TestHarness {
         .await
         .unwrap();
 
-    let state = AppState {
-        db: db.clone(),
-        config: Config::from_env().unwrap(),
-        templates: TemplateEngine::new().unwrap(),
-    };
+    let state = AppState::new(
+        db.clone(),
+        Config::from_env().unwrap(),
+        TemplateEngine::new().unwrap(),
+    );
 
     TestHarness {
         _dir: dir,
