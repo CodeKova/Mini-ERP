@@ -1,6 +1,7 @@
 pub mod password;
 pub mod rbac;
 pub mod session;
+pub mod supervisor;
 
 use crate::db::DbError;
 use thiserror::Error;

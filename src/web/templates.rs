@@ -15,6 +15,14 @@ impl TemplateEngine {
             "dashboard_placeholder.html",
             include_str!("../../templates/dashboard_placeholder.html"),
         )?;
+        env.add_template(
+            "caja/panel.html",
+            include_str!("../../templates/caja/panel.html"),
+        )?;
+        env.add_template(
+            "caja/arqueo.html",
+            include_str!("../../templates/caja/arqueo.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -31,5 +39,25 @@ impl TemplateEngine {
         self.env
             .get_template("dashboard_placeholder.html")?
             .render(context!(area => area, username => username, rol => rol))
+    }
+
+    pub fn render_caja_panel(
+        &self,
+        username: &str,
+        rol: &str,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/panel.html")?
+            .render(context!(username => username, rol => rol, turno => turno))
+    }
+
+    pub fn render_arqueo_admin(
+        &self,
+        arqueo: &crate::domain::caja::DetalleArqueoAdmin,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/arqueo.html")?
+            .render(context!(arqueo => arqueo))
     }
 }

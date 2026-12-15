@@ -1,10 +1,9 @@
 # Roadmap (`erp-mini`)
 
-> Semilla inicial derivada de la Sección 6 de [source_of_truth.md](../source_of_truth.md) (`v0.2-frozen`).
+> Semilla inicial derivada de la Sección 6 de [source_of_truth.md](../source_of_truth.md) (`v0.4-active`).
 
 ## Active Increment
 
-- `caja-turnos-y-ventas` (Tier 3): Apertura/cierre de `Turno de Caja` con `Arqueo Ciego`, retiros de efectivo con motivo obligatorio, ventas atómicas con `idempotency_key`, pagos combinados (`venta_pagos`), control de transferencias (`VERIFICADA`/`PENDIENTE`), descuentos con PIN supervisor y descuento de stock permitiendo negativo alertado.
 - `pedidos-pos-a-caja` (Tier 2): Flujo `Pedido POS` -> Caja con toma atómica, `terminal_lock_id` + `locked_at` (*heartbeat*) y liberación explícita ("Liberar y retomar") tras 10 minutos sin actividad.
 - `compras-precios-y-proveedores` (Tier 3): Carga de facturas de compra con Isla JS + `localStorage` (sin borradores en DB), `UNIQUE(proveedor_id, tipo_comp, nro_comp)`, percepciones separadas, fórmula en cascada con redondeo Half-Up (`MidpointAwayFromZero`), bloqueo de anulación con ventas posteriores o pagos imputados y comparador de proveedores por `Costo Aterrizado`.
 - `cuentas-corrientes-y-devoluciones` (Tier 3): `Ledger` inmutable de Cuentas Corrientes (`COBRO`/`REVERSION`), anulación automática de comprobantes `CANCELACION_CC` al revertir y circuito de `Devolución` con efecto financiero explícito en Caja o `Boleta de Cuenta Corriente`.
@@ -36,3 +35,4 @@
 ## Completed
 
 - [x] core-bootstrap-sqlite (archived 2026-12-15)
+- [x] caja-turnos-y-ventas (archived 2026-12-15)

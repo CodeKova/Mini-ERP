@@ -1,0 +1,435 @@
+use axum::extract::{FromRequest, Path, Request, State};
+use axum::http::{header::CONTENT_TYPE, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Form, Json, Router};
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+
+use crate::auth::rbac::{RequireAdmin, RequireCaja};
+use crate::db::{caja_repo, ventas_repo, DbError};
+use crate::domain::caja::{CajaError, TipoMovimientoCaja};
+use crate::domain::ventas::{NuevaVentaInput, VentaError};
+
+use super::routes::AppState;
+
+#[derive(Debug, Deserialize)]
+pub struct AbrirTurnoRequest {
+    pub fondo_inicial_centavos: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MovimientoCajaRequest {
+    pub turno_id: i64,
+    pub tipo: TipoMovimientoCaja,
+    pub monto_centavos: i64,
+    pub motivo: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CerrarTurnoRequest {
+    pub turno_id: i64,
+    pub conteo_fisico_centavos: i64,
+}
+
+pub fn caja_router() -> Router<AppState> {
+    Router::new()
+        .route("/caja/panel", get(caja_panel_handler))
+        .route("/caja/turno", get(caja_turno_actual_handler))
+        .route("/caja/turnos/abrir", post(abrir_turno_handler))
+        .route("/caja/turnos/movimientos", post(registrar_movimiento_handler))
+        .route("/caja/turnos/cerrar", post(cerrar_turno_handler))
+        .route("/caja/ventas", post(registrar_venta_handler))
+        .route(
+            "/caja/transferencias/{id}/verificar",
+            post(verificar_transferencia_handler),
+        )
+        .route(
+            "/admin/caja/turnos/{id}/arqueo",
+            get(obtener_arqueo_admin_handler),
+        )
+}
+
+fn caja_error_to_response(err: CajaError) -> Response {
+    match err {
+        CajaError::TurnoYaAbierto | CajaError::TurnoCerrado => {
+            (StatusCode::CONFLICT, err.to_string()).into_response()
+        }
+        CajaError::TurnoNoEncontrado => (StatusCode::NOT_FOUND, err.to_string()).into_response(),
+        CajaError::PermisoDenegado => (StatusCode::FORBIDDEN, err.to_string()).into_response(),
+        CajaError::MontoInvalido(_) | CajaError::MotivoVacio | CajaError::Money(_) => {
+            (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response()
+        }
+        CajaError::Db(DbError::WriterBusyTimeout) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        )
+            .into_response(),
+        CajaError::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Error interno").into_response(),
+    }
+}
+
+fn venta_error_to_response(err: VentaError) -> Response {
+    match err {
+        VentaError::IdempotencyConflict | VentaError::SinTurnoAbierto => {
+            (StatusCode::CONFLICT, err.to_string()).into_response()
+        }
+        VentaError::AutorizacionSupervisorRequerida { .. } | VentaError::PinSupervisorInvalido => {
+            (StatusCode::FORBIDDEN, err.to_string()).into_response()
+        }
+        VentaError::TransferenciaNoConciliable => {
+            (StatusCode::CONFLICT, err.to_string()).into_response()
+        }
+        VentaError::IdempotencyKeyVacio
+        | VentaError::VentaVacia
+        | VentaError::ProductoInvalido(_)
+        | VentaError::CantidadInvalida { .. }
+        | VentaError::CuentaCorrienteNoSoportada
+        | VentaError::PagoInvalido(_)
+        | VentaError::CuotasNoOfrecidas { .. }
+        | VentaError::CuentaTransferenciaInvalida(_)
+        | VentaError::TotalPagosNoCoincide { .. }
+        | VentaError::Money(_) => {
+            (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response()
+        }
+        VentaError::Db(DbError::WriterBusyTimeout) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        )
+            .into_response(),
+        VentaError::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Error interno").into_response(),
+    }
+}
+
+async fn caja_panel_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+) -> Response {
+    let turno = match caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id).await {
+        Ok(t) => t,
+        Err(err) => return caja_error_to_response(err),
+    };
+
+    match state
+        .templates
+        .render_caja_panel(&user.username, user.rol.as_str(), turno.as_ref())
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn caja_turno_actual_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+) -> Response {
+    match caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id).await {
+        Ok(turno) => (StatusCode::OK, Json(serde_json::json!({ "turno": turno }))).into_response(),
+        Err(err) => caja_error_to_response(err),
+    }
+}
+
+struct JsonOrForm<T>(T);
+
+impl<S, T> FromRequest<S> for JsonOrForm<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = Response;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let is_form = req
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|ct| ct.starts_with("application/x-www-form-urlencoded"));
+
+        if is_form {
+            Form::<T>::from_request(req, state)
+                .await
+                .map(|Form(val)| JsonOrForm(val))
+                .map_err(IntoResponse::into_response)
+        } else {
+            Json::<T>::from_request(req, state)
+                .await
+                .map(|Json(val)| JsonOrForm(val))
+                .map_err(IntoResponse::into_response)
+        }
+    }
+}
+
+async fn abrir_turno_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+    JsonOrForm(req): JsonOrForm<AbrirTurnoRequest>,
+) -> Response {
+    match caja_repo::abrir_turno(&state.db, user.user_id, req.fondo_inicial_centavos).await {
+        Ok(turno) => (StatusCode::CREATED, Json(turno)).into_response(),
+        Err(err) => caja_error_to_response(err),
+    }
+}
+
+async fn registrar_movimiento_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+    JsonOrForm(req): JsonOrForm<MovimientoCajaRequest>,
+) -> Response {
+    match caja_repo::registrar_movimiento(
+        &state.db,
+        req.turno_id,
+        user.user_id,
+        user.rol,
+        req.tipo,
+        req.monto_centavos,
+        req.motivo,
+    )
+    .await
+    {
+        Ok(mov) => (StatusCode::CREATED, Json(mov)).into_response(),
+        Err(err) => caja_error_to_response(err),
+    }
+}
+
+async fn cerrar_turno_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+    JsonOrForm(req): JsonOrForm<CerrarTurnoRequest>,
+) -> Response {
+    match caja_repo::cerrar_turno_ciego(
+        &state.db,
+        req.turno_id,
+        user.user_id,
+        user.rol,
+        req.conteo_fisico_centavos,
+    )
+    .await
+    {
+        Ok(cierre) => (StatusCode::OK, Json(cierre)).into_response(),
+        Err(err) => caja_error_to_response(err),
+    }
+}
+
+async fn registrar_venta_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+    Json(req): Json<NuevaVentaInput>,
+) -> Response {
+    match ventas_repo::registrar_venta(&state.db, user.user_id, user.rol, req).await {
+        Ok(venta) => {
+            let status = if venta.reused {
+                StatusCode::OK
+            } else {
+                StatusCode::CREATED
+            };
+            (status, Json(venta)).into_response()
+        }
+        Err(err) => venta_error_to_response(err),
+    }
+}
+
+async fn verificar_transferencia_handler(
+    State(state): State<AppState>,
+    RequireCaja(_user): RequireCaja,
+    Path(pago_id): Path<i64>,
+) -> Response {
+    match ventas_repo::verificar_transferencia(&state.db, pago_id).await {
+        Ok(conciliada) => (StatusCode::OK, Json(conciliada)).into_response(),
+        Err(err) => venta_error_to_response(err),
+    }
+}
+
+async fn obtener_arqueo_admin_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path(turno_id): Path<i64>,
+) -> Response {
+    match caja_repo::obtener_arqueo_admin(&state.db, turno_id).await {
+        Ok(arqueo) => (StatusCode::OK, Json(arqueo)).into_response(),
+        Err(err) => caja_error_to_response(err),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::http::{header::COOKIE, Method, Request, StatusCode};
+    use http_body_util::BodyExt;
+    use tempfile::TempDir;
+    use tower::ServiceExt;
+
+    use crate::auth::password::hash_secret;
+    use crate::auth::session::{authenticate_user, SESSION_COOKIE_NAME};
+    use crate::config::Config;
+    use crate::db::Database;
+    use crate::web::routes::{build_router, AppState};
+    use crate::web::templates::TemplateEngine;
+
+    async fn setup_app() -> (TempDir, axum::Router, String, String) {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("web_caja.db"), 5000).unwrap();
+
+        let pass = hash_secret("pass123").unwrap();
+        db.writer()
+            .execute(move |conn| {
+                conn.execute(
+                    "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                     VALUES ('cajero', ?1, 'CAJA', 1, 1000)",
+                    [&pass],
+                )?;
+                conn.execute(
+                    "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                     VALUES ('admin', ?1, 'ADMIN', 1, 1000)",
+                    [&pass],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let (_, caja_tok) = authenticate_user(&db, "cajero", "pass123", 24).await.unwrap();
+        let (_, admin_tok) = authenticate_user(&db, "admin", "pass123", 24).await.unwrap();
+
+        let state = AppState {
+            db,
+            config: Config::from_env().unwrap(),
+            templates: TemplateEngine::new().unwrap(),
+        };
+        (dir, build_router(state), caja_tok, admin_tok)
+    }
+
+    #[tokio::test]
+    async fn endpoints_caja_turnos_y_arqueo_rbac() {
+        let (_dir, app, caja_tok, admin_tok) = setup_app().await;
+
+        // Abrir turno como CAJA
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(r#"{"fondo_inicial_centavos":5000}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let body = resp.into_body().collect().await.unwrap().to_bytes();
+        let turno_json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let turno_id = turno_json["id"].as_i64().unwrap();
+
+        // Cerrar turno ciego como CAJA -> oculta saldo_teorico_centavos y diferencia_centavos
+        let resp_close = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/cerrar")
+                    .header("content-type", "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        r#"{{"turno_id":{turno_id},"conteo_fisico_centavos":4800}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_close.status(), StatusCode::OK);
+        let close_bytes = resp_close.into_body().collect().await.unwrap().to_bytes();
+        let close_json: serde_json::Value = serde_json::from_slice(&close_bytes).unwrap();
+        assert!(close_json.get("saldo_teorico_centavos").is_none());
+        assert!(close_json.get("diferencia_centavos").is_none());
+
+        // CAJA no puede ver arqueo admin -> 403
+        let resp_forbidden = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(format!("/admin/caja/turnos/{turno_id}/arqueo"))
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_forbidden.status(), StatusCode::FORBIDDEN);
+
+        // ADMIN sí puede ver arqueo completo -> 200
+        let resp_admin = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(format!("/admin/caja/turnos/{turno_id}/arqueo"))
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={admin_tok}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_admin.status(), StatusCode::OK);
+        let admin_bytes = resp_admin.into_body().collect().await.unwrap().to_bytes();
+        let admin_json: serde_json::Value = serde_json::from_slice(&admin_bytes).unwrap();
+        assert_eq!(admin_json["saldo_teorico_centavos"], 5000);
+        assert_eq!(admin_json["diferencia_centavos"], -200);
+    }
+
+    #[tokio::test]
+    async fn endpoints_caja_aceptan_form_urlencoded_htmx() {
+        let (_dir, app, caja_tok, _admin_tok) = setup_app().await;
+
+        let resp_open = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from("fondo_inicial_centavos=5000"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_open.status(), StatusCode::CREATED);
+        let body = resp_open.into_body().collect().await.unwrap().to_bytes();
+        let turno_json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        let turno_id = turno_json["id"].as_i64().unwrap();
+
+        let resp_mov = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/movimientos")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        "turno_id={turno_id}&tipo=INGRESO&monto_centavos=1000&motivo=Cambio"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_mov.status(), StatusCode::CREATED);
+
+        let resp_close = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/cerrar")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        "turno_id={turno_id}&conteo_fisico_centavos=6000"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_close.status(), StatusCode::OK);
+    }
+}

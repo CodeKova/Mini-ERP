@@ -88,6 +88,48 @@ pub fn multiplicar_seguro(monto: Centavos, factor: i64) -> Result<Centavos, Mone
         .ok_or(MoneyError::Overflow)
 }
 
+/// Suma dos montos en `Centavos` con verificación explícita de desbordamiento.
+pub fn sumar_centavos(a: Centavos, b: Centavos) -> Result<Centavos, MoneyError> {
+    a.0.checked_add(b.0)
+        .map(Centavos)
+        .ok_or(MoneyError::Overflow)
+}
+
+/// Resta dos montos en `Centavos` con verificación explícita de desbordamiento.
+pub fn restar_centavos(a: Centavos, b: Centavos) -> Result<Centavos, MoneyError> {
+    a.0.checked_sub(b.0)
+        .map(Centavos)
+        .ok_or(MoneyError::Overflow)
+}
+
+/// Calcula el descuento en centavos aplicando `descuento` en `BasisPoints` (`0..=10_000`)
+/// sobre una `base` no negativa con redondeo `MidpointAwayFromZero`.
+pub fn calcular_descuento_bp(
+    base: Centavos,
+    descuento: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    if base.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "la base del descuento no puede ser negativa".to_string(),
+        ));
+    }
+    if !(0..=10_000).contains(&descuento.0) {
+        return Err(MoneyError::InvalidInput(
+            "el descuento en basis points debe estar entre 0 y 10000".to_string(),
+        ));
+    }
+    calcular_recargo_bp(base, descuento)
+}
+
+/// Aplica un descuento en `BasisPoints` (`0..=10_000`) sobre `base` retornando el neto resultante.
+pub fn aplicar_descuento_bp(
+    base: Centavos,
+    descuento: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    let monto_descuento = calcular_descuento_bp(base, descuento)?;
+    restar_centavos(base, monto_descuento)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,6 +161,46 @@ mod tests {
         assert_eq!(
             calcular_recargo_bp(Centavos(i64::MAX), BasisPoints(i64::MAX)),
             Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            sumar_centavos(Centavos(i64::MAX), Centavos(1)),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            restar_centavos(Centavos(i64::MIN), Centavos(1)),
+            Err(MoneyError::Overflow)
+        );
+    }
+
+    #[test]
+    fn descuentos_bp_y_recargo_cuotas_con_redondeo_half_up() {
+        // 500 bp = 5,00 % sobre $100,00 (10_000 centavos) => $5,00 (500 centavos)
+        let desc = calcular_descuento_bp(Centavos(10_000), BasisPoints(500)).unwrap();
+        assert_eq!(desc, Centavos(500));
+        let neto = aplicar_descuento_bp(Centavos(10_000), BasisPoints(500)).unwrap();
+        assert_eq!(neto, Centavos(9_500));
+
+        // Redondeo Half-Up: 500 bp sobre 10 centavos = 0.5 -> 1 centavo
+        assert_eq!(
+            calcular_descuento_bp(Centavos(10), BasisPoints(500)).unwrap(),
+            Centavos(1)
+        );
+
+        // Descuento fuera de rango [0, 10000] rechazado
+        assert!(matches!(
+            calcular_descuento_bp(Centavos(1000), BasisPoints(-1)),
+            Err(MoneyError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            calcular_descuento_bp(Centavos(1000), BasisPoints(10_001)),
+            Err(MoneyError::InvalidInput(_))
+        ));
+
+        // Recargo 1500 bp (15%) sobre 10_000 centavos = 1_500; total = 11_500
+        let recargo = calcular_recargo_bp(Centavos(10_000), BasisPoints(1500)).unwrap();
+        assert_eq!(
+            sumar_centavos(Centavos(10_000), recargo).unwrap(),
+            Centavos(11_500)
         );
     }
 }

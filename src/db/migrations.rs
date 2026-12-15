@@ -3,8 +3,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::DbError;
 
-const INIT_MIGRATION_VERSION: &str = "0001_init";
-const INIT_MIGRATION_SQL: &str = include_str!("../../migrations/0001_init.sql");
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("0001_init", include_str!("../../migrations/0001_init.sql")),
+    (
+        "0002_caja_turnos_y_ventas",
+        include_str!("../../migrations/0002_caja_turnos_y_ventas.sql"),
+    ),
+];
 
 fn current_unix_ts() -> i64 {
     SystemTime::now()
@@ -13,7 +18,7 @@ fn current_unix_ts() -> i64 {
         .unwrap_or(0)
 }
 
-/// Ejecuta de forma idempotente las migraciones fundacionales dentro de la transacción del escritor.
+/// Ejecuta de forma idempotente las migraciones ordenadas dentro de la transacción del escritor.
 pub fn run_migrations(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -23,23 +28,25 @@ pub fn run_migrations(conn: &Connection) -> Result<(), DbError> {
     )
     .map_err(|e| DbError::Migration(e.to_string()))?;
 
-    let already_applied: bool = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
-            [INIT_MIGRATION_VERSION],
-            |row| row.get(0),
-        )
-        .map_err(|e| DbError::Migration(e.to_string()))?;
-
-    if !already_applied {
-        conn.execute_batch(INIT_MIGRATION_SQL)
+    for (version, sql) in MIGRATIONS {
+        let already_applied: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+                [version],
+                |row| row.get(0),
+            )
             .map_err(|e| DbError::Migration(e.to_string()))?;
 
-        conn.execute(
-            "INSERT INTO schema_migrations (version, applied_ts) VALUES (?1, ?2)",
-            rusqlite::params![INIT_MIGRATION_VERSION, current_unix_ts()],
-        )
-        .map_err(|e| DbError::Migration(e.to_string()))?;
+        if !already_applied {
+            conn.execute_batch(sql)
+                .map_err(|e| DbError::Migration(format!("{version}: {e}")))?;
+
+            conn.execute(
+                "INSERT INTO schema_migrations (version, applied_ts) VALUES (?1, ?2)",
+                rusqlite::params![version, current_unix_ts()],
+            )
+            .map_err(|e| DbError::Migration(e.to_string()))?;
+        }
     }
 
     Ok(())
@@ -120,6 +127,27 @@ mod tests {
                     |r| r.get(0),
                 )?;
                 assert_eq!(count, 1);
+
+                let count_v2: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0002_caja_turnos_y_ventas'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v2, 1);
+
+                let idx_exists: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_caja_turnos_usuario_abierto')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(idx_exists, "falta índice idx_caja_turnos_usuario_abierto");
+
+                let (tope_v, tope_c, tope_a): (i64, i64, i64) = conn.query_row(
+                    "SELECT tope_descuento_vendedor_bp, tope_descuento_caja_bp, tope_descuento_admin_bp FROM config_comercio WHERE id = 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
+                assert_eq!((tope_v, tope_c, tope_a), (0, 500, 10_000));
                 Ok(())
             })
             .unwrap();

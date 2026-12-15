@@ -6,7 +6,7 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use serde::Deserialize;
 
-use crate::auth::rbac::{HasDatabase, RequireAdmin, RequireCaja, RequirePos};
+use crate::auth::rbac::{HasDatabase, RequireAdmin, RequirePos};
 use crate::auth::session::{
     authenticate_user, revoke_session, SESSION_COOKIE_NAME,
 };
@@ -44,8 +44,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/admin/panel", get(admin_panel_handler))
-        .route("/caja/panel", get(caja_panel_handler))
         .route("/pos/panel", get(pos_panel_handler))
+        .merge(super::caja_routes::caja_router())
         .with_state(state)
 }
 
@@ -157,13 +157,6 @@ async fn admin_panel_handler(
     RequireAdmin(user): RequireAdmin,
 ) -> Response {
     render_panel_response(&state, "Administración", &user.username, user.rol.as_str())
-}
-
-async fn caja_panel_handler(
-    State(state): State<AppState>,
-    RequireCaja(user): RequireCaja,
-) -> Response {
-    render_panel_response(&state, "Caja", &user.username, user.rol.as_str())
 }
 
 async fn pos_panel_handler(

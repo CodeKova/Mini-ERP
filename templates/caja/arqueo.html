@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Arqueo de Turno #{{ arqueo.turno_id }} — erp-mini{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Arqueo de Turno #{{ arqueo.turno_id }}</h1>
+  <p>Cajero: <strong>{{ arqueo.username }}</strong> — Estado: {{ arqueo.estado }}</p>
+  <ul>
+    <li>Fondo inicial: {{ arqueo.fondo_inicial_centavos }} centavos</li>
+    <li>Ingresos: {{ arqueo.total_ingresos_centavos }} centavos</li>
+    <li>Retiros: {{ arqueo.total_retiros_centavos }} centavos</li>
+    <li>Ventas efectivo: {{ arqueo.total_ventas_efectivo_centavos }} centavos</li>
+    <li>Conteo físico: {{ arqueo.conteo_fisico_centavos }} centavos</li>
+    <li>Saldo teórico: {{ arqueo.saldo_teorico_centavos }} centavos</li>
+    <li>Diferencia: {{ arqueo.diferencia_centavos }} centavos</li>
+  </ul>
+</section>
+{% endblock %}

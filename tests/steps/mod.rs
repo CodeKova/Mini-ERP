@@ -1,15 +1,22 @@
 pub mod auth_steps;
+pub mod caja_steps;
 pub mod money_steps;
 pub mod sqlite_steps;
+pub mod ventas_steps;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::header::COOKIE;
+use axum::http::{Method, Request, StatusCode};
 use erp_mini::config::Config;
 use erp_mini::db::{Database, DbError};
 use erp_mini::domain::money::{BasisPoints, Centavos, MiliUnidades, MoneyError};
 use erp_mini::web::routes::{build_router, AppState};
 use erp_mini::web::templates::TemplateEngine;
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct ErpWorld {
@@ -39,6 +46,23 @@ pub struct ErpWorld {
     pub last_http_status: Option<StatusCode>,
     pub supervisor_user_id: Option<i64>,
     pub pin_valid: Option<bool>,
+
+    // Caja / Turnos / Ventas
+    pub caja_cookie: Option<String>,
+    pub turno_id: Option<i64>,
+    pub last_json: Option<Value>,
+    pub producto_id: Option<i64>,
+    pub cuenta_transferencia_id: Option<i64>,
+    pub venta_id: Option<i64>,
+    pub last_venta_payload: Option<Value>,
+    pub pago_transferencia_id: Option<i64>,
+    pub venta_total_1: Option<i64>,
+    pub venta_total_2: Option<i64>,
+    pub expected_venta_total: Option<i64>,
+    pub stock_antes: Option<i64>,
+    pub closed_op_statuses: Vec<StatusCode>,
+    pub pending_venta_cantidad_mili: Option<i64>,
+    pub pending_venta_key: Option<String>,
 }
 
 impl ErpWorld {
@@ -66,5 +90,48 @@ impl ErpWorld {
             config,
             templates,
         })
+    }
+
+    pub async fn post_json(&self, uri: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+        let app = self.build_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .header(COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .expect("request post_json"),
+            )
+            .await
+            .expect("response post_json");
+        let status = resp.status();
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+        let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            json!({ "text": String::from_utf8_lossy(&bytes).to_string() })
+        });
+        (status, val)
+    }
+
+    pub async fn get_json(&self, uri: &str, cookie: &str) -> (StatusCode, Value) {
+        let app = self.build_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(uri)
+                    .header(COOKIE, cookie)
+                    .body(Body::empty())
+                    .expect("request get_json"),
+            )
+            .await
+            .expect("response get_json");
+        let status = resp.status();
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+        let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            json!({ "text": String::from_utf8_lossy(&bytes).to_string() })
+        });
+        (status, val)
     }
 }

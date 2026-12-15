@@ -17,6 +17,8 @@
 - `git-branch-workflow.md`: ramas `feat/<change-id>` / `fix/<id>` desde `main`, merge y push automático a `origin/main` al finalizar `/spec-archive` en verde (prohibido `force-push`).
 - `gherkin-semantics.md`: Gherkin en inglés + prosa declarativa en `es-AR` alineada al glosario ubicuo.
 - `post-verify-docs-sync.md`: sincronización de `roadmap.md`, `invariants.yaml` y documentación tras `/spec-verify` y `/spec-archive`.
+- `delta-yaml-contract.md`: contrato de `delta.yaml` con contenido Gherkin literal y validación `--dry-run`.
+- `source-of-truth-and-docs.md`: apego estricto a `source_of_truth.md` (actualizable solo con confirmación del usuario) y actualización continua de la documentación pertinente.
 
 ## Flujo de Especificaciones y Compuertas CLI
 

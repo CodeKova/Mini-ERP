@@ -1,0 +1,213 @@
+schema_version: "2.0"
+change_id: "caja-turnos-y-ventas"
+horizon: "now"
+must_be_true:
+  - "INV-DB-01/02: Escrituras de caja y ventas serializadas en DbWriter (BEGIN IMMEDIATE, WAL + FULL) separadas de DbReader (query_only = ON)"
+  - "INV-DB-03: idempotency_key + payload_hash en ventas garantiza reintento idempotente (200 OK) y rechazo de payload distinto (409)"
+  - "INV-MONEY-01/02: Aritmética entera exacta en centavos, Basis Points y Mili-unidad con redondeo MidpointAwayFromZero sin f32/f64"
+  - "INV-PERF-01: Actualización atómica de productos.ultima_venta_ts y emisión de Documento Interno (VENTA_CAJA) en cada venta"
+  - "INV-SEC-01: Máximo 1 Turno de Caja ABIERTO por usuario, Arqueo Ciego oculto a CAJA y topes de descuento con PIN Argon2id validados en backend"
+impact_map:
+  - source: "features/caja-turnos.feature"
+    scenario: "Cierre de Turno de Caja con Arqueo Ciego oculta saldo teórico y diferencia al operador de caja"
+    test_globs:
+      - "src/domain/caja.rs"
+      - "src/db/caja_repo.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/ventas-y-pagos.feature"
+    scenario: "Venta confirmada con pagos combinados descuenta stock, actualiza última venta y emite Documento Interno"
+    test_globs:
+      - "src/domain/ventas.rs"
+      - "src/db/ventas_repo.rs"
+      - "src/web/caja_routes.rs"
+      - "tests/steps/**/*.rs"
+targets:
+  - file: "specs-workspace/specs/caja-turnos.feature"
+    base_sha256: null
+    expected_scenario_delta: 8
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Turnos de Caja, movimientos de efectivo y Arqueo Ciego
+            Como operador de caja o administrador de erp-mini
+            Quiero gestionar la apertura, los movimientos de efectivo y el cierre por Arqueo Ciego de cada Turno de Caja
+            Para controlar el efectivo real del comercio con trazabilidad e inmutabilidad
+
+            Rule: Solo se permite operar caja con un Turno de Caja abierto único por usuario
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+
+              Scenario: Apertura exitosa de un Turno de Caja con fondo inicial
+                When abre un Turno de Caja con un fondo inicial de 100000 centavos
+                Then el Turno de Caja queda abierto con fondo inicial de 100000 centavos
+
+              Scenario: Rechazo de apertura duplicada cuando el usuario ya tiene un Turno de Caja abierto
+                Given el operador posee un Turno de Caja abierto
+                When intenta abrir otro Turno de Caja con un fondo inicial de 50000 centavos
+                Then la apertura del Turno de Caja es rechazada por turno ya abierto
+
+              Scenario: Rechazo de cobro de venta sin un Turno de Caja abierto
+                When intenta confirmar una venta en efectivo por 15000 centavos
+                Then la venta es rechazada por ausencia de Turno de Caja abierto
+
+            Rule: Los movimientos manuales de efectivo exigen turno abierto y motivo obligatorio
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario Outline: Registro de movimientos manuales de efectivo sobre un Turno de Caja abierto
+                When registra un movimiento manual "<tipo_movimiento>" por <monto_centavos> centavos con motivo "<motivo>"
+                Then el movimiento de efectivo queda asentado en el Turno de Caja
+
+                Examples:
+                  | tipo_movimiento | monto_centavos | motivo               |
+                  | INGRESO         | 25000          | Refuerzo de cambio   |
+                  | RETIRO          | 15000          | Pago a proveedor gas |
+
+              Scenario: Rechazo de movimiento manual sin motivo o con monto no positivo
+                When intenta registrar un retiro de efectivo sin motivo válido
+                Then el movimiento de efectivo es rechazado por datos inválidos
+
+            Rule: El cierre aplica Arqueo Ciego inmutable con visibilidad restringida a administración
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+
+              Scenario: Cierre de Turno de Caja con Arqueo Ciego oculta saldo teórico y diferencia al operador de caja
+                Given el operador posee un Turno de Caja abierto
+                And existen movimientos de efectivo registrados en el turno
+                When cierra el Turno de Caja declarando un conteo físico de 118000 centavos
+                Then el Turno de Caja queda cerrado de forma inmutable
+                And la respuesta para el operador omite el saldo teórico
+                And la respuesta para el operador omite la diferencia de arqueo
+
+              Scenario: Un administrador consulta el saldo teórico y la diferencia de un Turno de Caja cerrado
+                Given un Turno de Caja cerrado tras un Arqueo Ciego con diferencia registrada
+                And un usuario autenticado con rol "ADMIN"
+                When el administrador consulta el detalle del Arqueo Ciego del turno cerrado
+                Then visualiza el saldo teórico calculado
+                And visualiza la diferencia resultante del arqueo
+
+              Scenario: Un Turno de Caja cerrado rechaza nuevos movimientos y un segundo cierre
+                Given un Turno de Caja cerrado tras un Arqueo Ciego con diferencia registrada
+                When el operador intenta registrar un retiro sobre el turno cerrado
+                And el operador intenta volver a cerrar el turno cerrado
+                Then la operación sobre el turno cerrado es rechazada por inmutabilidad
+  - file: "specs-workspace/specs/ventas-y-pagos.feature"
+    base_sha256: null
+    expected_scenario_delta: 10
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Ventas atómicas, pagos combinados, descuentos con PIN y stock
+            Como operador de caja de erp-mini
+            Quiero registrar ventas atómicas con pagos combinados, idempotencia, descuentos controlados y descuento de stock
+            Para operar el mostrador sin trabas ni duplicaciones y emitir Documento Interno válido
+
+            Rule: Toda venta confirmada es atómica, idempotente y emite Documento Interno
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Venta confirmada con pagos combinados descuenta stock, actualiza última venta y emite Documento Interno
+                Given un producto activo con stock inicial de 5000 Mili-unidad
+                And el precio unitario del producto es 10000 centavos
+                When confirma una venta de 2000 Mili-unidad con idempotency_key único
+                And abona con pagos combinados en efectivo más transferencia verificada
+                Then la venta queda confirmada por el total exacto
+                And el stock del producto disminuye a 3000 Mili-unidad con última venta actualizada
+                And se emite un Documento Interno de venta con snapshot del comercio
+                And el Documento Interno incluye la leyenda legal obligatoria
+
+              Scenario: Reintento con el mismo idempotency_key devuelve la venta original sin duplicar movimientos
+                Given una venta previamente confirmada con un idempotency_key determinado
+                When se reintenta confirmar la misma venta con idéntico idempotency_key
+                Then el sistema devuelve la venta original sin duplicar cobros ni stock
+
+              Scenario: Reintento con el mismo idempotency_key y contenido distinto es rechazado por conflicto
+                Given una venta previamente confirmada con un idempotency_key determinado
+                When se reintenta confirmar una venta diferente reutilizando el mismo idempotency_key
+                Then la operación es rechazada por conflicto de idempotencia
+
+            Rule: Los medios de pago respetan validaciones de tarjetas, transferencias y fronteras del incremento
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Pago con tarjeta en cuotas aplica tasa en Basis Points y mantiene recargo cero en una cuota
+                Given una tarjeta con 0 Basis Points en 1 cuota
+                And la misma tarjeta configurada con 1500 Basis Points en 3 cuotas
+                When confirma una venta con tarjeta en 1 cuota sobre 10000 centavos base
+                And confirma una venta con tarjeta en 3 cuotas sobre 10000 centavos base
+                Then la venta en 1 cuota mantiene un total de 10000 centavos
+                And la venta en 3 cuotas resulta en un total de 11500 centavos
+
+              Scenario: Pago por transferencia pendiente queda registrado y permite verificación posterior sin mutar montos
+                Given una cuenta de transferencia activa en el comercio
+                When confirma una venta con transferencia en estado pendiente hacia esa cuenta
+                And posteriormente un operador de caja verifica la transferencia pendiente
+                Then el pago pasa a estado verificada preservando intacto su monto original
+
+              Scenario Outline: Rechazo de venta por pagos inconsistentes o cuenta corriente
+                When intenta confirmar una venta con "<condicion_pago>"
+                Then la venta es rechazada sin alterar stock ni caja
+
+                Examples:
+                  | condicion_pago             |
+                  | suma de pagos inconsistente |
+                  | medio cuenta corriente      |
+
+            Rule: Los descuentos que superan el tope del rol requieren PIN de supervisor
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Descuento dentro del tope del rol se aplica sin autorización adicional
+                When confirma una venta aplicando un descuento de 500 Basis Points dentro de su tope
+                Then la venta se confirma con el descuento aplicado sin requerir PIN de supervisor
+
+              Scenario Outline: Descuento que supera el tope del rol exige PIN de supervisor válido
+                Given un usuario supervisor con PIN configurado
+                When intenta confirmar una venta con descuento de 1500 Basis Points usando PIN "<validez_pin>"
+                Then la venta con descuento supervisado resulta "<resultado_venta>"
+
+                Examples:
+                  | validez_pin | resultado_venta |
+                  | correcto    | confirmada      |
+                  | incorrecto  | rechazada       |
+
+            Rule: La continuidad de mostrador permite stock negativo alertado y valida productos fraccionables
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Venta que deja stock negativo se confirma con alerta de stock
+                Given un producto activo con stock inicial de 1000 Mili-unidad
+                And el precio unitario del producto es 10000 centavos
+                When confirma una venta de 3000 Mili-unidad en efectivo
+                Then la venta queda confirmada por el total exacto
+                And el stock del producto queda en -2000 Mili-unidad con alerta de stock negativo
+
+              Scenario: Rechazo de cantidad fraccionada en Mili-unidad para un producto que no admite fracción
+                Given un producto activo que no admite fraccionamiento
+                When intenta confirmar una venta por 1500 Mili-unidad del producto
+                Then la venta es rechazada por cantidad fraccionada no permitida

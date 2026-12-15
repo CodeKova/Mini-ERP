@@ -1,5 +1,7 @@
+pub mod caja_repo;
 pub mod migrations;
 pub mod reader;
+pub mod ventas_repo;
 pub mod writer;
 
 use rusqlite::Connection;

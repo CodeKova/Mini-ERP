@@ -231,7 +231,7 @@ fn then_server_responds_with(world: &mut ErpWorld, resultado: String) {
 #[given("un usuario supervisor con PIN configurado")]
 async fn given_supervisor_with_pin(world: &mut ErpWorld) {
     let db = world.ensure_db(5000).clone();
-    let uid = create_user(&db, "supervisor", "Pass#1234", Some("4321"), Role::Caja)
+    let uid = create_user(&db, "supervisor", "Pass#1234", Some("4321"), Role::Admin)
         .await
         .expect("crear supervisor");
     world.supervisor_user_id = Some(uid);
