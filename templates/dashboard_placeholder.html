@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ area }} — ERP Mini{% endblock %}
+{% block content %}
+<section>
+  <h1>Área {{ area }}</h1>
+  <p>Operador activo: <strong>{{ username }}</strong> ({{ rol }})</p>
+  <form method="post" action="/logout">
+    <button type="submit">Cerrar sesión</button>
+  </form>
+</section>
+{% endblock %}

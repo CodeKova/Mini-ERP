@@ -1,0 +1,197 @@
+schema_version: "2.0"
+change_id: "core-bootstrap-sqlite"
+horizon: "now"
+must_be_true:
+  - "INV-DB-01: Arranque fail-fast si SQLite < 3.51.3, sin FTS5, sin WAL o sin synchronous = FULL"
+  - "INV-DB-02: Escritor único serializado (BEGIN IMMEDIATE) aislado del pool de lectura (PRAGMA query_only = ON)"
+  - "INV-DB-03: Esquema fundacional v1 con idempotency_key UNIQUE en operaciones monetarias"
+  - "INV-MONEY-01: Representación entera exacta en centavos, Basis Points y Mili-unidad sin f32/f64"
+  - "INV-MONEY-02: Redondeo comercial Half-Up a la centena con MidpointAwayFromZero"
+  - "INV-SEC-01: Cero credenciales por defecto, Argon2id, RBAC (ADMIN/CAJA/VENDEDOR) y erp-mini reset-admin"
+  - "Escenarios BDD ejecutados en cucumber-rs sobre disco real con tempfile::TempDir"
+impact_map:
+  - source: "features/bootstrap-sqlite.feature"
+    scenario: "Arranque exitoso en directorio limpio aplicando el esquema fundacional v1"
+    test_globs:
+      - "tests/bdd.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/aritmetica-monetaria.feature"
+    scenario: "Cálculo exacto usando Mili-unidad y Basis Points sin punto flotante"
+    test_globs:
+      - "src/domain/money.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/seguridad-rbac-y-recuperacion.feature"
+    scenario: "Autorización por rol sobre áreas administrativas, de caja y mostrador"
+    test_globs:
+      - "src/auth/**"
+      - "tests/steps/**/*.rs"
+targets:
+  - file: "specs-workspace/specs/bootstrap-sqlite.feature"
+    base_sha256: null
+    expected_scenario_delta: 6
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Arranque de base SQLite durable y esquema fundacional v1
+            Como responsable técnico de erp-mini
+            Quiero inicializar SQLite con durabilidad completa, escritor único serializado y esquema v1
+            Para garantizar integridad operativa sin UPS desde el primer arranque
+
+            Rule: El arranque exige versión mínima, durabilidad WAL con FULL y migración v1 idempotente
+
+              Scenario: Arranque exitoso en directorio limpio aplicando el esquema fundacional v1
+                Given un directorio temporal limpio para la base SQLite
+                When inicia el núcleo de persistencia de erp-mini
+                Then la base confirma modo WAL con durabilidad completa
+                And la integridad referencial permanece habilitada
+                And la versión de SQLite es al menos "3.51.3" con soporte FTS5 habilitado
+                And el esquema fundacional v1 queda aplicado con todas las tablas de negocio
+
+              Scenario: Reinicio idempotente sobre una base existente
+                Given una base SQLite previamente inicializada con el esquema v1
+                When reinicia el núcleo de persistencia sobre la misma base
+                Then las migraciones permanecen idempotentes sin duplicar registros
+
+              Scenario Outline: Rechazo fail-fast ante incumplimiento de versión o durabilidad
+                Given una instancia de SQLite que incumple "<condicion>"
+                When intenta iniciar el núcleo de persistencia de erp-mini
+                Then el arranque falla de forma inmediata antes de aceptar operaciones
+
+                Examples:
+                  | condicion                |
+                  | versión mínima 3.51.3    |
+                  | modo WAL con FULL        |
+
+            Rule: El escritor único serializado permanece aislado del pool de solo lectura
+
+              Scenario: El pool de solo lectura rechaza cualquier intento de escritura
+                Given un núcleo de persistencia iniciado sobre disco real
+                When una operación intenta modificar datos desde el pool de solo lectura
+                Then el pool de solo lectura rechaza la modificación
+
+              Scenario: El escritor único serializa escrituras concurrentes sin pérdida de datos
+                Given un núcleo de persistencia iniciado sobre disco real
+                When múltiples solicitudes concurrentes escriben mediante el escritor único
+                Then todas las escrituras se serializan sin corrupción de registros
+
+              Scenario: Respuesta recuperable cuando el escritor único supera el tiempo de espera
+                Given un núcleo de persistencia iniciado sobre disco real
+                And el escritor único permanece ocupado más allá del tiempo límite configurado
+                When llega una nueva solicitud de escritura
+                Then el sistema devuelve un error temporal recuperable sin degradar la durabilidad
+  - file: "specs-workspace/specs/aritmetica-monetaria.feature"
+    base_sha256: null
+    expected_scenario_delta: 3
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Aritmética monetaria exacta y redondeo Half-Up
+            Como responsable comercial de erp-mini
+            Quiero operar dinero, tasas y cantidades con tipos enteros exactos y redondeo Half-Up
+            Para evitar desvíos de centavos o errores de coma flotante en precios y stock
+
+            Rule: El redondeo de precios a la centena aplica siempre Half-Up
+
+              Scenario Outline: Redondeo tradicional a la centena más cercana
+                Given un monto base de <monto_base> centavos
+                When se aplica el redondeo comercial a la centena
+                Then el monto redondeado resulta <monto_esperado> centavos
+
+                Examples:
+                  | monto_base | monto_esperado |
+                  | 4850       | 4900           |
+                  | 4849       | 4800           |
+                  | 4950       | 5000           |
+                  | 0          | 0              |
+                  | 100        | 100            |
+
+            Rule: Los cálculos de cantidades fraccionadas y tasas preservan exactitud entera
+
+              Scenario: Cálculo exacto usando Mili-unidad y Basis Points sin punto flotante
+                Given una cantidad fraccionada de 1500 Mili-unidad
+                And un precio unitario de 10000 centavos
+                And una tasa impositiva de 2100 Basis Points
+                When se calcula el importe neto con su recargo impositivo
+                Then el importe neto resulta 15000 centavos
+                And el recargo impositivo resulta 3150 centavos
+
+              Scenario: Rechazo explícito ante desbordamiento aritmético
+                Given una cantidad en el límite máximo representable
+                When se intenta multiplicar por un factor que supera el rango seguro
+                Then la operación falla con error explícito de desbordamiento
+  - file: "specs-workspace/specs/seguridad-rbac-y-recuperacion.feature"
+    base_sha256: null
+    expected_scenario_delta: 6
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Seguridad RBAC, sesiones LAN y recuperación local sin internet
+            Como administrador de un comercio en erp-mini
+            Quiero controlar el acceso por roles con Argon2id y recuperar el acceso localmente
+            Para proteger operaciones críticas sin depender de internet ni credenciales por defecto
+
+            Rule: Una instalación limpia no posee credenciales por defecto
+
+              Scenario: Rechazo de inicio de sesión antes de inicializar el primer administrador
+                Given una instalación limpia sin usuarios registrados
+                When un operador intenta iniciar sesión con credenciales por defecto
+                Then el acceso es rechazado por credenciales inválidas
+
+              Scenario: Inicialización del administrador mediante comando local
+                Given una instalación limpia sin usuarios registrados
+                When se ejecuta la recuperación local del administrador con una nueva clave
+                Then el usuario con rol "ADMIN" queda habilitado con hash Argon2id
+                And el administrador puede iniciar sesión con la nueva clave
+
+              Scenario: Reseteo del administrador revoca sesiones previas
+                Given un administrador con una sesión activa previa
+                When se ejecuta la recuperación local del administrador con una nueva clave
+                Then las sesiones previas del administrador quedan revocadas
+
+            Rule: Las sesiones y autorizaciones RBAC se validan en el servidor según el rol
+
+              Scenario Outline: Rechazo de acceso con sesión inválida en entorno LAN
+                Given un usuario autenticado con sesión activa emitida por el servidor
+                When la sesión pasa a estado "<estado_sesion>"
+                Then el servidor rechaza el acceso protegido por sesión inválida
+
+                Examples:
+                  | estado_sesion |
+                  | expirada      |
+                  | revocada      |
+
+              Scenario Outline: Autorización por rol sobre áreas administrativas, de caja y mostrador
+                Given un usuario autenticado con rol "<rol>"
+                When intenta operar en el área "<area>"
+                Then el servidor responde con "<resultado>"
+
+                Examples:
+                  | rol      | area           | resultado |
+                  | ADMIN    | administración | permitido |
+                  | ADMIN    | caja           | permitido |
+                  | ADMIN    | mostrador      | permitido |
+                  | CAJA     | caja           | permitido |
+                  | CAJA     | mostrador      | permitido |
+                  | CAJA     | administración | denegado  |
+                  | VENDEDOR | mostrador      | permitido |
+                  | VENDEDOR | caja           | denegado  |
+                  | VENDEDOR | administración | denegado  |
+
+              Scenario Outline: Validación de PIN de supervisor con Argon2id
+                Given un usuario supervisor con PIN configurado
+                When se verifica un PIN "<validez_pin>"
+                Then la autorización de supervisor resulta "<resultado>"
+
+                Examples:
+                  | validez_pin | resultado |
+                  | correcto    | aceptada  |
+                  | incorrecto  | rechazada |
