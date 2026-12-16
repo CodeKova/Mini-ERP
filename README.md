@@ -2,7 +2,7 @@
 
 Sistema de gestión comercial y punto de venta (**monolito local offline-first sobre red LAN**) pensado para comercios minoristas, ferreterías, almacenes y distribuidoras en Argentina y Latinoamérica que operan en hardware económico (desde 4 GB de RAM).
 
-La referencia funcional y arquitectónica canónica está en [source_of_truth.md](source_of_truth.md), el roadmap de incrementos en [specs-workspace/roadmap.md](specs-workspace/roadmap.md) y la guía operativa en [AGENTS.md](AGENTS.md).
+La referencia funcional y arquitectónica canónica está en [source_of_truth.md](source_of_truth.md), el historial de versiones en [CHANGELOG.md](CHANGELOG.md), el roadmap de incrementos en [specs-workspace/roadmap.md](specs-workspace/roadmap.md) y la guía operativa en [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -108,7 +108,13 @@ cargo run -- serve
 cargo run -- backup
 # Con rutas explícitas:
 cargo run -- backup --dir ./data/backups --external-dir E:\backups-erp
+
+# 4. Compilar binario optimizado de release y verificar versión
+cargo build --release
+.\target\release\erp-mini.exe --version
 ```
+
+> **Binarios precompilados (Linux y Windows):** Cada tag `v*` publica binarios autocontenidos para **Linux (`x86_64`)** y **Windows (`x86_64`)** con sumas `SHA256` en GitHub Releases mediante [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ### Endpoints disponibles
 
