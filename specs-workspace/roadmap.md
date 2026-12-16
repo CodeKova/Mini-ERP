@@ -8,8 +8,6 @@ _Sin incremento activo en curso. Promover el próximo incremento desde `## Next 
 
 ## Next Increment
 
-- `impresion-hibrida-escpos-a4` (Tier 3): Adaptador ESC/POS TCP 9100 / cola raw con corte parcial `GS V` entre ORIGINAL/DUPLICADO y pulso de cajón `ESC p`, más vistas A4 `@media print` con leyenda de `Documento Interno`.
-  - Open Question: ¿Qué modelos concretos de impresoras térmicas 58/80 mm (Epson, Hasar, genéricas) se usarán en el piloto para validar tablas de caracteres CP858/CP1252? (`owner: Operaciones / Producto`, `trigger: Antes de iniciar pruebas de integración`)
 - `remarcador-masivo-y-csv` (Tier 2): Categorización (rubros/marcas), remarcador masivo porcentual con vista previa/auditoría e importación/exportación CSV (catálogo + puente para estudio contable).
   - Open Question: ¿Qué columnas exactas requiere el estudio contable piloto en el CSV de ventas y compras? (`owner: Producto`, `trigger: Antes de promover a now`)
 - `dashboard-alertas-y-backups` (Tier 2): Panel de 6 indicadores (ventas devengadas vs. dinero real), alertas en `< 5 ms` (`ultima_venta_ts`), transición automática de estados de productos y rutina automatizada `VACUUM INTO` + `PRAGMA integrity_check;`.
@@ -27,6 +25,7 @@ _Sin incremento activo en curso. Promover el próximo incremento desde `## Next 
 - Contabilidad de partida doble completa, liquidación de sueldos o MRP/producción.
 - Integraciones API directas con bancos/Open Finance/POSNET o sincronización con e-commerce (Mercado Libre / Tiendanube).
 - Arquitectura multi-sucursal distribuida, microservicios, Docker/Kubernetes o motores experimentales (Limbo/Turso).
+- Impresión híbrida térmica ESC/POS (TCP 9100 / cola raw, corte parcial `GS V`, pulso de cajón `ESC p`) y vistas A4 `@media print` (`impresion-hibrida-escpos-a4`): anotado como referencia, fuera de alcance en v1.
 
 ## Completed
 
