@@ -6,12 +6,13 @@ use axum::routing::{get, post};
 use axum::{Form, Json, Router};
 use serde::Deserialize;
 
-use crate::auth::rbac::{HasDatabase, RequireAdmin, RequirePos};
+use crate::auth::rbac::{HasDatabase, RequirePos};
 use crate::auth::session::{
     authenticate_user, revoke_session, SESSION_COOKIE_NAME,
 };
 use crate::auth::AuthError;
 use crate::config::Config;
+use crate::db::backup_repo::BackupCoordinator;
 use crate::db::{Database, DbError};
 
 use super::templates::TemplateEngine;
@@ -27,6 +28,7 @@ pub struct AppState {
     pub db: Database,
     pub config: Config,
     pub templates: TemplateEngine,
+    pub backup_coordinator: BackupCoordinator,
 }
 
 impl AppState {
@@ -35,6 +37,7 @@ impl AppState {
             db,
             config,
             templates,
+            backup_coordinator: BackupCoordinator::new(),
         }
     }
 }
@@ -61,8 +64,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/static/busqueda-hid.js", get(busqueda_hid_js_handler))
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
-        .route("/admin/panel", get(admin_panel_handler))
         .route("/pos/panel", get(pos_panel_handler))
+        .merge(super::dashboard_routes::dashboard_router())
         .merge(super::caja_routes::caja_router())
         .merge(super::cc_routes::cc_router())
         .merge(super::devoluciones_routes::devoluciones_router())
@@ -213,13 +216,6 @@ async fn logout_handler(State(state): State<AppState>, headers: HeaderMap) -> Re
     resp
 }
 
-async fn admin_panel_handler(
-    State(state): State<AppState>,
-    RequireAdmin(user): RequireAdmin,
-) -> Response {
-    render_panel_response(&state, "Administración", &user.username, user.rol.as_str())
-}
-
 async fn pos_panel_handler(
     State(state): State<AppState>,
     RequirePos(user): RequirePos,
@@ -229,13 +225,6 @@ async fn pos_panel_handler(
         user.rol.as_str(),
         state.config.hid_max_interval_ms,
     ) {
-        Ok(html) => Html(html).into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-    }
-}
-
-fn render_panel_response(state: &AppState, area: &str, username: &str, rol: &str) -> Response {
-    match state.templates.render_panel(area, username, rol) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

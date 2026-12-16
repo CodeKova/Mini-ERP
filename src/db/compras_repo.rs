@@ -269,14 +269,14 @@ pub async fn registrar_factura_compra(
                         ));
                     }
 
-                    let prod_row: Option<(i64, i64, i64, Option<i64>, i64)> = conn
+                    let prod_row: Option<(i64, i64, i64, Option<i64>)> = conn
                         .query_row(
                             "SELECT costo_neto_centavos, precio_venta_centavos, ganancia_objetivo_bp,
-                                    ultima_compra_ts, activo
+                                    ultima_compra_ts
                              FROM productos
                              WHERE id = ?1",
                             [item.producto_id],
-                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                         )
                         .optional()
                         .map_err(DbError::from)?;
@@ -286,12 +286,7 @@ pub async fn registrar_factura_compra(
                         precio_previo_centavos,
                         ganancia_objetivo_bp,
                         ultima_compra_prev_ts,
-                        activo,
                     ) = prod_row.ok_or(ComprasError::ProductoNoEncontrado(item.producto_id))?;
-
-                    if activo != 1 {
-                        return Err(ComprasError::ProductoNoEncontrado(item.producto_id));
-                    }
 
                     let (ganancia_aplicada, ganancia_desde_objetivo) = resolver_ganancia_efectiva(
                         ganancia_objetivo_bp,
@@ -409,7 +404,9 @@ pub async fn registrar_factura_compra(
                          SET stock_mili = stock_mili + ?1,
                              costo_neto_centavos = ?2,
                              precio_venta_centavos = ?3,
-                             ultima_compra_ts = ?4
+                             ultima_compra_ts = ?4,
+                             estado = 'ACTIVO',
+                             activo = 1
                          WHERE id = ?5",
                         params![
                             p.delta_stock_mili,
@@ -583,7 +580,9 @@ pub async fn anular_factura_compra(
                          SET stock_mili = stock_mili + ?1,
                              costo_neto_centavos = ?2,
                              precio_venta_centavos = ?3,
-                             ultima_compra_ts = ?4
+                             ultima_compra_ts = ?4,
+                             estado = 'ACTIVO',
+                             activo = 1
                          WHERE id = ?5",
                         params![
                             delta_negativo_mili,

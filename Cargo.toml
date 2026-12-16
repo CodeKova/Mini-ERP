@@ -34,3 +34,6 @@ tower = { version = "0.5", features = ["util"] }
 [[test]]
 name = "bdd"
 harness = false
+
+[profile.dev.package.argon2]
+opt-level = 3

@@ -2,9 +2,14 @@ use clap::Parser;
 use erp_mini::auth::session::reset_admin;
 use erp_mini::cli::{Cli, Commands};
 use erp_mini::config::Config;
+use erp_mini::db::backup_repo::{ejecutar_backup_321, BackupCoordinator, BackupOpciones};
+use erp_mini::db::dashboard_repo::evaluar_transiciones_estado;
 use erp_mini::db::Database;
+use erp_mini::domain::backups::OrigenBackup;
+use erp_mini::domain::dashboard::civil_from_days;
 use erp_mini::web::routes::{build_router, AppState};
 use erp_mini::web::templates::TemplateEngine;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +28,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Commands::Serve => {
             let templates = TemplateEngine::new()?;
             let addr = config.bind_addr;
-            let app = build_router(AppState::new(db, config, templates));
+            let state = AppState::new(db.clone(), config.clone(), templates);
+            spawn_daily_scheduler(db, config, state.backup_coordinator.clone());
+            let app = build_router(state);
             tracing::info!("Servidor erp-mini escuchando en http://{addr}");
             let listener = tokio::net::TcpListener::bind(addr).await?;
             axum::serve(listener, app).await?;
@@ -32,7 +39,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             reset_admin(&db, &username, &password)?;
             tracing::info!("Usuario ADMIN '{username}' actualizado y sesiones previas revocadas.");
         }
+        Commands::Backup { dir, external_dir } => {
+            let mut opciones = BackupOpciones::from_config(&config);
+            if let Some(d) = dir {
+                opciones.backup_dir = d;
+            }
+            if let Some(ext) = external_dir {
+                opciones.external_dir = Some(ext);
+            }
+            let coord = BackupCoordinator::new();
+            let res = ejecutar_backup_321(&db, &coord, &opciones, OrigenBackup::Cli, None).await?;
+            tracing::info!(
+                "Backup CLI completado ({}) en {:?} ({} bytes, {} ventas)",
+                res.estado,
+                res.ruta_local,
+                res.tamano_bytes,
+                res.ventas_count
+            );
+        }
     }
 
     Ok(())
+}
+
+fn spawn_daily_scheduler(db: Database, config: Config, coordinator: BackupCoordinator) {
+    tokio::spawn(async move {
+        let mut last_run_day: Option<(i64, u32, u32)> = None;
+        let mut interval = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            interval.tick().await;
+            let now_ts = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let days = now_ts.div_euclid(86_400);
+            let secs = now_ts.rem_euclid(86_400);
+            let hour = (secs / 3600) as u8;
+            let today = civil_from_days(days);
+
+            if hour == config.backup_schedule_hour && last_run_day != Some(today) {
+                last_run_day = Some(today);
+                if let Err(e) = evaluar_transiciones_estado(&db, Some(now_ts)).await {
+                    tracing::error!("Error en evaluación diaria de estados: {e}");
+                }
+                let opciones = BackupOpciones::from_config(&config);
+                match ejecutar_backup_321(&db, &coordinator, &opciones, OrigenBackup::Scheduler, None)
+                    .await
+                {
+                    Ok(res) => tracing::info!(
+                        "Backup programado finalizado ({}): {:?}",
+                        res.estado,
+                        res.ruta_local
+                    ),
+                    Err(e) => tracing::error!("Error en backup programado: {e}"),
+                }
+            }
+        }
+    });
 }

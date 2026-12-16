@@ -47,6 +47,13 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Búsqueda FTS5 trigram sin tildes ni `ñ`, fallback `LIKE` para `< 3` caracteres, prioridad absoluta por coincidencia exacta de código y filtro `activo = 1` en mostrador (`LIMIT 20`).
   - Gestión administrativa de múltiples códigos por producto (`SKU`, `EAN-13`, `OTRO`) con normalización y rechazo de duplicados (`409 Conflict` con producto dueño) o formato inválido (`422`).
   - Isla JS Vanilla ([static/busqueda-hid.js](static/busqueda-hid.js)) con atajos fijos (`F2`/`F4`/`F9`/`Esc`) y captura global `USB HID` con umbral configurable (`65 ms` por defecto + override `localStorage`).
+- **`remarcador-masivo-y-csv` (Completado y archivado):**
+  - Migración v7 ([migrations/0007_categorias_y_remarcador.sql](migrations/0007_categorias_y_remarcador.sql)) con jerarquía de categorías (`RUBRO`/`MARCA`), auditoría *append-only* de remarcación y precios por SKU.
+  - Remarcación masiva atómica con `idempotency_key`, redondeo Half-Up (`MidpointAwayFromZero`), importación CSV atómica *all-or-nothing* y exportación CSV puente contable con BOM UTF-8 y neutralización de inyección de fórmulas (`ADMIN`).
+- **`dashboard-alertas-y-backups` (Completado y archivado):**
+  - Migración v8 ([migrations/0008_dashboard_alertas_y_backups.sql](migrations/0008_dashboard_alertas_y_backups.sql)) con `productos.estado` (`ACTIVO`/`SIN_ROTACION`/`INACTIVO`) sincronizado por triggers, umbrales en `config_comercio`, tabla inmutable `backup_historial` e índices dedicados `< 5 ms`.
+  - Dashboard gerencial `/admin/panel` de 6 indicadores (`Hoy`, `Últimos 7 días`, `Mes actual`) separando ventas devengadas de dinero real percibido, panel de alertas en `< 5 ms` (`/admin/alertas`) y transición automática de productos preservando FTS5 para `SIN_ROTACION`.
+  - Rutina automatizada de backups 3-2-1 (`VACUUM INTO` en conexión snapshot dedicada fuera de `DbWriter`, `PRAGMA integrity_check;`, `PRAGMA foreign_key_check;`, conteo no decreciente de `ventas`, retención GFS `7d / 4s / 12m` y copia externa opcional) con disparo por scheduler diario, CLI `erp-mini backup` y UI `/admin/backups` (`ADMIN`).
 
 ---
 
@@ -69,6 +76,12 @@ Definidas en [src/config.rs](src/config.rs):
 | `ERP_BUSY_TIMEOUT_MS` | `5000` | Timeout de espera del escritor único y conexiones SQLite (ms) |
 | `ERP_SESSION_TTL_HOURS` | `12` | Duración de las sesiones emitidas por el servidor (horas) |
 | `ERP_HID_MAX_INTERVAL_MS` | `65` | Umbral máximo entre teclas (ms) para distinguir escáner USB HID |
+| `ERP_BACKUP_DIR` | `./data/backups` | Directorio local donde se almacenan los backups 3-2-1 |
+| `ERP_BACKUP_EXTERNAL_DIR` | *(vacío)* | Directorio externo opcional para la copia 3-2-1 (ej. pendrive USB o carpeta sincronizada) |
+| `ERP_BACKUP_SCHEDULE_HOUR` | `3` | Hora UTC diaria (`0`–`23`) para ejecutar el backup programado en `serve` |
+| `ERP_BACKUP_RETENTION_DAILY` | `7` | Cantidad de backups diarios conservados por la política GFS |
+| `ERP_BACKUP_RETENTION_WEEKLY` | `4` | Cantidad de backups semanales conservados por la política GFS |
+| `ERP_BACKUP_RETENTION_MONTHLY` | `12` | Cantidad de backups mensuales conservados por la política GFS |
 
 ---
 
@@ -82,6 +95,11 @@ cargo run -- reset-admin --username admin --password "<tu-clave-segura>"
 
 # 2. Iniciar el servidor HTTP local
 cargo run -- serve
+
+# 3. Ejecutar un backup 3-2-1 manual por CLI
+cargo run -- backup
+# Con rutas explícitas:
+cargo run -- backup --dir ./data/backups --external-dir E:\backups-erp
 ```
 
 ### Endpoints disponibles
@@ -94,7 +112,10 @@ cargo run -- serve
 - `GET /static/busqueda-hid.js`: Isla JS Vanilla para búsqueda FTS5, atajos (`F2`/`F4`/`F9`/`Esc`) y captura global de escáner USB HID.
 - `GET /login` / `POST /login`: inicio de sesión con emisión de cookie `erp_session`.
 - `POST /logout`: revocación de sesión en servidor y limpieza de cookie.
-- `GET /admin/panel`: área protegida (`ADMIN`).
+- `GET /admin/panel`: dashboard gerencial de 6 indicadores (`?periodo=hoy|7d|mes`, soporte HTMX y JSON, `ADMIN`).
+- `GET /admin/alertas`: panel de alertas operativas en `< 5 ms` (`ADMIN`).
+- `POST /admin/productos/evaluar-estados`, `POST /admin/productos/{id}/reactivar`: transición de estados (`SIN_ROTACION` / `INACTIVO`) y reactivación manual (`ADMIN`).
+- `GET /admin/backups`, `POST /admin/backups/ejecutar`: historial y disparo manual de backups 3-2-1 (`409 Conflict` ante concurrencia, `ADMIN`).
 - `GET /caja/panel`: área protegida (`ADMIN`, `CAJA`).
 - `GET /pos/panel`: área protegida (`ADMIN`, `CAJA`, `VENDEDOR`).
 - `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`, `VENDEDOR`).
@@ -133,14 +154,14 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql .. 0006_busqueda_fts5_y_codigos.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0008_dashboard_alertas_y_backups.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC
 │   ├── db/                  # Escritor único (BEGIN IMMEDIATE), pool RO y migraciones
 │   ├── domain/              # Primitivas exactas (Centavos, BasisPoints, MiliUnidades)
 │   ├── web/                 # Router Axum, handlers y plantillas MiniJinja
-│   ├── cli.rs               # Subcomandos serve y reset-admin
+│   ├── cli.rs               # Subcomandos serve, reset-admin y backup
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
 ├── static/                  # Activos locales sin CDN (app.css, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js)

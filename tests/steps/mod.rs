@@ -3,6 +3,7 @@ pub mod caja_steps;
 pub mod catalogo_steps;
 pub mod cc_steps;
 pub mod compras_steps;
+pub mod dashboard_backups_steps;
 pub mod devoluciones_steps;
 pub mod money_steps;
 pub mod pedidos_steps;
@@ -11,9 +12,10 @@ pub mod sqlite_steps;
 pub mod ventas_steps;
 
 use axum::body::Body;
-use axum::http::header::COOKIE;
+use axum::http::header::{ACCEPT, COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use erp_mini::config::Config;
+use erp_mini::db::backup_repo::BackupCoordinator;
 use erp_mini::db::{Database, DbError};
 use erp_mini::domain::money::{BasisPoints, Centavos, MiliUnidades, MoneyError};
 use erp_mini::web::routes::{build_router, AppState};
@@ -130,6 +132,17 @@ pub struct ErpWorld {
     pub csv_exported_ventas: Option<String>,
     pub csv_exported_compras: Option<String>,
     pub rbac_admin_statuses: Vec<StatusCode>,
+
+    // Dashboard, alertas y backups 3-2-1
+    pub dash_ref_ts: Option<i64>,
+    pub dash_backup_dir: Option<PathBuf>,
+    pub dash_external_dir: Option<PathBuf>,
+    pub dash_backup_coord: BackupCoordinator,
+    pub dash_backup_guard: Option<tokio::sync::OwnedMutexGuard<()>>,
+    pub dash_productos_por_nombre: std::collections::HashMap<String, i64>,
+    pub dash_periodos_resumen: Vec<Value>,
+    pub dash_podados: Vec<String>,
+    pub dash_rbac_statuses: Vec<StatusCode>,
 }
 
 impl ErpWorld {
@@ -147,8 +160,15 @@ impl ErpWorld {
 
     pub fn build_app(&self) -> axum::Router {
         let db = self.db.clone().expect("Database debe estar inicializada");
+        let default_backup = self
+            .temp_dir
+            .as_ref()
+            .map(|d| d.path().join("backups"))
+            .unwrap_or_else(|| PathBuf::from("./data/backups"));
         let config = Config {
             db_path: self.db_path.clone().unwrap_or_default(),
+            backup_dir: self.dash_backup_dir.clone().unwrap_or(default_backup),
+            backup_external_dir: self.dash_external_dir.clone(),
             ..Default::default()
         };
         let templates = TemplateEngine::new().expect("cargar templates");
@@ -156,6 +176,7 @@ impl ErpWorld {
             db,
             config,
             templates,
+            backup_coordinator: self.dash_backup_coord.clone(),
         })
     }
 
@@ -194,6 +215,28 @@ impl ErpWorld {
             )
             .await
             .expect("response get_json");
+        let status = resp.status();
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+        let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            json!({ "text": String::from_utf8_lossy(&bytes).to_string() })
+        });
+        (status, val)
+    }
+
+    pub async fn get_json_accept(&self, uri: &str, cookie: &str) -> (StatusCode, Value) {
+        let app = self.build_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(uri)
+                    .header(COOKIE, cookie)
+                    .header(ACCEPT, "application/json")
+                    .body(Body::empty())
+                    .expect("request get_json_accept"),
+            )
+            .await
+            .expect("response get_json_accept");
         let status = resp.status();
         let bytes = resp.into_body().collect().await.expect("body").to_bytes();
         let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {

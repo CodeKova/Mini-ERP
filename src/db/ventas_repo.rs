@@ -553,7 +553,12 @@ pub(crate) fn ejecutar_venta_en_conn(
 
         let nuevo_stock: i64 = conn
             .query_row(
-                "UPDATE productos SET stock_mili = stock_mili - ?1, ultima_venta_ts = ?2 WHERE id = ?3 RETURNING stock_mili",
+                "UPDATE productos
+                 SET stock_mili = stock_mili - ?1,
+                     ultima_venta_ts = ?2,
+                     estado = CASE WHEN estado = 'SIN_ROTACION' THEN 'ACTIVO' ELSE estado END
+                 WHERE id = ?3
+                 RETURNING stock_mili",
                 params![item.cantidad_mili, ts, item.producto_id],
                 |r| r.get(0),
             )

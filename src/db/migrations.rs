@@ -29,6 +29,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0007_remarcador_y_categorias",
         include_str!("../../migrations/0007_remarcador_y_categorias.sql"),
     ),
+    (
+        "0008_dashboard_alertas_y_backups",
+        include_str!("../../migrations/0008_dashboard_alertas_y_backups.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -115,6 +119,7 @@ mod tests {
             "devolucion_items",
             "remarcaciones",
             "remarcacion_items",
+            "backup_historial",
         ];
 
         db.reader()
@@ -349,6 +354,12 @@ mod tests {
                     "trg_remarcaciones_no_delete",
                     "trg_remarcacion_items_no_update",
                     "trg_remarcacion_items_no_delete",
+                    "trg_productos_sync_estado_insert_inactivo",
+                    "trg_productos_sync_activo_insert_inactivo",
+                    "trg_productos_sync_estado_update",
+                    "trg_productos_sync_activo_update",
+                    "trg_backup_historial_no_update",
+                    "trg_backup_historial_no_delete",
                 ] {
                     let exists: bool = conn.query_row(
                         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
@@ -357,6 +368,73 @@ mod tests {
                     )?;
                     assert!(exists, "falta trigger {trg_name}");
                 }
+
+                let count_v8: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0008_dashboard_alertas_y_backups'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v8, 1);
+
+                for (table, col) in [
+                    ("productos", "estado"),
+                    ("config_comercio", "dias_sin_rotacion"),
+                    ("config_comercio", "desvio_margen_alerta_bp"),
+                ] {
+                    let has_col: bool = conn.query_row(
+                        &format!("SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),
+                        [col],
+                        |r| r.get(0),
+                    )?;
+                    assert!(has_col, "falta columna {table}.{col}");
+                }
+
+                for idx_name in [
+                    "idx_productos_estado_ultima_venta",
+                    "idx_productos_stock_negativo",
+                    "idx_productos_stock_bajo",
+                    "idx_productos_margen_activo",
+                    "idx_ventas_creado_ts",
+                    "idx_venta_pagos_pendientes",
+                    "idx_venta_pagos_venta_medio",
+                    "idx_cc_movimientos_creado_ts",
+                    "idx_devoluciones_creado_ts",
+                    "idx_backup_historial_creado_ts",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+                Ok(())
+            })
+            .unwrap();
+
+        // Verificar triggers de sincronización estado <-> activo y append-only de backup_historial
+        db2.writer()
+            .execute_blocking(|conn| {
+                conn.execute(
+                    "INSERT INTO productos (nombre, nombre_normalizado, creado_ts) VALUES ('Prod Test', 'prod test', 100)",
+                    [],
+                )?;
+                let pid = conn.last_insert_rowid();
+                conn.execute("UPDATE productos SET estado = 'INACTIVO' WHERE id = ?1", [pid])?;
+                let activo: i64 = conn.query_row("SELECT activo FROM productos WHERE id = ?1", [pid], |r| r.get(0))?;
+                assert_eq!(activo, 0);
+
+                conn.execute("UPDATE productos SET activo = 1 WHERE id = ?1", [pid])?;
+                let estado: String = conn.query_row("SELECT estado FROM productos WHERE id = ?1", [pid], |r| r.get(0))?;
+                assert_eq!(estado, "ACTIVO");
+
+                conn.execute(
+                    "INSERT INTO backup_historial (creado_ts, origen, estado) VALUES (100, 'CLI', 'OK')",
+                    [],
+                )?;
+                let bid = conn.last_insert_rowid();
+                assert!(conn.execute("UPDATE backup_historial SET estado = 'FALLIDO' WHERE id = ?1", [bid]).is_err());
+                assert!(conn.execute("DELETE FROM backup_historial WHERE id = ?1", [bid]).is_err());
                 Ok(())
             })
             .unwrap();

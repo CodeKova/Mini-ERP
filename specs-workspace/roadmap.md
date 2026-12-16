@@ -4,11 +4,7 @@
 
 ## Active Increment
 
-
 ## Next Increment
-
-- `dashboard-alertas-y-backups` (Tier 2): Panel de 6 indicadores (ventas devengadas vs. dinero real), alertas en `< 5 ms` (`ultima_venta_ts`), transición automática de estados de productos y rutina automatizada `VACUUM INTO` + `PRAGMA integrity_check;`.
-  - Open Question: ¿Cuál será el destino externo por defecto del backup 3-2-1 en el local piloto (pendrive USB montado vs. carpeta sincronizada externa)? (`owner: Operaciones`, `trigger: Previo a despliegue piloto`)
 
 ## Future Possibilities
 
@@ -33,3 +29,4 @@
 - [x] cuentas-corrientes-y-devoluciones (archived 2026-12-15)
 - [x] busqueda-fts5-y-teclado-hid (archived 2026-12-16)
 - [x] remarcador-masivo-y-csv (archived 2026-12-16)
+- [x] dashboard-alertas-y-backups (archived 2026-12-16)

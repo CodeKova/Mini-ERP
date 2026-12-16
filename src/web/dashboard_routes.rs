@@ -1,0 +1,226 @@
+use axum::extract::{Path, Query, State};
+use axum::http::header::ACCEPT;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::auth::rbac::RequireAdmin;
+use crate::db::backup_repo::{ejecutar_backup_321, listar_historial_backups, BackupOpciones};
+use crate::db::dashboard_repo::{
+    consultar_alertas, consultar_dashboard, evaluar_transiciones_estado, reactivar_producto_manual,
+};
+use crate::db::DbError;
+use crate::domain::backups::{BackupError, OrigenBackup};
+use crate::domain::dashboard::{DashboardError, PeriodoDashboard};
+
+use super::routes::AppState;
+
+#[derive(Debug, Deserialize)]
+pub struct PeriodoQuery {
+    pub periodo: Option<String>,
+}
+
+pub fn dashboard_router() -> Router<AppState> {
+    Router::new()
+        .route("/admin/panel", get(admin_dashboard_handler))
+        .route("/admin/alertas", get(admin_alertas_handler))
+        .route(
+            "/admin/productos/evaluar-estados",
+            post(evaluar_estados_handler),
+        )
+        .route(
+            "/admin/productos/{id}/reactivar",
+            post(reactivar_producto_handler),
+        )
+        .route("/admin/backups", get(admin_backups_handler))
+        .route("/admin/backups/ejecutar", post(ejecutar_backup_handler))
+}
+
+fn wants_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.contains("application/json"))
+}
+
+fn is_htmx(headers: &HeaderMap) -> bool {
+    headers
+        .get("HX-Request")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.eq_ignore_ascii_case("true"))
+}
+
+fn dashboard_error_to_response(err: DashboardError) -> Response {
+    match err {
+        DashboardError::ProductoNoEncontrado(id) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("producto no encontrado: {id}") })),
+        )
+            .into_response(),
+        DashboardError::Db(DbError::WriterBusyTimeout) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "escritor ocupado, reintente en unos segundos" })),
+        )
+            .into_response(),
+        other => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": other.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+fn backup_error_to_response(err: BackupError) -> Response {
+    match err {
+        BackupError::ConcurrenciaActiva => (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": err.to_string() })),
+        )
+            .into_response(),
+        BackupError::Db(DbError::WriterBusyTimeout) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "error": "escritor ocupado, reintente en unos segundos" })),
+        )
+            .into_response(),
+        other => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": other.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn admin_dashboard_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+    Query(query): Query<PeriodoQuery>,
+) -> Response {
+    let periodo = PeriodoDashboard::from_query(query.periodo.as_deref());
+    let resumen = match consultar_dashboard(&state.db, periodo, None).await {
+        Ok(r) => r,
+        Err(err) => return dashboard_error_to_response(err),
+    };
+
+    if wants_json(&headers) {
+        return (StatusCode::OK, Json(resumen)).into_response();
+    }
+
+    if is_htmx(&headers) {
+        return match state.templates.render_admin_dashboard_kpis(&resumen) {
+            Ok(html) => Html(html).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    }
+
+    match state
+        .templates
+        .render_admin_dashboard(&user.username, user.rol.as_str(), &resumen)
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn admin_alertas_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+) -> Response {
+    let alertas = match consultar_alertas(&state.db).await {
+        Ok(a) => a,
+        Err(err) => return dashboard_error_to_response(err),
+    };
+
+    if wants_json(&headers) {
+        return (StatusCode::OK, Json(alertas)).into_response();
+    }
+
+    match state
+        .templates
+        .render_admin_alertas(&user.username, user.rol.as_str(), &alertas)
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn evaluar_estados_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+) -> Response {
+    match evaluar_transiciones_estado(&state.db, None).await {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(err) => dashboard_error_to_response(err),
+    }
+}
+
+async fn reactivar_producto_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path(producto_id): Path<i64>,
+) -> Response {
+    match reactivar_producto_manual(&state.db, producto_id).await {
+        Ok(()) => (
+            StatusCode::OK,
+            Json(json!({ "producto_id": producto_id, "estado": "ACTIVO" })),
+        )
+            .into_response(),
+        Err(err) => dashboard_error_to_response(err),
+    }
+}
+
+async fn admin_backups_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+) -> Response {
+    let historial = match listar_historial_backups(&state.db, 50).await {
+        Ok(h) => h,
+        Err(err) => return backup_error_to_response(err),
+    };
+
+    if wants_json(&headers) {
+        return (StatusCode::OK, Json(historial)).into_response();
+    }
+
+    let backup_dir = state.config.backup_dir.to_string_lossy().to_string();
+    let external_dir = state
+        .config
+        .backup_external_dir
+        .as_ref()
+        .map(|p| p.to_string_lossy().to_string());
+
+    match state.templates.render_admin_backups(
+        &user.username,
+        user.rol.as_str(),
+        &historial,
+        &backup_dir,
+        external_dir.as_deref(),
+    ) {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn ejecutar_backup_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+) -> Response {
+    let opciones = BackupOpciones::from_config(&state.config);
+    match ejecutar_backup_321(
+        &state.db,
+        &state.backup_coordinator,
+        &opciones,
+        OrigenBackup::Manual,
+        Some(user.user_id),
+    )
+    .await
+    {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(err) => backup_error_to_response(err),
+    }
+}

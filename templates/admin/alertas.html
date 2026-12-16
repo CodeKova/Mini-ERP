@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Alertas Operativas — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel" aria-labelledby="alertas-title">
+    <header class="page-header">
+      <div>
+        <h1 id="alertas-title">Alertas Operativas</h1>
+        <p>Administrador: <strong>{{ username }}</strong> · Medición: <span class="num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
+      </div>
+      <nav class="nav-bar" aria-label="Navegación administrativa">
+        <a href="/admin/panel" class="btn btn-secondary btn-touch">Dashboard</a>
+        <a href="/admin/alertas" class="btn btn-primary btn-touch" aria-current="page">Alertas</a>
+        <a href="/admin/backups" class="btn btn-secondary btn-touch">Backups 3-2-1</a>
+      </nav>
+    </header>
+
+    <div class="card">
+      <h2>Estado del último backup</h2>
+      <p>
+        {% if alertas.ultimo_backup.severidad == "critica" %}
+          <span class="badge badge-danger">{{ alertas.ultimo_backup.estado }}</span>
+        {% elif alertas.ultimo_backup.severidad == "advertencia" %}
+          <span class="badge badge-warning">{{ alertas.ultimo_backup.estado }}</span>
+        {% else %}
+          <span class="badge badge-success">{{ alertas.ultimo_backup.estado }}</span>
+        {% endif %}
+        {{ alertas.ultimo_backup.mensaje }}
+      </p>
+      {% if alertas.ultimo_backup.detalle_error %}
+        <p class="text-muted">{{ alertas.ultimo_backup.detalle_error }}</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Stock negativo (<span class="num">{{ alertas.stock_negativo | length }}</span>)</h2>
+      {% if alertas.stock_negativo | length == 0 %}
+        <p class="text-muted">Sin productos con stock negativo.</p>
+      {% else %}
+        <ul class="alert-list">
+          {% for item in alertas.stock_negativo %}
+            <li><strong>{{ item.nombre }}</strong> — Stock: <span class="num badge badge-danger">{{ item.stock_mili }}</span> mili-u</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Stock bajo (<span class="num">{{ alertas.stock_bajo | length }}</span>)</h2>
+      {% if alertas.stock_bajo | length == 0 %}
+        <p class="text-muted">Sin productos por debajo del stock mínimo.</p>
+      {% else %}
+        <ul class="alert-list">
+          {% for item in alertas.stock_bajo %}
+            <li><strong>{{ item.nombre }}</strong> — Stock: <span class="num">{{ item.stock_mili }}</span> / Mínimo: <span class="num">{{ item.stock_minimo_mili }}</span></li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Productos sin rotación (<span class="num">{{ alertas.sin_rotacion | length }}</span>)</h2>
+      <div class="actions-row" style="margin-bottom: 12px;">
+        <button type="button"
+                hx-post="/admin/productos/evaluar-estados"
+                hx-swap="none"
+                class="btn btn-secondary btn-touch">Evaluar estados ahora</button>
+      </div>
+      {% if alertas.sin_rotacion | length == 0 %}
+        <p class="text-muted">Sin productos marcados como SIN_ROTACION.</p>
+      {% else %}
+        <ul class="alert-list">
+          {% for item in alertas.sin_rotacion %}
+            <li>
+              <strong>{{ item.nombre }}</strong> — Stock: <span class="num">{{ item.stock_mili }}</span>
+              <button type="button"
+                      hx-post="/admin/productos/{{ item.producto_id }}/reactivar"
+                      hx-swap="none"
+                      class="btn btn-primary btn-touch">Reactivar</button>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Desvío de Ganancia Objetivo (<span class="num">{{ alertas.desvio_margen | length }}</span>)</h2>
+      {% if alertas.desvio_margen | length == 0 %}
+        <p class="text-muted">Sin productos con desvío de margen por encima del umbral.</p>
+      {% else %}
+        <ul class="alert-list">
+          {% for item in alertas.desvio_margen %}
+            <li>
+              <strong>{{ item.nombre }}</strong> — Objetivo: <span class="num">{{ item.ganancia_objetivo_bp }} bp</span> · Real: <span class="num">{{ item.margen_real_bp }} bp</span> (Desvío: <span class="num badge badge-warning">{{ item.desvio_bp }} bp</span>)
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

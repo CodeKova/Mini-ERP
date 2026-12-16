@@ -1,8 +1,10 @@
+pub mod backups;
 pub mod caja;
 pub mod catalogo;
 pub mod cc;
 pub mod compras;
 pub mod csv_bridge;
+pub mod dashboard;
 pub mod devoluciones;
 pub mod money;
 pub mod pedidos;

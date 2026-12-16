@@ -1,8 +1,10 @@
+pub mod backup_repo;
 pub mod caja_repo;
 pub mod catalogo_repo;
 pub mod cc_repo;
 pub mod compras_repo;
 pub mod csv_repo;
+pub mod dashboard_repo;
 pub mod devoluciones_repo;
 pub mod migrations;
 pub mod pedidos_repo;
@@ -154,7 +156,6 @@ impl Database {
     ) -> Result<Self, DbError> {
         let path = path.into();
         let writer = DbWriter::open(&path, busy_timeout_ms, min_version)?;
-        writer.execute_blocking(migrations::run_migrations)?;
         let reader = DbReader::open(&path, busy_timeout_ms)?;
         Ok(Self {
             writer,

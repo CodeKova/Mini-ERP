@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(name = "erp-mini", version, about = "ERP Mini — Monolito local offline-first")]
@@ -17,5 +18,12 @@ pub enum Commands {
         username: String,
         #[arg(long)]
         password: String,
+    },
+    /// Ejecuta un backup 3-2-1 validado con VACUUM INTO.
+    Backup {
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        #[arg(long)]
+        external_dir: Option<PathBuf>,
     },
 }

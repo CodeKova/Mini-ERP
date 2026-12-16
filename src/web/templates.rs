@@ -71,6 +71,22 @@ impl TemplateEngine {
             "admin/csv.html",
             include_str!("../../templates/admin/csv.html"),
         )?;
+        env.add_template(
+            "admin/dashboard.html",
+            include_str!("../../templates/admin/dashboard.html"),
+        )?;
+        env.add_template(
+            "admin/dashboard_kpis.html",
+            include_str!("../../templates/admin/dashboard_kpis.html"),
+        )?;
+        env.add_template(
+            "admin/alertas.html",
+            include_str!("../../templates/admin/alertas.html"),
+        )?;
+        env.add_template(
+            "admin/backups.html",
+            include_str!("../../templates/admin/backups.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -261,5 +277,57 @@ impl TemplateEngine {
         self.env
             .get_template("admin/csv.html")?
             .render(context!(username => username, rol => rol))
+    }
+
+    pub fn render_admin_dashboard(
+        &self,
+        username: &str,
+        rol: &str,
+        resumen: &crate::domain::dashboard::DashboardResumen,
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/dashboard.html")?.render(context!(
+            username => username,
+            rol => rol,
+            resumen => resumen
+        ))
+    }
+
+    pub fn render_admin_dashboard_kpis(
+        &self,
+        resumen: &crate::domain::dashboard::DashboardResumen,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/dashboard_kpis.html")?
+            .render(context!(resumen => resumen))
+    }
+
+    pub fn render_admin_alertas(
+        &self,
+        username: &str,
+        rol: &str,
+        alertas: &crate::domain::dashboard::AlertasResumen,
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/alertas.html")?.render(context!(
+            username => username,
+            rol => rol,
+            alertas => alertas
+        ))
+    }
+
+    pub fn render_admin_backups(
+        &self,
+        username: &str,
+        rol: &str,
+        historial: &[crate::domain::backups::BackupRegistro],
+        backup_dir: &str,
+        external_dir: Option<&str>,
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/backups.html")?.render(context!(
+            username => username,
+            rol => rol,
+            historial => historial,
+            backup_dir => backup_dir,
+            external_dir => external_dir
+        ))
     }
 }

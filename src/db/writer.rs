@@ -67,6 +67,7 @@ impl DbWriter {
                          PRAGMA busy_timeout = {busy_timeout_ms};"
                     ))?;
                     verify_connection_durability(&conn, min_version)?;
+                    run_immediate_tx(&conn, Box::new(super::migrations::run_migrations))?;
                     Ok(conn)
                 })();
 
