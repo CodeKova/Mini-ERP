@@ -60,6 +60,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/admin/panel", get(admin_panel_handler))
         .route("/pos/panel", get(pos_panel_handler))
         .merge(super::caja_routes::caja_router())
+        .merge(super::cc_routes::cc_router())
+        .merge(super::devoluciones_routes::devoluciones_router())
         .merge(super::pedidos_routes::pedidos_router())
         .merge(super::compras_routes::compras_router())
         .with_state(state)

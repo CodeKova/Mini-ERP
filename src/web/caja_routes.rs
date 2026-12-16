@@ -84,7 +84,9 @@ fn venta_error_to_response(err: VentaError) -> Response {
         | VentaError::VentaVacia
         | VentaError::ProductoInvalido(_)
         | VentaError::CantidadInvalida { .. }
-        | VentaError::CuentaCorrienteNoSoportada
+        | VentaError::ClienteRequeridoParaCuentaCorriente
+        | VentaError::ClienteInvalido(_)
+        | VentaError::LimiteCreditoExcedido { .. }
         | VentaError::PagoInvalido(_)
         | VentaError::CuotasNoOfrecidas { .. }
         | VentaError::CuentaTransferenciaInvalida(_)

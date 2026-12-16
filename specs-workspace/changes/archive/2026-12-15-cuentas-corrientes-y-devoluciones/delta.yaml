@@ -1,0 +1,262 @@
+schema_version: "2.0"
+change_id: "cuentas-corrientes-y-devoluciones"
+horizon: "now"
+must_be_true:
+  - "INV-DB-01/02: Escrituras de clientes, cc_boletas, cc_movimientos y devoluciones serializadas en DbWriter (BEGIN IMMEDIATE, WAL + FULL) separadas de DbReader (query_only = ON)"
+  - "INV-DB-03: ventas, cc_movimientos y devoluciones validan idempotency_key + payload_hash e índice único parcial impide doble REVERSION"
+  - "INV-MONEY-01/02: Aritmética entera exacta en centavos, Basis Points y Mili-unidad sin f32/f64"
+  - "INV-PERF-01: Actualización atómica de cc_boletas.saldo_pendiente_centavos, productos.stock_mili y comprobantes emitidos/anulados"
+  - "INV-SEC-01: cc_movimientos inmutable por triggers BEFORE UPDATE/DELETE; REVERSION, devolución sin ticket y exceso de límite de crédito exigen ADMIN o PIN supervisor Argon2id en backend"
+impact_map:
+  - source: "features/cuentas-corrientes.feature"
+    scenario: "Venta combinada con efectivo y Cuenta Corriente crea boleta por la porción fiada"
+    test_globs:
+      - "src/domain/ventas.rs"
+      - "src/db/ventas_repo.rs"
+      - "src/db/cc_repo.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/cuentas-corrientes.feature"
+    scenario: "Reversión con Asiento Compensatorio reabre la boleta y anula el comprobante"
+    test_globs:
+      - "src/domain/cc.rs"
+      - "src/db/cc_repo.rs"
+      - "src/db/caja_repo.rs"
+      - "src/web/cc_routes.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/devoluciones.feature"
+    scenario: "Devolución en efectivo reingresa stock, descuenta de caja y emite Documento Interno"
+    test_globs:
+      - "src/domain/devoluciones.rs"
+      - "src/db/devoluciones_repo.rs"
+      - "src/db/caja_repo.rs"
+      - "src/web/devoluciones_routes.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/devoluciones.feature"
+    scenario: "Cambio atómico por producto mayor reingresa devuelto, descuenta nuevo y cobra diferencia"
+    test_globs:
+      - "src/domain/devoluciones.rs"
+      - "src/db/devoluciones_repo.rs"
+      - "src/db/ventas_repo.rs"
+      - "tests/steps/**/*.rs"
+targets:
+  - file: "specs-workspace/specs/cuentas-corrientes.feature"
+    base_sha256: null
+    expected_scenario_delta: 10
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Cuentas Corrientes de clientes, Ledger inmutable y Asiento Compensatorio
+            Como operador de caja o administrador de erp-mini
+            Quiero gestionar ventas en Cuenta Corriente, cobros idempotentes y reversiones con Asiento Compensatorio
+            Para controlar el crédito a clientes con trazabilidad contable inmutable sin alterar turnos cerrados
+
+            Rule: Las ventas con Cuenta Corriente validan cliente activo, límite y emiten Boleta de Cuenta Corriente
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Venta combinada con efectivo y Cuenta Corriente crea boleta por la porción fiada
+                Given un cliente activo con tope crediticio de 50000 centavos
+                And un producto activo con stock inicial de 5000 Mili-unidad
+                And el precio unitario del producto es 10000 centavos
+                When confirma una venta de 2000 Mili-unidad con idempotency_key único
+                And abona 5000 centavos en efectivo más 15000 centavos en cuenta corriente
+                Then se crea una Boleta de Cuenta Corriente abierta por 15000 centavos
+                And se emite un Documento Interno de venta en cuenta corriente con la leyenda legal obligatoria
+
+              Scenario Outline: Venta en Cuenta Corriente que supera el límite de crédito exige PIN de supervisor válido
+                Given un cliente activo con tope crediticio de 10000 centavos
+                And un usuario supervisor con PIN configurado
+                When intenta confirmar una venta en cuenta corriente por 15000 centavos usando PIN "<validez_pin>"
+                Then la venta en cuenta corriente con límite excedido resulta "<resultado_venta>"
+
+                Examples:
+                  | validez_pin | resultado_venta |
+                  | correcto    | confirmada      |
+                  | incorrecto  | rechazada       |
+
+              Scenario: Rechazo de venta en Cuenta Corriente para cliente inactivo
+                Given un cliente inactivo registrado en el comercio
+                When intenta confirmar una venta en cuenta corriente para el cliente inactivo
+                Then la venta en cuenta corriente es rechazada por cliente inactivo
+
+            Rule: Los cobros de Cuenta Corriente son idempotentes e impactan Caja solo en efectivo
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Cobro parcial en efectivo reduce el saldo e incrementa el efectivo teórico del Turno de Caja
+                Given una Boleta de Cuenta Corriente abierta con saldo de 20000 centavos
+                When registra un cobro de cuenta corriente en efectivo por 8000 centavos con idempotency_key único
+                Then la Boleta de Cuenta Corriente permanece abierta con saldo de 12000 centavos
+                And el movimiento de cobro queda asentado en el Ledger con impacto en efectivo del Turno de Caja
+
+              Scenario: Cobro total por transferencia cancela la boleta sin alterar el efectivo del Turno de Caja
+                Given una Boleta de Cuenta Corriente abierta con saldo de 15000 centavos
+                And una cuenta de transferencia activa en el comercio
+                When registra un cobro de cuenta corriente por transferencia de 15000 centavos
+                Then la Boleta de Cuenta Corriente pasa a estado cancelada con saldo cero
+                And se emite un Documento Interno de cancelación de cuenta corriente
+                And el efectivo teórico del Turno de Caja no incluye el cobro por transferencia
+
+              Scenario: Reintento de cobro con igual idempotency_key es idempotente y distinto genera conflicto
+                Given una Boleta de Cuenta Corriente abierta con saldo de 20000 centavos
+                And un cobro de cuenta corriente ya confirmado con un idempotency_key determinado
+                When se reintenta el mismo cobro de cuenta corriente con idéntico idempotency_key
+                And se intenta otro cobro de cuenta corriente diferente reutilizando el mismo idempotency_key
+                Then el reintento devuelve el movimiento original sin duplicar cobros
+                And el segundo intento distinto es rechazado por conflicto de idempotencia
+
+              Scenario Outline: Rechazo de cobro de cuenta corriente ante condiciones inválidas
+                Given una Boleta de Cuenta Corriente preparada para validar "<condicion_cobro>"
+                When intenta registrar el cobro de cuenta corriente bajo "<condicion_cobro>"
+                Then el cobro de cuenta corriente es rechazado sin alterar la boleta
+
+                Examples:
+                  | condicion_cobro                     |
+                  | monto superior al saldo pendiente   |
+                  | efectivo sin Turno de Caja abierto  |
+                  | boleta ya cancelada                 |
+
+            Rule: El Ledger es append-only y toda corrección usa Asiento Compensatorio autorizado
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un usuario supervisor con PIN configurado
+
+              Scenario: Reversión con Asiento Compensatorio reabre la boleta y anula el comprobante
+                Given un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+                And una Boleta de Cuenta Corriente cancelada mediante un cobro en efectivo por 15000 centavos
+                When el operador revierte el cobro con Asiento Compensatorio autorizado por PIN con impacto en caja
+                Then la Boleta de Cuenta Corriente se reabre con saldo de 15000 centavos
+                And el comprobante de cancelación previo queda en estado anulado
+                And el Asiento Compensatorio descuenta el efectivo del Turno de Caja abierto
+
+              Scenario: Reversión contable sobre cobro de Turno de Caja cerrado no muta el turno cerrado
+                Given un cobro de cuenta corriente en efectivo asentado sobre un Turno de Caja cerrado
+                And un usuario autenticado con rol "ADMIN"
+                When el administrador emite un Asiento Compensatorio contable sin impacto en caja
+                Then el Turno de Caja cerrado conserva intacto su saldo teórico original
+                And el Turno de Caja cerrado conserva intacta su diferencia original
+                And la Boleta de Cuenta Corriente se reabre sin generar egresos en caja
+
+              Scenario Outline: Bloqueo de mutación directa del Ledger o reversión inválida
+                Given un cobro de cuenta corriente asentado en el Ledger
+                When intenta ejecutar "<accion_invalida>" sobre el Ledger de cuentas corrientes
+                Then la operación sobre el Ledger es rechazada preservando la inmutabilidad
+
+                Examples:
+                  | accion_invalida                                        |
+                  | modificación o borrado directo del Ledger              |
+                  | reversión sin autorización de administrador o PIN válido |
+                  | segunda reversión sobre el mismo cobro                 |
+  - file: "specs-workspace/specs/devoluciones.feature"
+    base_sha256: null
+    expected_scenario_delta: 6
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Devoluciones con reingreso de stock, efecto financiero explícito y cambios
+            Como operador de caja o administrador de erp-mini
+            Quiero registrar devoluciones y cambios con efecto financiero explícito y reingreso de stock
+            Para resolver reclamos manteniendo consistencia entre inventario, caja y Cuentas Corrientes
+
+            Rule: Las devoluciones con venta original reingresan stock y emiten Documento Interno
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Devolución en efectivo reingresa stock, descuenta de caja y emite Documento Interno
+                Given un producto activo con stock inicial de 5000 Mili-unidad
+                And una venta confirmada de 2000 Mili-unidad a 10000 centavos por unidad
+                When registra una Devolución de 1000 Mili-unidad con destino en efectivo de caja
+                Then el stock del producto aumenta a 4000 Mili-unidad con asiento de devolución
+                And el Turno de Caja abierto registra el reintegro de 10000 centavos en el saldo teórico
+                And se emite un Documento Interno de devolución con la leyenda legal obligatoria
+
+              Scenario: Devolución con reducción de Boleta de Cuenta Corriente cancela la boleta al llegar a cero
+                Given una venta en cuenta corriente con Boleta de Cuenta Corriente abierta por 10000 centavos
+                When registra una Devolución total por 10000 centavos aplicada a reducir la Boleta de Cuenta Corriente
+                Then la Boleta de Cuenta Corriente pasa a estado cancelada con saldo cero
+                And se emite un Documento Interno de cancelación de cuenta corriente
+
+              Scenario: Reintento idempotente de Devolución es idempotente y distinto genera conflicto
+                Given una Devolución ya confirmada con un idempotency_key determinado
+                When se reintenta confirmar la misma Devolución con idéntico idempotency_key
+                And se intenta otra Devolución diferente reutilizando el mismo idempotency_key
+                Then el reintento devuelve la Devolución original sin duplicar stock
+                And la segunda Devolución distinta es rechazada por conflicto de idempotencia
+
+            Rule: Los cambios vinculan la Devolución con una nueva venta y sin ticket exigen autorización
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+                And el operador posee un Turno de Caja abierto
+
+              Scenario: Cambio atómico por producto mayor reingresa devuelto, descuenta nuevo y cobra diferencia
+                Given una venta confirmada de un artículo de 10000 centavos
+                And otro producto activo de reemplazo con precio unitario de 15000 centavos
+                When registra una Devolución con destino cambio abonando la diferencia de 5000 centavos en efectivo
+                Then el artículo devuelto reingresa al stock del catálogo
+                And el nuevo producto de reemplazo descuenta su stock vendido
+                And la nueva venta vinculada al cambio registra diferencia cobrada de 5000 centavos
+
+              Scenario Outline: Devolución sin venta original exige autorización de administrador o PIN de supervisor
+                Given un producto activo registrado en el catálogo
+                And un usuario supervisor con PIN configurado
+                When intenta registrar una Devolución sin venta original usando PIN "<validez_pin>"
+                Then la Devolución sin venta original resulta "<resultado_devolucion>"
+
+                Examples:
+                  | validez_pin | resultado_devolucion |
+                  | correcto    | confirmada           |
+                  | incorrecto  | rechazada            |
+
+            Rule: Las devoluciones bloquean excesos de cantidad, sobregiro de boleta y falta de turno abierto
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un operador de caja autenticado en el sistema
+
+              Scenario Outline: Rechazo de Devolución ante condiciones inválidas o excedentes
+                Given un contexto preparado para validar "<condicion_devolucion>"
+                When intenta registrar la Devolución bajo "<condicion_devolucion>"
+                Then la Devolución es rechazada sin alterar stock, caja ni boletas
+
+                Examples:
+                  | condicion_devolucion                                |
+                  | cantidad acumulada superior a la vendida            |
+                  | reducción superior al saldo pendiente de la boleta  |
+                  | reintegro en efectivo sin Turno de Caja abierto     |
+                  | motivo vacío o sin ítems                            |
+  - file: "specs-workspace/specs/ventas-y-pagos.feature"
+    base_sha256: "86822729d100c18639d5f7b1af2220b988f2ef28f4cfdfd5b0c22948e43944c6"
+    expected_scenario_delta: 0
+    operations:
+      - op: "modify"
+        anchor:
+          kind: "scenario"
+          name: "Rechazo de venta por pagos inconsistentes o cuenta corriente"
+        content: |2
+              Scenario Outline: Rechazo de venta por pagos inconsistentes o cuenta corriente sin cliente
+                When intenta confirmar una venta con "<condicion_pago>"
+                Then la venta es rechazada sin alterar stock ni caja
+
+                Examples:
+                  | condicion_pago                     |
+                  | suma de pagos inconsistente        |
+                  | medio cuenta corriente sin cliente |

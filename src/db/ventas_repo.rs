@@ -136,15 +136,34 @@ pub(crate) fn buscar_venta_idempotente(
         return Err(VentaError::IdempotencyConflict);
     }
 
-    let (comprobante_id, leyenda): (i64, String) = conn
+    let boleta_cc_id: Option<i64> = conn
         .query_row(
+            "SELECT id FROM cc_boletas WHERE venta_id = ?1 LIMIT 1",
+            [venta_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(DbError::from)?;
+
+    let (comprobante_id, leyenda): (i64, String) = if let Some(bid) = boleta_cc_id {
+        conn.query_row(
+            "SELECT id, leyenda FROM comprobantes WHERE tipo = 'VENTA_CC_BOLETA' AND referencia_id = ?1 LIMIT 1",
+            [bid],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(DbError::from)?
+        .unwrap_or((0, LEYENDA_DOCUMENTO_INTERNO.to_string()))
+    } else {
+        conn.query_row(
             "SELECT id, leyenda FROM comprobantes WHERE tipo = 'VENTA_CAJA' AND referencia_id = ?1 LIMIT 1",
             [venta_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()
         .map_err(DbError::from)?
-        .unwrap_or((0, LEYENDA_DOCUMENTO_INTERNO.to_string()));
+        .unwrap_or((0, LEYENDA_DOCUMENTO_INTERNO.to_string()))
+    };
 
     Ok(Some(VentaConfirmada {
         venta_id,
@@ -154,6 +173,7 @@ pub(crate) fn buscar_venta_idempotente(
         descuento_total_bp,
         autorizado_por_id,
         comprobante_id,
+        boleta_cc_id,
         leyenda_comprobante: leyenda,
         alertas_stock: Vec::new(),
         reused: true,
@@ -175,17 +195,19 @@ pub(crate) fn ejecutar_venta_en_conn(
     key: &str,
     payload_hash: &str,
     pedido_id: Option<i64>,
+    cliente_id: Option<i64>,
     items: &[ItemCobroInput],
     descuento_total_bp: i64,
     pagos: &[PagoVentaInput],
     supervisor_auth: Option<&SupervisorAuthInput>,
+    credito_cambio_centavos: i64,
     ts: i64,
 ) -> Result<VentaConfirmada, VentaError> {
     if let Some(reused) = buscar_venta_idempotente(conn, key, payload_hash)? {
         return Ok(reused);
     }
 
-    if items.is_empty() || pagos.is_empty() {
+    if items.is_empty() || (credito_cambio_centavos == 0 && pagos.is_empty()) {
         return Err(VentaError::VentaVacia);
     }
 
@@ -275,7 +297,7 @@ pub(crate) fn ejecutar_venta_en_conn(
     let total_neto = aplicar_descuento_bp(total_items_neto, BasisPoints(descuento_total_bp))?;
 
     let tope_rol_bp = config.tope_para_rol(actor_role);
-    let autorizado_por_id: Option<i64> = if max_descuento_bp > tope_rol_bp {
+    let mut autorizado_por_id: Option<i64> = if max_descuento_bp > tope_rol_bp {
         match supervisor_auth {
             Some(sup) => Some(crate::auth::supervisor::verificar_pin_supervisor_conn(
                 conn,
@@ -295,6 +317,7 @@ pub(crate) fn ejecutar_venta_en_conn(
     let mut pagos_prep = Vec::with_capacity(pagos.len());
     let mut sum_pagos_base = Centavos(0);
     let mut total_recargos = Centavos(0);
+    let mut total_cc_centavos: i64 = 0;
 
     for pago in pagos {
         if pago.monto_centavos <= 0 {
@@ -305,7 +328,19 @@ pub(crate) fn ejecutar_venta_en_conn(
 
         match pago.medio {
             MedioPago::CuentaCorriente => {
-                return Err(VentaError::CuentaCorrienteNoSoportada);
+                sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
+                total_cc_centavos = total_cc_centavos
+                    .checked_add(pago.monto_centavos)
+                    .ok_or_else(|| VentaError::PagoInvalido("overflow en monto CC".to_string()))?;
+                pagos_prep.push(PagoPreparado {
+                    medio: MedioPago::CuentaCorriente,
+                    monto_centavos: pago.monto_centavos,
+                    cuotas: None,
+                    tasa_bp: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: pago.referencia_corta.clone(),
+                });
             }
             MedioPago::Efectivo => {
                 sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
@@ -418,22 +453,75 @@ pub(crate) fn ejecutar_venta_en_conn(
         }
     }
 
-    if sum_pagos_base.0 != total_neto.0 {
+    let monto_a_cobrar = if credito_cambio_centavos > 0 {
+        (total_neto.0 - credito_cambio_centavos).max(0)
+    } else {
+        total_neto.0
+    };
+
+    if sum_pagos_base.0 != monto_a_cobrar {
         return Err(VentaError::TotalPagosNoCoincide {
             pagos: sum_pagos_base.0,
-            total_neto: total_neto.0,
+            total_neto: monto_a_cobrar,
         });
     }
 
-    let total_final = sumar_centavos(total_neto, total_recargos)?.0;
+    if total_cc_centavos > 0 {
+        let cid = cliente_id.ok_or(VentaError::ClienteRequeridoParaCuentaCorriente)?;
+        let cli_row: Option<(i64, i64)> = conn
+            .query_row(
+                "SELECT activo, limite_credito_centavos FROM clientes WHERE id = ?1",
+                [cid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(DbError::from)?;
+        let (activo, limite_credito_centavos) = cli_row.ok_or(VentaError::ClienteInvalido(cid))?;
+        if activo != 1 {
+            return Err(VentaError::ClienteInvalido(cid));
+        }
+
+        if limite_credito_centavos > 0 {
+            let deuda_abierta: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(SUM(saldo_pendiente_centavos), 0)
+                     FROM cc_boletas
+                     WHERE cliente_id = ?1 AND estado = 'ABIERTA'",
+                    [cid],
+                    |r| r.get(0),
+                )
+                .map_err(DbError::from)?;
+            if deuda_abierta + total_cc_centavos > limite_credito_centavos
+                && autorizado_por_id.is_none()
+            {
+                if let Some(sup) = supervisor_auth {
+                    autorizado_por_id = Some(
+                        crate::auth::supervisor::verificar_pin_supervisor_conn(
+                            conn,
+                            &sup.username,
+                            &sup.pin,
+                        )?,
+                    );
+                } else {
+                    return Err(VentaError::LimiteCreditoExcedido {
+                        disponible_centavos: (limite_credito_centavos - deuda_abierta).max(0),
+                        solicitado_centavos: total_cc_centavos,
+                    });
+                }
+            }
+        }
+    }
+
+    let total_final = sumar_centavos(Centavos(monto_a_cobrar), total_recargos)?.0;
 
     conn.execute(
-        "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, pedido_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash, creado_ts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, pedido_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash, creado_ts)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             key,
             turno_id,
             usuario_id,
+            cliente_id,
             pedido_id,
             total_final,
             descuento_total_bp,
@@ -520,10 +608,29 @@ pub(crate) fn ejecutar_venta_en_conn(
         config.leyenda_comprobante
     };
 
+    let boleta_cc_id = if total_cc_centavos > 0 {
+        let cid = cliente_id.ok_or(VentaError::ClienteRequeridoParaCuentaCorriente)?;
+        conn.execute(
+            "INSERT INTO cc_boletas (cliente_id, venta_id, monto_original_centavos, saldo_pendiente_centavos, estado, creado_ts)
+             VALUES (?1, ?2, ?3, ?3, 'ABIERTA', ?4)",
+            params![cid, venta_id, total_cc_centavos, ts],
+        )
+        .map_err(DbError::from)?;
+        Some(conn.last_insert_rowid())
+    } else {
+        None
+    };
+
+    let (comp_tipo, comp_ref) = if let Some(bid) = boleta_cc_id {
+        ("VENTA_CC_BOLETA", bid)
+    } else {
+        ("VENTA_CAJA", venta_id)
+    };
+
     conn.execute(
         "INSERT INTO comprobantes (tipo, referencia_id, estado, snapshot_comercio_json, leyenda, creado_ts)
-         VALUES ('VENTA_CAJA', ?1, 'EMITIDO', ?2, ?3, ?4)",
-        params![venta_id, snapshot, leyenda, ts],
+         VALUES (?1, ?2, 'EMITIDO', ?3, ?4, ?5)",
+        params![comp_tipo, comp_ref, snapshot, leyenda, ts],
     )
     .map_err(DbError::from)?;
     let comprobante_id = conn.last_insert_rowid();
@@ -536,6 +643,7 @@ pub(crate) fn ejecutar_venta_en_conn(
         descuento_total_bp,
         autorizado_por_id,
         comprobante_id,
+        boleta_cc_id,
         leyenda_comprobante: leyenda,
         alertas_stock,
         reused: false,
@@ -578,10 +686,12 @@ pub async fn registrar_venta(
                     &key,
                     &payload_hash,
                     None,
+                    input.cliente_id,
                     &items_cobro,
                     input.descuento_total_bp,
                     &input.pagos,
                     input.supervisor_auth.as_ref(),
+                    0,
                     now_ts(),
                 )
             })
@@ -710,6 +820,7 @@ mod tests {
             Role::Caja,
             NuevaVentaInput {
                 idempotency_key: "v-frac".into(),
+                cliente_id: None,
                 descuento_total_bp: 0,
                 items: vec![ItemVentaInput {
                     producto_id: prod_entero_id,
@@ -731,13 +842,14 @@ mod tests {
         .await;
         assert!(matches!(err_frac, Err(VentaError::CantidadInvalida { .. })));
 
-        // 2. Cuenta corriente rechazada
+        // 2. Cuenta corriente sin cliente_id rechazada
         let err_cc = registrar_venta(
             &db,
             caja_id,
             Role::Caja,
             NuevaVentaInput {
                 idempotency_key: "v-cc".into(),
+                cliente_id: None,
                 descuento_total_bp: 0,
                 items: vec![ItemVentaInput {
                     producto_id: prod_entero_id,
@@ -757,7 +869,7 @@ mod tests {
             },
         )
         .await;
-        assert!(matches!(err_cc, Err(VentaError::CuentaCorrienteNoSoportada)));
+        assert!(matches!(err_cc, Err(VentaError::ClienteRequeridoParaCuentaCorriente)));
 
         // 3. Venta combinada válida: 3 Martillos (stock 2 -> -1 => alerta STOCK_NEGATIVO) + 1.5m Cable (3000c)
         // Total neto = 30_000 + 3_000 = 33_000c.
@@ -765,6 +877,7 @@ mod tests {
         // Total final = 34_500c
         let input = NuevaVentaInput {
             idempotency_key: "v-ok-1".into(),
+            cliente_id: None,
             descuento_total_bp: 0,
             items: vec![
                 ItemVentaInput {
@@ -860,6 +973,7 @@ mod tests {
         // CAJA tiene tope 500 bp (5%). Solicitar 1000 bp (10%) sin supervisor falla.
         let base = NuevaVentaInput {
             idempotency_key: "v-desc-1".into(),
+            cliente_id: None,
             descuento_total_bp: 1000,
             items: vec![ItemVentaInput {
                 producto_id: prod_entero_id,
@@ -913,6 +1027,7 @@ mod tests {
 
         let input = NuevaVentaInput {
             idempotency_key: "v-dup-stock".into(),
+            cliente_id: None,
             descuento_total_bp: 0,
             items: vec![
                 ItemVentaInput {
@@ -974,6 +1089,7 @@ mod tests {
         // Neto: 10_000 * 0.96 = 9_600; 9_600 * 0.96 = 9_216 centavos.
         let base = NuevaVentaInput {
             idempotency_key: "v-desc-comb".into(),
+            cliente_id: None,
             descuento_total_bp: 400,
             items: vec![ItemVentaInput {
                 producto_id: prod_entero_id,
@@ -1008,5 +1124,133 @@ mod tests {
             .unwrap();
         assert_eq!(ok.total_centavos, 9_216);
         assert_eq!(ok.autorizado_por_id, Some(admin_id));
+    }
+
+    #[tokio::test]
+    async fn venta_combinada_cc_valida_cliente_activo_y_limite_con_pin() {
+        let (_dir, db, caja_id, admin_id, prod_entero_id, _prod_frac_id, _cuenta_id) =
+            setup_escenario().await;
+
+        let cli_activo = crate::db::cc_repo::crear_cliente(
+            &db,
+            crate::domain::cc::NuevoClienteInput {
+                nombre: "Cliente CC".into(),
+                documento: Some("30111222".into()),
+                telefono: None,
+                limite_credito_centavos: 10_000,
+            },
+        )
+        .await
+        .unwrap();
+
+        let cli_inactivo = crate::db::cc_repo::crear_cliente(
+            &db,
+            crate::domain::cc::NuevoClienteInput {
+                nombre: "Cliente Inactivo".into(),
+                documento: Some("30999888".into()),
+                telefono: None,
+                limite_credito_centavos: 50_000,
+            },
+        )
+        .await
+        .unwrap();
+        crate::db::cc_repo::desactivar_cliente(&db, cli_inactivo.id)
+            .await
+            .unwrap();
+
+        // Cliente inactivo rechazado
+        let err_inact = registrar_venta(
+            &db,
+            caja_id,
+            Role::Caja,
+            NuevaVentaInput {
+                idempotency_key: "v-cc-inact".into(),
+                cliente_id: Some(cli_inactivo.id),
+                descuento_total_bp: 0,
+                items: vec![ItemVentaInput {
+                    producto_id: prod_entero_id,
+                    cantidad_mili: 1000,
+                    descuento_bp: 0,
+                }],
+                pagos: vec![PagoVentaInput {
+                    medio: MedioPago::CuentaCorriente,
+                    monto_centavos: 10_000,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: None,
+                }],
+                supervisor_auth: None,
+            },
+        )
+        .await;
+        assert!(matches!(err_inact, Err(VentaError::ClienteInvalido(_))));
+
+        // Venta combinada 20_000 = 5_000 efectivo + 15_000 CC (> límite 10_000): sin PIN rechaza
+        let mut venta_excede = NuevaVentaInput {
+            idempotency_key: "v-cc-comb".into(),
+            cliente_id: Some(cli_activo.id),
+            descuento_total_bp: 0,
+            items: vec![ItemVentaInput {
+                producto_id: prod_entero_id,
+                cantidad_mili: 2000,
+                descuento_bp: 0,
+            }],
+            pagos: vec![
+                PagoVentaInput {
+                    medio: MedioPago::Efectivo,
+                    monto_centavos: 5_000,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: None,
+                },
+                PagoVentaInput {
+                    medio: MedioPago::CuentaCorriente,
+                    monto_centavos: 15_000,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: None,
+                },
+            ],
+            supervisor_auth: None,
+        };
+        let err_lim = registrar_venta(&db, caja_id, Role::Caja, venta_excede.clone()).await;
+        assert!(matches!(err_lim, Err(VentaError::LimiteCreditoExcedido { .. })));
+
+        // Con PIN correcto -> crea boleta por 15_000 y comprobante VENTA_CC_BOLETA
+        venta_excede.supervisor_auth = Some(SupervisorAuthInput {
+            username: "admin1".into(),
+            pin: "4321".into(),
+        });
+        let ok = registrar_venta(&db, caja_id, Role::Caja, venta_excede)
+            .await
+            .unwrap();
+        assert_eq!(ok.autorizado_por_id, Some(admin_id));
+        let boleta_id = ok.boleta_cc_id.expect("boleta_cc_id");
+
+        let (saldo, comp_tipo): (i64, String) = db
+            .reader()
+            .query(move |conn| {
+                let s: i64 = conn.query_row(
+                    "SELECT saldo_pendiente_centavos FROM cc_boletas WHERE id = ?1",
+                    [boleta_id],
+                    |r| r.get(0),
+                )?;
+                let t: String = conn.query_row(
+                    "SELECT tipo FROM comprobantes WHERE id = ?1",
+                    [ok.comprobante_id],
+                    |r| r.get(0),
+                )?;
+                Ok((s, t))
+            })
+            .await
+            .unwrap();
+        assert_eq!(saldo, 15_000);
+        assert_eq!(comp_tipo, "VENTA_CC_BOLETA");
     }
 }

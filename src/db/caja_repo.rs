@@ -169,7 +169,7 @@ fn sumar_componentes_turno(
     let cobros_cc_efectivo_centavos: i64 = conn.query_row(
         "SELECT COALESCE(SUM(CASE WHEN tipo = 'COBRO' THEN monto_centavos WHEN tipo = 'REVERSION' THEN -monto_centavos ELSE 0 END), 0)
          FROM cc_movimientos
-         WHERE turno_id = ?1",
+         WHERE turno_id = ?1 AND medio = 'EFECTIVO'",
         [turno_id],
         |r| r.get(0),
     )?;
@@ -476,5 +476,66 @@ mod tests {
         let arqueo = obtener_arqueo_admin(&db, turno.id).await.unwrap();
         assert_eq!(arqueo.saldo_teorico_centavos, Some(13_000));
         assert_eq!(arqueo.diferencia_centavos, Some(-500));
+    }
+
+    #[tokio::test]
+    async fn arqueo_cc_filtra_solo_efectivo() {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("caja_cc_filtro.db"), 5000).unwrap();
+        let caja_id = crate::auth::session::create_user(&db, "caja_cc", "pass123", Some("1234"), Role::Admin)
+            .await
+            .unwrap();
+        let turno = abrir_turno(&db, caja_id, 10_000).await.unwrap();
+
+        db.writer()
+            .execute(move |conn| {
+                conn.execute(
+                    "INSERT INTO clientes (nombre, limite_credito_centavos, activo, creado_ts) VALUES ('Cli', 0, 1, 100)",
+                    [],
+                )?;
+                let cli_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, total_centavos, creado_ts)
+                     VALUES ('v-cc-f', ?1, ?2, ?3, 10000, 100)",
+                    params![turno.id, caja_id, cli_id],
+                )?;
+                let v_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO cc_boletas (cliente_id, venta_id, monto_original_centavos, saldo_pendiente_centavos, estado, creado_ts)
+                     VALUES (?1, ?2, 10000, 10000, 'ABIERTA', 100)",
+                    params![cli_id, v_id],
+                )?;
+                let b_id = conn.last_insert_rowid();
+                // Cobro en efectivo (+4000)
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, creado_ts)
+                     VALUES ('m-ef', ?1, 'COBRO', 'EFECTIVO', 4000, ?2, ?3, 101)",
+                    params![b_id, turno.id, caja_id],
+                )?;
+                let cobro_ef_id = conn.last_insert_rowid();
+                // Cobro en transferencia con turno_id accidental no debe sumar al efectivo
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, creado_ts)
+                     VALUES ('m-tr', ?1, 'COBRO', 'TRANSFERENCIA', 3000, ?2, ?3, 102)",
+                    params![b_id, turno.id, caja_id],
+                )?;
+                // Reversión en efectivo (-1500)
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, autorizado_por_id, referencia_movimiento_id, motivo, creado_ts)
+                     VALUES ('m-rev', ?1, 'REVERSION', 'EFECTIVO', 1500, ?2, ?3, ?3, ?4, 'ajuste', 103)",
+                    params![b_id, turno.id, caja_id, cobro_ef_id],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let cierre = cerrar_turno_ciego(&db, turno.id, caja_id, Role::Admin, 12_500)
+            .await
+            .unwrap();
+        let arqueo = obtener_arqueo_admin(&db, cierre.turno_id).await.unwrap();
+        // 10_000 + 4_000 - 1_500 = 12_500 (la transferencia de 3_000 queda excluida)
+        assert_eq!(arqueo.saldo_teorico_centavos, Some(12_500));
+        assert_eq!(arqueo.diferencia_centavos, Some(0));
     }
 }

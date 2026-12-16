@@ -24,6 +24,18 @@ impl TemplateEngine {
             include_str!("../../templates/caja/arqueo.html"),
         )?;
         env.add_template(
+            "caja/clientes.html",
+            include_str!("../../templates/caja/clientes.html"),
+        )?;
+        env.add_template(
+            "caja/cuentas_corrientes.html",
+            include_str!("../../templates/caja/cuentas_corrientes.html"),
+        )?;
+        env.add_template(
+            "caja/devoluciones.html",
+            include_str!("../../templates/caja/devoluciones.html"),
+        )?;
+        env.add_template(
             "pos/panel.html",
             include_str!("../../templates/pos/panel.html"),
         )?;
@@ -103,5 +115,37 @@ impl TemplateEngine {
         self.env
             .get_template("admin/proveedores.html")?
             .render(context!(username => username, rol => rol, proveedores => proveedores))
+    }
+
+    pub fn render_caja_clientes(
+        &self,
+        username: &str,
+        rol: &str,
+        clientes: &[crate::domain::cc::ClienteResumen],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/clientes.html")?
+            .render(context!(username => username, rol => rol, clientes => clientes))
+    }
+
+    pub fn render_caja_cuentas_corrientes(
+        &self,
+        username: &str,
+        rol: &str,
+        clientes: &[crate::domain::cc::ClienteResumen],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/cuentas_corrientes.html")?
+            .render(context!(username => username, rol => rol, clientes => clientes))
+    }
+
+    pub fn render_caja_devoluciones(
+        &self,
+        username: &str,
+        rol: &str,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/devoluciones.html")?
+            .render(context!(username => username, rol => rol))
     }
 }

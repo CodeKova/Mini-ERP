@@ -4,12 +4,11 @@
 
 ## Active Increment
 
-- `cuentas-corrientes-y-devoluciones` (Tier 3): `Ledger` inmutable de Cuentas Corrientes (`COBRO`/`REVERSION`), anulación automática de comprobantes `CANCELACION_CC` al revertir y circuito de `Devolución` con efecto financiero explícito en Caja o `Boleta de Cuenta Corriente`.
+- `busqueda-fts5-y-teclado-hid` (Tier 2): Tabla virtual FTS5 trigram sin tildes, múltiples códigos (`producto_codigos`), atajos fijos (`F2`, `F4`, `F9`, `Esc`) y captura global de escáner USB HID.
+  - Open Question: ¿Cuál es el umbral exacto de milisegundos entre teclas para distinguir escáner HID de tipeo humano en notebooks lentas? (`owner: Tech Lead`, `trigger: Antes de promover a now`)
 
 ## Next Increment
 
-- `busqueda-fts5-y-teclado-hid` (Tier 2): Tabla virtual FTS5 trigram sin tildes, múltiples códigos (`producto_codigos`), atajos fijos (`F2`, `F4`, `F9`, `Esc`) y captura global de escáner USB HID.
-  - Open Question: ¿Cuál es el umbral exacto de milisegundos entre teclas para distinguir escáner HID de tipeo humano en notebooks lentas? (`owner: Tech Lead`, `trigger: Antes de promover a now`)
 - `impresion-hibrida-escpos-a4` (Tier 3): Adaptador ESC/POS TCP 9100 / cola raw con corte parcial `GS V` entre ORIGINAL/DUPLICADO y pulso de cajón `ESC p`, más vistas A4 `@media print` con leyenda de `Documento Interno`.
   - Open Question: ¿Qué modelos concretos de impresoras térmicas 58/80 mm (Epson, Hasar, genéricas) se usarán en el piloto para validar tablas de caracteres CP858/CP1252? (`owner: Operaciones / Producto`, `trigger: Antes de iniciar pruebas de integración`)
 - `remarcador-masivo-y-csv` (Tier 2): Categorización (rubros/marcas), remarcador masivo porcentual con vista previa/auditoría e importación/exportación CSV (catálogo + puente para estudio contable).
@@ -36,3 +35,4 @@
 - [x] caja-turnos-y-ventas (archived 2026-12-15)
 - [x] pedidos-pos-a-caja (archived 2026-12-15)
 - [x] compras-precios-y-proveedores (archived 2026-12-15)
+- [x] cuentas-corrientes-y-devoluciones (archived 2026-12-15)

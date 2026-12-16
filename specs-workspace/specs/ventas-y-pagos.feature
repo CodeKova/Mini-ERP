@@ -51,14 +51,14 @@ Feature: Ventas atómicas, pagos combinados, descuentos con PIN y stock
       And posteriormente un operador de caja verifica la transferencia pendiente
       Then el pago pasa a estado verificada preservando intacto su monto original
 
-    Scenario Outline: Rechazo de venta por pagos inconsistentes o cuenta corriente
+    Scenario Outline: Rechazo de venta por pagos inconsistentes o cuenta corriente sin cliente
       When intenta confirmar una venta con "<condicion_pago>"
       Then la venta es rechazada sin alterar stock ni caja
 
       Examples:
-        | condicion_pago             |
-        | suma de pagos inconsistente |
-        | medio cuenta corriente      |
+        | condicion_pago                     |
+        | suma de pagos inconsistente        |
+        | medio cuenta corriente sin cliente |
 
   Rule: Los descuentos que superan el tope del rol requieren PIN de supervisor
 

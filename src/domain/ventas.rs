@@ -101,6 +101,8 @@ pub struct SupervisorAuthInput {
 pub struct NuevaVentaInput {
     pub idempotency_key: String,
     #[serde(default)]
+    pub cliente_id: Option<i64>,
+    #[serde(default)]
     pub descuento_total_bp: i64,
     pub items: Vec<ItemVentaInput>,
     pub pagos: Vec<PagoVentaInput>,
@@ -117,6 +119,8 @@ pub struct VentaConfirmada {
     pub descuento_total_bp: i64,
     pub autorizado_por_id: Option<i64>,
     pub comprobante_id: i64,
+    #[serde(default)]
+    pub boleta_cc_id: Option<i64>,
     pub leyenda_comprobante: String,
     pub alertas_stock: Vec<AlertaStock>,
     pub reused: bool,
@@ -144,8 +148,15 @@ pub enum VentaError {
     ProductoInvalido(i64),
     #[error("cantidad inválida para producto {producto_id}: {motivo}")]
     CantidadInvalida { producto_id: i64, motivo: String },
-    #[error("el medio de pago CUENTA_CORRIENTE no está habilitado en este incremento")]
-    CuentaCorrienteNoSoportada,
+    #[error("cliente_id es obligatorio para ventas en CUENTA_CORRIENTE")]
+    ClienteRequeridoParaCuentaCorriente,
+    #[error("cliente no encontrado o inactivo: {0}")]
+    ClienteInvalido(i64),
+    #[error("límite de crédito excedido (disponible: {disponible_centavos}, solicitado: {solicitado_centavos})")]
+    LimiteCreditoExcedido {
+        disponible_centavos: i64,
+        solicitado_centavos: i64,
+    },
     #[error("pago inválido: {0}")]
     PagoInvalido(String),
     #[error("cuotas no ofrecidas para tarjeta '{tarjeta}' ({cuotas} cuotas)")]
@@ -168,6 +179,7 @@ pub enum VentaError {
 
 #[derive(Serialize)]
 struct CanonicalPayload<'a> {
+    cliente_id: Option<i64>,
     descuento_total_bp: i64,
     items: &'a [ItemVentaInput],
     pagos: &'a [PagoVentaInput],
@@ -176,6 +188,7 @@ struct CanonicalPayload<'a> {
 /// Calcula el SHA-256 hex canónico del payload de venta (excluyendo secretos de PIN).
 pub fn calcular_payload_hash(input: &NuevaVentaInput) -> String {
     let canonical = CanonicalPayload {
+        cliente_id: input.cliente_id,
         descuento_total_bp: input.descuento_total_bp,
         items: &input.items,
         pagos: &input.pagos,
@@ -223,6 +236,7 @@ mod tests {
     fn payload_hash_detecta_mutaciones() {
         let base = NuevaVentaInput {
             idempotency_key: "k-1".to_string(),
+            cliente_id: None,
             descuento_total_bp: 0,
             items: vec![ItemVentaInput {
                 producto_id: 1,

@@ -341,6 +341,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
     let cobro_input = CobrarPedidoInput {
         idempotency_key: "int-cobro-1".to_string(),
         terminal_lock_id: "term-caja".to_string(),
+        cliente_id: None,
         descuento_total_bp: 0,
         pagos: vec![PagoVentaInput {
             medio: MedioPago::Efectivo,
@@ -389,6 +390,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
         CobrarPedidoInput {
             idempotency_key: "int-cobro-distinto".to_string(),
             terminal_lock_id: "term-caja".to_string(),
+            cliente_id: None,
             descuento_total_bp: 0,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
@@ -458,6 +460,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
         CobrarPedidoInput {
             idempotency_key: "int-cobro-pin-1".to_string(),
             terminal_lock_id: "term-caja".to_string(),
+            cliente_id: None,
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
@@ -487,6 +490,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
         CobrarPedidoInput {
             idempotency_key: "int-cobro-pin-1".to_string(),
             terminal_lock_id: "term-caja".to_string(),
+            cliente_id: None,
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,

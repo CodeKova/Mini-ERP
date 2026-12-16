@@ -946,6 +946,7 @@ mod tests {
             Role::Admin,
             NuevaVentaInput {
                 idempotency_key: "venta-post".to_string(),
+                cliente_id: None,
                 descuento_total_bp: 0,
                 items: vec![ItemVentaInput {
                     producto_id: prod_id,

@@ -424,7 +424,9 @@ async fn when_try_invalid_payment_condition(world: &mut ErpWorld, condicion: Str
 
     let pagos = match condicion.as_str() {
         "suma de pagos inconsistente" => json!([{ "medio": "EFECTIVO", "monto_centavos": 5_000 }]),
-        "medio cuenta corriente" => json!([{ "medio": "CUENTA_CORRIENTE", "monto_centavos": 10_000 }]),
+        "medio cuenta corriente" | "medio cuenta corriente sin cliente" => {
+            json!([{ "medio": "CUENTA_CORRIENTE", "monto_centavos": 10_000 }])
+        }
         other => panic!("condicion_pago desconocida: {other}"),
     };
 

@@ -38,6 +38,10 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Fórmula en cascada multiplicativa con redondeo Half-Up (`MidpointAwayFromZero`), prevalencia de `Ganancia Objetivo` por producto y override manual puntual sin alterar la `Ganancia Objetivo`.
   - Anulación integral con asiento compensatorio, restauración de costo/precio previos y bloqueo ante ventas posteriores o pagos imputados.
   - Gestión de proveedores, pagos idempotentes con impacto explícito en `Turno de Caja` y comparador de proveedores por `Costo Aterrizado`.
+- **`cuentas-corrientes-y-devoluciones` (Completado y archivado):**
+  - `Ledger` inmutable de Cuentas Corrientes (`COBRO`/`REVERSION`) sobre `Boleta de Cuenta Corriente`, con `idempotency_key` único y validación de autorización de supervisor (`PIN` Argon2id).
+  - Reversión atómica con `Asiento Compensatorio`, impacto en `Turno de Caja` si fue efectivo y anulación automática de comprobantes `CANCELACION_CC`.
+  - Circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`EFECTIVO_CAJA`, `DESCUENTO_CC`, `CAMBIO_PRODUCTO`).
 
 ---
 
@@ -91,6 +95,8 @@ cargo run -- serve
 - `GET /admin/compras`, `POST /admin/compras/facturas`, `POST /admin/compras/facturas/{id}/anular`: panel, alta idempotente y anulación integral de facturas de compra (`ADMIN`).
 - `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
 - `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).
+- `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
+- `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
 
 ---
 
@@ -114,7 +120,7 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql .. 0004_compras_precios_y_proveedores.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0005_cuentas_corrientes_y_devoluciones.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC

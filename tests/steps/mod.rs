@@ -1,6 +1,8 @@
 pub mod auth_steps;
 pub mod caja_steps;
+pub mod cc_steps;
 pub mod compras_steps;
+pub mod devoluciones_steps;
 pub mod money_steps;
 pub mod pedidos_steps;
 pub mod sqlite_steps;
@@ -84,6 +86,28 @@ pub struct ErpWorld {
     pub pago_proveedor_last_payload: Option<Value>,
     pub precio_cascada_calculado: Option<i64>,
     pub comparador_items: Option<Value>,
+
+    // Cuentas Corrientes y Devoluciones
+    pub cliente_id: Option<i64>,
+    pub boleta_id: Option<i64>,
+    pub cc_movimiento_id: Option<i64>,
+    pub cc_idempotency_key: Option<String>,
+    pub cc_last_payload: Option<Value>,
+    pub cc_reused: Option<bool>,
+    pub cc_second_status: Option<StatusCode>,
+    pub producto_reemplazo_id: Option<i64>,
+    pub devolucion_id: Option<i64>,
+    pub devolucion_idempotency_key: Option<String>,
+    pub devolucion_last_payload: Option<Value>,
+    pub devolucion_reused: Option<bool>,
+    pub devolucion_second_status: Option<StatusCode>,
+    pub turno_cerrado_id: Option<i64>,
+    pub turno_cerrado_teorico_antes: Option<i64>,
+    pub turno_cerrado_diferencia_antes: Option<i64>,
+    pub turno_abierto_teorico_antes: Option<i64>,
+    pub boleta_saldo_antes: Option<i64>,
+    pub dev_stock_antes: Option<i64>,
+    pub dev_reemplazo_stock_antes: Option<i64>,
 }
 
 impl ErpWorld {

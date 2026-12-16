@@ -685,10 +685,12 @@ pub async fn cobrar_pedido_con_ts(
                     &key,
                     &payload_hash,
                     Some(pedido_id),
+                    input.cliente_id,
                     &items_cobro,
                     input.descuento_total_bp,
                     &input.pagos,
                     input.supervisor_auth.as_ref(),
+                    0,
                     ts,
                 )?;
 
@@ -970,6 +972,7 @@ mod tests {
             CobrarPedidoInput {
                 idempotency_key: "cobro-1".to_string(),
                 terminal_lock_id: "term-caja-1".to_string(),
+                cliente_id: None,
                 descuento_total_bp: 1500,
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::Efectivo,
@@ -995,6 +998,7 @@ mod tests {
         let input_ok = CobrarPedidoInput {
             idempotency_key: "cobro-1".to_string(),
             terminal_lock_id: "term-caja-1".to_string(),
+            cliente_id: None,
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
@@ -1029,6 +1033,7 @@ mod tests {
         let mut otra_key = CobrarPedidoInput {
             idempotency_key: "cobro-2".to_string(),
             terminal_lock_id: "term-caja-1".to_string(),
+            cliente_id: None,
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,

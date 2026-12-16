@@ -17,6 +17,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_compras_precios_y_proveedores",
         include_str!("../../migrations/0004_compras_precios_y_proveedores.sql"),
     ),
+    (
+        "0005_cuentas_corrientes_y_devoluciones",
+        include_str!("../../migrations/0005_cuentas_corrientes_y_devoluciones.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -100,6 +104,7 @@ mod tests {
             "facturas_compra",
             "factura_compra_items",
             "proveedor_pagos",
+            "devolucion_items",
         ];
 
         db.reader()
@@ -220,6 +225,15 @@ mod tests {
                     ("proveedor_pagos", "idempotency_key"),
                     ("proveedor_pagos", "payload_hash"),
                     ("proveedor_pagos", "caja_movimiento_id"),
+                    ("cc_movimientos", "medio"),
+                    ("cc_movimientos", "cuenta_destino_id"),
+                    ("cc_movimientos", "estado_transferencia"),
+                    ("cc_movimientos", "referencia_corta"),
+                    ("cc_movimientos", "motivo"),
+                    ("cc_movimientos", "payload_hash"),
+                    ("devoluciones", "payload_hash"),
+                    ("devoluciones", "boleta_id"),
+                    ("devoluciones", "venta_cambio_id"),
                 ] {
                     let has_col: bool = conn.query_row(
                         &format!("SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name = ?1)"),
@@ -227,6 +241,45 @@ mod tests {
                         |r| r.get(0),
                     )?;
                     assert!(has_col, "falta columna {table}.{col}");
+                }
+
+                let count_v5: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0005_cuentas_corrientes_y_devoluciones'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v5, 1);
+
+                for idx_name in [
+                    "idx_cc_boletas_cliente_estado",
+                    "idx_cc_boletas_venta_unique",
+                    "idx_cc_movimientos_boleta_id",
+                    "idx_cc_movimientos_reversion_unica",
+                    "idx_devoluciones_venta_id",
+                    "idx_devolucion_items_devolucion_id",
+                    "idx_comprobantes_tipo_ref",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+
+                for trg_name in [
+                    "trg_cc_movimientos_no_update",
+                    "trg_cc_movimientos_no_delete",
+                    "trg_cc_movimientos_validar_insert",
+                    "trg_cc_boletas_no_negativo",
+                    "trg_devolucion_items_validar_insert",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
+                        [trg_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta trigger {trg_name}");
                 }
                 Ok(())
             })

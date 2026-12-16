@@ -124,6 +124,8 @@ pub struct CobrarPedidoInput {
     pub idempotency_key: String,
     pub terminal_lock_id: String,
     #[serde(default)]
+    pub cliente_id: Option<i64>,
+    #[serde(default)]
     pub descuento_total_bp: i64,
     pub pagos: Vec<PagoVentaInput>,
     #[serde(default)]
@@ -182,6 +184,7 @@ pub enum PedidoError {
 #[derive(Serialize)]
 struct CanonicalCobroPedidoPayload<'a> {
     pedido_id: i64,
+    cliente_id: Option<i64>,
     descuento_total_bp: i64,
     pagos: &'a [PagoVentaInput],
 }
@@ -190,6 +193,7 @@ struct CanonicalCobroPedidoPayload<'a> {
 pub fn calcular_payload_hash_cobro_pedido(pedido_id: i64, input: &CobrarPedidoInput) -> String {
     let canonical = CanonicalCobroPedidoPayload {
         pedido_id,
+        cliente_id: input.cliente_id,
         descuento_total_bp: input.descuento_total_bp,
         pagos: &input.pagos,
     };
@@ -225,6 +229,7 @@ mod tests {
         let base_input = CobrarPedidoInput {
             idempotency_key: "k-1".to_string(),
             terminal_lock_id: "term-a".to_string(),
+            cliente_id: None,
             descuento_total_bp: 500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,

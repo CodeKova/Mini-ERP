@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Cuentas Corrientes — erp-mini{% endblock %}
+{% block content %}
+<main class="container">
+  <h1>Cuentas Corrientes y Ledger</h1>
+  <p>Operador: <strong>{{ username }}</strong> ({{ rol }})</p>
+  <section id="cc-clientes">
+    <table>
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Límite</th>
+          <th>Deuda abierta</th>
+          <th>Detalle</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in clientes %}
+        <tr>
+          <td>{{ c.nombre }}</td>
+          <td>{{ c.limite_credito_centavos }}</td>
+          <td>{{ c.deuda_abierta_centavos }}</td>
+          <td><a href="/caja/cuentas-corrientes/clientes/{{ c.id }}">Ver estado de cuenta</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+</main>
+{% endblock %}
