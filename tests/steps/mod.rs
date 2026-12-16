@@ -6,6 +6,7 @@ pub mod compras_steps;
 pub mod devoluciones_steps;
 pub mod money_steps;
 pub mod pedidos_steps;
+pub mod remarcador_csv_steps;
 pub mod sqlite_steps;
 pub mod ventas_steps;
 
@@ -116,6 +117,19 @@ pub struct ErpWorld {
     pub catalogo_last_response: Option<(StatusCode, Value)>,
     pub catalogo_lookup_statuses: Vec<StatusCode>,
     pub catalogo_last_html: Option<String>,
+
+    // Categorías, remarcador masivo y CSV
+    pub categorias_por_nombre: std::collections::HashMap<String, i64>,
+    pub remarcacion_idempotency_key: Option<String>,
+    pub remarcacion_preview_json: Option<Value>,
+    pub remarcacion_last_status: Option<StatusCode>,
+    pub remarcacion_last_json: Option<Value>,
+    pub csv_last_status: Option<StatusCode>,
+    pub csv_last_json: Option<Value>,
+    pub csv_exported_catalogo: Option<String>,
+    pub csv_exported_ventas: Option<String>,
+    pub csv_exported_compras: Option<String>,
+    pub rbac_admin_statuses: Vec<StatusCode>,
 }
 
 impl ErpWorld {

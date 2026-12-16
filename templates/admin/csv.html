@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Importación y Exportación CSV — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Puente CSV: Catálogo y Contabilidad</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Importar Catálogo CSV (Todo-o-Nada)</h2>
+      <form method="post" action="/admin/csv/catalogo/importar" enctype="multipart/form-data" class="form-grid">
+        <div class="field">
+          <label for="csv-archivo">Archivo CSV (UTF-8, delimitador ; o ,)</label>
+          <input id="csv-archivo" type="file" name="archivo" accept=".csv,text/csv" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-touch">Importar Catálogo</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Exportaciones CSV (UTF-8 BOM)</h2>
+      <div class="actions-row">
+        <a href="/admin/csv/catalogo/exportar" class="btn btn-secondary btn-touch">Exportar Catálogo</a>
+      </div>
+      <form method="get" action="/admin/csv/ventas/exportar" class="form-grid">
+        <div class="field">
+          <label for="v-desde">Ventas Desde (YYYY-MM-DD)</label>
+          <input id="v-desde" type="date" name="desde">
+        </div>
+        <div class="field">
+          <label for="v-hasta">Ventas Hasta (YYYY-MM-DD)</label>
+          <input id="v-hasta" type="date" name="hasta">
+        </div>
+        <button type="submit" class="btn btn-secondary btn-touch">Exportar Ventas Contable</button>
+      </form>
+      <form method="get" action="/admin/csv/compras/exportar" class="form-grid">
+        <div class="field">
+          <label for="c-desde">Compras Desde (YYYY-MM-DD)</label>
+          <input id="c-desde" type="date" name="desde">
+        </div>
+        <div class="field">
+          <label for="c-hasta">Compras Hasta (YYYY-MM-DD)</label>
+          <input id="c-hasta" type="date" name="hasta">
+        </div>
+        <button type="submit" class="btn btn-secondary btn-touch">Exportar Compras Contable</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

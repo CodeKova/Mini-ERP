@@ -1,6 +1,10 @@
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
+use std::str::FromStr;
 use thiserror::Error;
+
+pub const MIN_REMARCACION_BP: i64 = -5_000;
+pub const MAX_REMARCACION_BP: i64 = 30_000;
 
 /// Monto expresado en centavos enteros (`i64`). Prohibido `f32`/`f64`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -226,6 +230,131 @@ pub fn calcular_subtotal_proveedor_item(
     decimal_to_centavos(subtotal)
 }
 
+/// Aplica un porcentaje de remarcación en `BasisPoints` (`-5000..=30000`, distinto de `0`)
+/// sobre un precio en `Centavos` y redondea a la centena más cercana con Half-Up (`MidpointAwayFromZero`).
+pub fn aplicar_remarcacion_bp_half_up(
+    precio: Centavos,
+    porcentaje: BasisPoints,
+) -> Result<Centavos, MoneyError> {
+    if precio.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "el precio no puede ser negativo".to_string(),
+        ));
+    }
+    if porcentaje.0 == 0 || !(MIN_REMARCACION_BP..=MAX_REMARCACION_BP).contains(&porcentaje.0) {
+        return Err(MoneyError::InvalidInput(format!(
+            "el porcentaje en basis points debe estar entre {MIN_REMARCACION_BP} y {MAX_REMARCACION_BP} y ser distinto de 0"
+        )));
+    }
+
+    let fraccion = Decimal::from(porcentaje.0)
+        .checked_div(Decimal::from(10_000_i64))
+        .ok_or(MoneyError::Overflow)?;
+    let factor = Decimal::ONE
+        .checked_add(fraccion)
+        .ok_or(MoneyError::Overflow)?;
+    let bruto = Decimal::from(precio.0)
+        .checked_mul(factor)
+        .ok_or(MoneyError::Overflow)?;
+
+    let cien = Decimal::from(100_i64);
+    let redondeado = bruto
+        .checked_div(cien)
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .checked_mul(cien)
+        .ok_or(MoneyError::Overflow)?;
+
+    let centavos = decimal_to_centavos(redondeado)?;
+    if centavos.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "el precio remarcado no puede ser negativo".to_string(),
+        ));
+    }
+    Ok(centavos)
+}
+
+fn parsear_decimal_normalizado(raw: &str) -> Result<Decimal, MoneyError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(MoneyError::InvalidInput("valor decimal vacío".to_string()));
+    }
+    let has_dot = trimmed.contains('.');
+    let has_comma = trimmed.contains(',');
+    if has_dot && has_comma {
+        return Err(MoneyError::InvalidInput(format!(
+            "formato decimal ambiguo: '{trimmed}'"
+        )));
+    }
+    let normalized = if has_comma {
+        trimmed.replace(',', ".")
+    } else {
+        trimmed.to_string()
+    };
+    Decimal::from_str(&normalized)
+        .map_err(|_| MoneyError::InvalidInput(format!("número decimal inválido: '{trimmed}'")))
+}
+
+/// Parsea una cadena decimal exacta (ej. `"2540.50"` o `"2540,50"`) a `Centavos` (`i64`) sin usar floats.
+pub fn parsear_decimal_a_centavos(raw: &str) -> Result<Centavos, MoneyError> {
+    let dec = parsear_decimal_normalizado(raw)?;
+    let scaled = dec
+        .checked_mul(Decimal::from(100_i64))
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    decimal_to_centavos(scaled)
+}
+
+/// Parsea una cadena decimal exacta (ej. `"12"` o `"1.500"`) a `MiliUnidades` (`i64`) sin usar floats.
+pub fn parsear_decimal_a_mili(raw: &str) -> Result<MiliUnidades, MoneyError> {
+    let dec = parsear_decimal_normalizado(raw)?;
+    let scaled = dec
+        .checked_mul(Decimal::from(1000_i64))
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    scaled
+        .to_i64()
+        .map(MiliUnidades)
+        .ok_or(MoneyError::Overflow)
+}
+
+/// Parsea un porcentaje decimal (ej. `"30.5"` o `"30,5"`) a `BasisPoints` (`i64`) sin usar floats.
+pub fn parsear_porcentaje_a_bp(raw: &str) -> Result<BasisPoints, MoneyError> {
+    let dec = parsear_decimal_normalizado(raw)?;
+    let scaled = dec
+        .checked_mul(Decimal::from(100_i64))
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    scaled
+        .to_i64()
+        .map(BasisPoints)
+        .ok_or(MoneyError::Overflow)
+}
+
+/// Formatea `Centavos` como string decimal con exactamente 2 decimales (`1234` -> `"12.34"`).
+pub fn formatear_centavos_decimal(monto: Centavos) -> String {
+    let d = Decimal::from(monto.0)
+        .checked_div(Decimal::from(100_i64))
+        .unwrap_or(Decimal::ZERO);
+    format!("{d:.2}")
+}
+
+/// Formatea `MiliUnidades` como string decimal con exactamente 3 decimales (`1500` -> `"1.500"`).
+pub fn formatear_mili_decimal(cant: MiliUnidades) -> String {
+    let d = Decimal::from(cant.0)
+        .checked_div(Decimal::from(1000_i64))
+        .unwrap_or(Decimal::ZERO);
+    format!("{d:.3}")
+}
+
+/// Formatea `BasisPoints` como porcentaje decimal con exactamente 2 decimales (`3050` -> `"30.50"`).
+pub fn formatear_bp_porcentaje(bp: BasisPoints) -> String {
+    let d = Decimal::from(bp.0)
+        .checked_div(Decimal::from(100_i64))
+        .unwrap_or(Decimal::ZERO);
+    format!("{d:.2}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +487,53 @@ mod tests {
             calcular_subtotal_proveedor_item(Centavos(100), 0, BasisPoints(0)),
             Err(MoneyError::InvalidInput(_))
         ));
+    }
+
+    #[test]
+    fn remarcacion_bp_half_up_y_parseo_decimal_exacto() {
+        // 4850 * 1.10 = 5335 -> centena Half-Up = 5300
+        assert_eq!(
+            aplicar_remarcacion_bp_half_up(Centavos(4850), BasisPoints(1000)).unwrap(),
+            Centavos(5300)
+        );
+        // 4950 * 1.00? Probamos 5000 * 1.05 = 5250 -> centena Half-Up = 5300
+        assert_eq!(
+            aplicar_remarcacion_bp_half_up(Centavos(5000), BasisPoints(500)).unwrap(),
+            Centavos(5300)
+        );
+        // Negativo -15% sobre 10000 = 8500
+        assert_eq!(
+            aplicar_remarcacion_bp_half_up(Centavos(10_000), BasisPoints(-1500)).unwrap(),
+            Centavos(8500)
+        );
+        // Límites válidos -5000 y 30000
+        assert_eq!(
+            aplicar_remarcacion_bp_half_up(Centavos(10_000), BasisPoints(-5000)).unwrap(),
+            Centavos(5000)
+        );
+        assert_eq!(
+            aplicar_remarcacion_bp_half_up(Centavos(10_000), BasisPoints(30_000)).unwrap(),
+            Centavos(40_000)
+        );
+        // Rechazos de rango y 0
+        for bad in [0, -5001, -5100, 30_001, 30_100] {
+            assert!(matches!(
+                aplicar_remarcacion_bp_half_up(Centavos(1000), BasisPoints(bad)),
+                Err(MoneyError::InvalidInput(_))
+            ));
+        }
+
+        // Parseo decimal sin floats
+        assert_eq!(parsear_decimal_a_centavos("2540.50").unwrap(), Centavos(254_050));
+        assert_eq!(parsear_decimal_a_centavos("2540,50").unwrap(), Centavos(254_050));
+        assert_eq!(parsear_decimal_a_mili("12").unwrap(), MiliUnidades(12_000));
+        assert_eq!(parsear_decimal_a_mili("1,250").unwrap(), MiliUnidades(1_250));
+        assert_eq!(parsear_porcentaje_a_bp("30.5").unwrap(), BasisPoints(3050));
+        assert!(parsear_decimal_a_centavos("1.234,56").is_err());
+        assert!(parsear_decimal_a_centavos("").is_err());
+
+        assert_eq!(formatear_centavos_decimal(Centavos(254_050)), "2540.50");
+        assert_eq!(formatear_mili_decimal(MiliUnidades(12_000)), "12.000");
+        assert_eq!(formatear_bp_porcentaje(BasisPoints(3050)), "30.50");
     }
 }

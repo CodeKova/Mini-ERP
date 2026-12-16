@@ -25,6 +25,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0006_busqueda_fts5_y_codigos",
         include_str!("../../migrations/0006_busqueda_fts5_y_codigos.sql"),
     ),
+    (
+        "0007_remarcador_y_categorias",
+        include_str!("../../migrations/0007_remarcador_y_categorias.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -109,6 +113,8 @@ mod tests {
             "factura_compra_items",
             "proveedor_pagos",
             "devolucion_items",
+            "remarcaciones",
+            "remarcacion_items",
         ];
 
         db.reader()
@@ -305,6 +311,52 @@ mod tests {
                     |r| r.get(0),
                 )?;
                 assert!(idx_codigos, "falta índice idx_producto_codigos_producto_id");
+
+                let count_v7: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0007_remarcador_y_categorias'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v7, 1);
+
+                let has_marca_id: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('productos') WHERE name = 'marca_id')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(has_marca_id, "falta columna productos.marca_id");
+
+                for idx_name in [
+                    "idx_categorias_tipo",
+                    "idx_productos_categoria_id",
+                    "idx_productos_marca_id",
+                    "idx_remarcacion_items_remarcacion_id",
+                    "idx_remarcaciones_creado_ts",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+
+                for trg_name in [
+                    "trg_productos_validar_categorias_insert",
+                    "trg_productos_validar_categorias_update",
+                    "trg_categorias_no_delete_en_uso",
+                    "trg_remarcaciones_no_update",
+                    "trg_remarcaciones_no_delete",
+                    "trg_remarcacion_items_no_update",
+                    "trg_remarcacion_items_no_delete",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
+                        [trg_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta trigger {trg_name}");
+                }
                 Ok(())
             })
             .unwrap();

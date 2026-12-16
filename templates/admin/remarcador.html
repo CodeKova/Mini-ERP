@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Remarcador Masivo — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Remarcador Masivo Porcentual</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Vista Previa de Remarcación</h2>
+      <form hx-post="/admin/remarcador/preview" hx-target="#remarcador-preview-resultado" class="form-grid">
+        <div class="field">
+          <label for="rem-bp">Porcentaje en Basis Points (-5000 a 30000, != 0)</label>
+          <input id="rem-bp" type="number" name="porcentaje_bp" value="1000" required>
+        </div>
+        <div class="field">
+          <label for="rem-rubro">Rubro</label>
+          <select id="rem-rubro" name="rubro_id">
+            <option value="">Todos</option>
+            {% for r in rubros %}
+            <option value="{{ r.id }}">{{ r.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="rem-marca">Marca</label>
+          <select id="rem-marca" name="marca_id">
+            <option value="">Todas</option>
+            {% for m in marcas %}
+            <option value="{{ m.id }}">{{ m.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="rem-prov">Proveedor</label>
+          <select id="rem-prov" name="proveedor_id">
+            <option value="">Todos</option>
+            {% for p in proveedores %}
+            <option value="{{ p.id }}">{{ p.razon_social }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-touch">Previsualizar</button>
+      </form>
+    </div>
+
+    <div id="remarcador-preview-resultado" class="card" aria-live="polite"></div>
+
+    <div class="card">
+      <h2>Historial Reciente</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th class="num">Basis Points</th>
+              <th>Motivo</th>
+              <th class="num">Productos</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in historial %}
+            <tr>
+              <td class="num">#{{ h.id }}</td>
+              <td class="num">{{ h.porcentaje_bp }}</td>
+              <td>{{ h.motivo }}</td>
+              <td class="num">{{ h.cantidad_productos }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="4" class="empty-state">Sin remarcaciones registradas.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

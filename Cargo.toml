@@ -6,9 +6,10 @@ description = "Sistema de gestión comercial y punto de venta local offline-firs
 
 [dependencies]
 argon2 = "0.5"
-axum = "0.8"
+axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
+csv = "1"
 minijinja = "2"
 r2d2 = "0.8"
 r2d2_sqlite = "0.38"

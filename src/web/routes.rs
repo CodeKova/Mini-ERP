@@ -69,6 +69,8 @@ pub fn build_router(state: AppState) -> Router {
         .merge(super::pedidos_routes::pedidos_router())
         .merge(super::compras_routes::compras_router())
         .merge(super::catalogo_routes::catalogo_router())
+        .merge(super::remarcador_routes::remarcador_router())
+        .merge(super::csv_routes::csv_router())
         .with_state(state)
 }
 

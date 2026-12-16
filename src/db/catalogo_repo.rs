@@ -3,8 +3,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::caja_repo::with_savepoint;
 use crate::db::{Database, DbError};
 use crate::domain::catalogo::{
-    normalizar_texto_busqueda, normalizar_y_validar_codigo, CatalogoError,
-    CodigoProductoDetalle, NuevoCodigoInput, ProductoBusquedaItem, ProductoConCodigos,
+    normalizar_texto_busqueda, normalizar_y_validar_codigo, AsignarCategoriasInput,
+    CatalogoError, CategoriaItem, CodigoProductoDetalle, NuevaCategoriaInput, NuevoCodigoInput,
+    ProductoBusquedaItem, ProductoCategorias, ProductoConCodigos, TipoCategoria,
     DEFAULT_SEARCH_LIMIT,
 };
 
@@ -461,6 +462,241 @@ pub async fn eliminar_codigo_producto(
     Ok(res)
 }
 
+pub async fn listar_categorias(
+    db: &Database,
+    tipo: Option<TipoCategoria>,
+) -> Result<Vec<CategoriaItem>, CatalogoError> {
+    let tipo_str = tipo.map(|t| t.as_str().to_string());
+    db.reader()
+        .query(move |conn| {
+            let mut items = Vec::new();
+            if let Some(ref t) = tipo_str {
+                let mut stmt = conn.prepare(
+                    "SELECT id, nombre, tipo FROM categorias WHERE tipo = ?1 ORDER BY nombre ASC",
+                )?;
+                let rows = stmt.query_map([t], |r| {
+                    Ok(CategoriaItem {
+                        id: r.get(0)?,
+                        nombre: r.get(1)?,
+                        tipo: r.get(2)?,
+                    })
+                })?;
+                for r in rows {
+                    items.push(r?);
+                }
+            } else {
+                let mut stmt =
+                    conn.prepare("SELECT id, nombre, tipo FROM categorias ORDER BY tipo ASC, nombre ASC")?;
+                let rows = stmt.query_map([], |r| {
+                    Ok(CategoriaItem {
+                        id: r.get(0)?,
+                        nombre: r.get(1)?,
+                        tipo: r.get(2)?,
+                    })
+                })?;
+                for r in rows {
+                    items.push(r?);
+                }
+            }
+            Ok(items)
+        })
+        .await
+        .map_err(CatalogoError::Db)
+}
+
+pub async fn crear_categoria(
+    db: &Database,
+    input: NuevaCategoriaInput,
+) -> Result<CategoriaItem, CatalogoError> {
+    let nombre = input.nombre.trim().to_string();
+    if nombre.is_empty() {
+        return Err(CatalogoError::CategoriaInvalida(
+            "el nombre de la categoría no puede estar vacío".to_string(),
+        ));
+    }
+    let tipo_str = input.tipo.as_str().to_string();
+
+    let res: CategoriaItem = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_crear_categoria", |c| {
+                let exists: bool = c.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM categorias WHERE LOWER(nombre) = LOWER(?1))",
+                    [nombre.as_str()],
+                    |r| r.get(0),
+                )?;
+                if exists {
+                    return Ok::<_, DbError>(Err(CatalogoError::CategoriaDuplicada(nombre)));
+                }
+
+                c.execute(
+                    "INSERT INTO categorias (nombre, tipo) VALUES (?1, ?2)",
+                    params![nombre, tipo_str],
+                )?;
+                let id = c.last_insert_rowid();
+                Ok(Ok(CategoriaItem {
+                    id,
+                    nombre,
+                    tipo: tipo_str,
+                }))
+            })
+        })
+        .await???;
+
+    Ok(res)
+}
+
+pub async fn eliminar_categoria(db: &Database, id: i64) -> Result<(), CatalogoError> {
+    let res: () = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_eliminar_categoria", |c| {
+                let nombre: Option<String> = c
+                    .query_row(
+                        "SELECT nombre FROM categorias WHERE id = ?1",
+                        [id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(nombre) = nombre else {
+                    return Ok::<_, DbError>(Err(CatalogoError::CategoriaNoEncontrado));
+                };
+
+                let en_uso: bool = c.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM productos WHERE categoria_id = ?1 OR marca_id = ?1)",
+                    [id],
+                    |r| r.get(0),
+                )?;
+                if en_uso {
+                    return Ok(Err(CatalogoError::CategoriaEnUso(nombre)));
+                }
+
+                match c.execute("DELETE FROM categorias WHERE id = ?1", [id]) {
+                    Ok(_) => Ok(Ok(())),
+                    Err(e) if e.to_string().contains("categoria en uso") => {
+                        Ok(Err(CatalogoError::CategoriaEnUso(nombre)))
+                    }
+                    Err(e) => Err(DbError::Sqlite(e)),
+                }
+            })
+        })
+        .await???;
+
+    Ok(res)
+}
+
+pub async fn asignar_categorias_producto(
+    db: &Database,
+    producto_id: i64,
+    input: AsignarCategoriasInput,
+) -> Result<ProductoCategorias, CatalogoError> {
+    let res: ProductoCategorias = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_asignar_cats", |c| {
+                let prod_exists: bool = c.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM productos WHERE id = ?1)",
+                    [producto_id],
+                    |r| r.get(0),
+                )?;
+                if !prod_exists {
+                    return Ok::<_, DbError>(Err(CatalogoError::ProductoNoEncontrado));
+                }
+
+                let mut rubro_nombre = None;
+                if let Some(rubro_id) = input.rubro_id {
+                    let row: Option<(String, String)> = c
+                        .query_row(
+                            "SELECT nombre, tipo FROM categorias WHERE id = ?1",
+                            [rubro_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    match row {
+                        None => return Ok(Err(CatalogoError::CategoriaNoEncontrado)),
+                        Some((nom, tipo)) if tipo != "RUBRO" => {
+                            return Ok(Err(CatalogoError::CategoriaTipoIncompatible(format!(
+                                "la categoría '{nom}' es de tipo {tipo}, se esperaba RUBRO"
+                            ))));
+                        }
+                        Some((nom, _)) => rubro_nombre = Some(nom),
+                    }
+                }
+
+                let mut marca_nombre = None;
+                if let Some(marca_id) = input.marca_id {
+                    let row: Option<(String, String)> = c
+                        .query_row(
+                            "SELECT nombre, tipo FROM categorias WHERE id = ?1",
+                            [marca_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    match row {
+                        None => return Ok(Err(CatalogoError::CategoriaNoEncontrado)),
+                        Some((nom, tipo)) if tipo != "MARCA" => {
+                            return Ok(Err(CatalogoError::CategoriaTipoIncompatible(format!(
+                                "la categoría '{nom}' es de tipo {tipo}, se esperaba MARCA"
+                            ))));
+                        }
+                        Some((nom, _)) => marca_nombre = Some(nom),
+                    }
+                }
+
+                c.execute(
+                    "UPDATE productos SET categoria_id = ?1, marca_id = ?2 WHERE id = ?3",
+                    params![input.rubro_id, input.marca_id, producto_id],
+                )?;
+
+                Ok(Ok(ProductoCategorias {
+                    producto_id,
+                    rubro_id: input.rubro_id,
+                    rubro_nombre,
+                    marca_id: input.marca_id,
+                    marca_nombre,
+                }))
+            })
+        })
+        .await???;
+
+    Ok(res)
+}
+
+pub async fn obtener_categorias_producto(
+    db: &Database,
+    producto_id: i64,
+) -> Result<ProductoCategorias, CatalogoError> {
+    let res: ProductoCategorias = db
+        .reader()
+        .query(move |conn| {
+            let row: Option<ProductoCategorias> = conn
+                .query_row(
+                    "SELECT p.categoria_id, cr.nombre, p.marca_id, cm.nombre
+                     FROM productos p
+                     LEFT JOIN categorias cr ON cr.id = p.categoria_id
+                     LEFT JOIN categorias cm ON cm.id = p.marca_id
+                     WHERE p.id = ?1",
+                    [producto_id],
+                    |r| {
+                        Ok(ProductoCategorias {
+                            producto_id,
+                            rubro_id: r.get(0)?,
+                            rubro_nombre: r.get(1)?,
+                            marca_id: r.get(2)?,
+                            marca_nombre: r.get(3)?,
+                        })
+                    },
+                )
+                .optional()?;
+            match row {
+                None => Ok(Err(CatalogoError::ProductoNoEncontrado)),
+                Some(cats) => Ok(Ok(cats)),
+            }
+        })
+        .await??;
+    Ok(res)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,5 +817,61 @@ mod tests {
         eliminar_codigo_producto(&db, p1, det.id).await.unwrap();
         let after_del = buscar_por_codigo_exacto(&db, "ABC-123", true).await;
         assert!(matches!(after_del, Err(CatalogoError::ProductoNoEncontrado)));
+    }
+
+    #[tokio::test]
+    async fn categorias_rubro_marca_validacion_y_bloqueo_eliminacion() {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("cats.db"), 5000).unwrap();
+
+        let rubro = crear_categoria(
+            &db,
+            NuevaCategoriaInput {
+                nombre: "Pinturería".to_string(),
+                tipo: TipoCategoria::Rubro,
+            },
+        )
+        .await
+        .unwrap();
+        let marca = crear_categoria(
+            &db,
+            NuevaCategoriaInput {
+                nombre: "Alba".to_string(),
+                tipo: TipoCategoria::Marca,
+            },
+        )
+        .await
+        .unwrap();
+
+        let pid = seed_producto(&db, "Látex 10L", Some("LAT-10"), true, false, 15000, 3000).await;
+
+        let asignado = asignar_categorias_producto(
+            &db,
+            pid,
+            AsignarCategoriasInput {
+                rubro_id: Some(rubro.id),
+                marca_id: Some(marca.id),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(asignado.rubro_id, Some(rubro.id));
+        assert_eq!(asignado.marca_id, Some(marca.id));
+
+        // Tipo incompatible: asignar marca como rubro
+        let bad_tipo = asignar_categorias_producto(
+            &db,
+            pid,
+            AsignarCategoriasInput {
+                rubro_id: Some(marca.id),
+                marca_id: None,
+            },
+        )
+        .await;
+        assert!(matches!(bad_tipo, Err(CatalogoError::CategoriaTipoIncompatible(_))));
+
+        // Bloqueo al eliminar categoría en uso
+        let del_uso = eliminar_categoria(&db, rubro.id).await;
+        assert!(matches!(del_uso, Err(CatalogoError::CategoriaEnUso(_))));
     }
 }

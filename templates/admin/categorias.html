@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Categorías (Rubros y Marcas) — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Categorías: Rubros y Marcas</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <h2>Nueva Categoría</h2>
+      <form method="post" action="/admin/categorias" class="form-grid">
+        <div class="field">
+          <label for="cat-nombre">Nombre</label>
+          <input id="cat-nombre" type="text" name="nombre" placeholder="Ej: Pinturería, Alba..." required>
+        </div>
+        <div class="field">
+          <label for="cat-tipo">Tipo</label>
+          <select id="cat-tipo" name="tipo">
+            <option value="RUBRO">RUBRO</option>
+            <option value="MARCA">MARCA</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-touch">Crear Categoría</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Nombre</th>
+              <th>Tipo</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in categorias %}
+            <tr>
+              <td class="num">#{{ c.id }}</td>
+              <td>{{ c.nombre }}</td>
+              <td><span class="badge">{{ c.tipo }}</span></td>
+              <td>
+                <form method="post" action="/admin/categorias/{{ c.id }}/eliminar" class="inline-form">
+                  <button type="submit" class="btn btn-danger btn-touch">Eliminar</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="4" class="empty-state">No hay categorías registradas.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

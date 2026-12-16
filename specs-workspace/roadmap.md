@@ -4,12 +4,9 @@
 
 ## Active Increment
 
-_Sin incremento activo en curso. Promover el próximo incremento desde `## Next Increment`._
 
 ## Next Increment
 
-- `remarcador-masivo-y-csv` (Tier 2): Categorización (rubros/marcas), remarcador masivo porcentual con vista previa/auditoría e importación/exportación CSV (catálogo + puente para estudio contable).
-  - Open Question: ¿Qué columnas exactas requiere el estudio contable piloto en el CSV de ventas y compras? (`owner: Producto`, `trigger: Antes de promover a now`)
 - `dashboard-alertas-y-backups` (Tier 2): Panel de 6 indicadores (ventas devengadas vs. dinero real), alertas en `< 5 ms` (`ultima_venta_ts`), transición automática de estados de productos y rutina automatizada `VACUUM INTO` + `PRAGMA integrity_check;`.
   - Open Question: ¿Cuál será el destino externo por defecto del backup 3-2-1 en el local piloto (pendrive USB montado vs. carpeta sincronizada externa)? (`owner: Operaciones`, `trigger: Previo a despliegue piloto`)
 
@@ -35,3 +32,4 @@ _Sin incremento activo en curso. Promover el próximo incremento desde `## Next 
 - [x] compras-precios-y-proveedores (archived 2026-12-15)
 - [x] cuentas-corrientes-y-devoluciones (archived 2026-12-15)
 - [x] busqueda-fts5-y-teclado-hid (archived 2026-12-16)
+- [x] remarcador-masivo-y-csv (archived 2026-12-16)

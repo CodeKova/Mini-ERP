@@ -55,6 +55,22 @@ impl TemplateEngine {
             "admin/proveedores.html",
             include_str!("../../templates/admin/proveedores.html"),
         )?;
+        env.add_template(
+            "admin/categorias.html",
+            include_str!("../../templates/admin/categorias.html"),
+        )?;
+        env.add_template(
+            "admin/remarcador.html",
+            include_str!("../../templates/admin/remarcador.html"),
+        )?;
+        env.add_template(
+            "admin/remarcador_preview.html",
+            include_str!("../../templates/admin/remarcador_preview.html"),
+        )?;
+        env.add_template(
+            "admin/csv.html",
+            include_str!("../../templates/admin/csv.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -193,6 +209,57 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/devoluciones.html")?
+            .render(context!(username => username, rol => rol))
+    }
+
+    pub fn render_admin_categorias(
+        &self,
+        username: &str,
+        rol: &str,
+        categorias: &[crate::domain::catalogo::CategoriaItem],
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/categorias.html")?.render(context!(
+            username => username,
+            rol => rol,
+            categorias => categorias
+        ))
+    }
+
+    pub fn render_admin_remarcador(
+        &self,
+        username: &str,
+        rol: &str,
+        rubros: &[crate::domain::catalogo::CategoriaItem],
+        marcas: &[crate::domain::catalogo::CategoriaItem],
+        proveedores: &[crate::domain::compras::ProveedorResumen],
+        historial: &[crate::domain::remarcador::RemarcacionHistorialItem],
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/remarcador.html")?.render(context!(
+            username => username,
+            rol => rol,
+            rubros => rubros,
+            marcas => marcas,
+            proveedores => proveedores,
+            historial => historial
+        ))
+    }
+
+    pub fn render_admin_remarcador_preview(
+        &self,
+        preview: &crate::domain::remarcador::RemarcacionPreview,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/remarcador_preview.html")?
+            .render(context!(preview => preview))
+    }
+
+    pub fn render_admin_csv(
+        &self,
+        username: &str,
+        rol: &str,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/csv.html")?
             .render(context!(username => username, rol => rol))
     }
 }

@@ -1,0 +1,29 @@
+<div class="preview-summary">
+  <p>Productos afectados: <strong>{{ preview.cantidad_productos }}</strong> (Porcentaje: <strong>{{ preview.porcentaje_bp }} bp</strong>)</p>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="num">Precio Actual (ctvs)</th>
+          <th class="num">Precio Nuevo (ctvs)</th>
+          <th class="num">Variación (ctvs)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in preview.items %}
+        <tr>
+          <td>{{ item.nombre }}</td>
+          <td class="num">{{ item.precio_actual_centavos }}</td>
+          <td class="num">{{ item.precio_nuevo_centavos }}</td>
+          <td class="num">{{ item.variacion_centavos }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="4" class="empty-state">Ningún producto coincide con los filtros.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

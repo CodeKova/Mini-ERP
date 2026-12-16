@@ -73,6 +73,60 @@ pub struct NuevoCodigoInput {
     pub tipo: TipoCodigo,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum TipoCategoria {
+    Rubro,
+    Marca,
+}
+
+impl TipoCategoria {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Rubro => "RUBRO",
+            Self::Marca => "MARCA",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, CatalogoError> {
+        match s.trim().to_ascii_uppercase().as_str() {
+            "RUBRO" => Ok(Self::Rubro),
+            "MARCA" => Ok(Self::Marca),
+            other => Err(CatalogoError::CategoriaInvalida(format!(
+                "tipo de categoría inválido: '{other}'"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CategoriaItem {
+    pub id: i64,
+    pub nombre: String,
+    pub tipo: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NuevaCategoriaInput {
+    pub nombre: String,
+    pub tipo: TipoCategoria,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsignarCategoriasInput {
+    pub rubro_id: Option<i64>,
+    pub marca_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductoCategorias {
+    pub producto_id: i64,
+    pub rubro_id: Option<i64>,
+    pub rubro_nombre: Option<String>,
+    pub marca_id: Option<i64>,
+    pub marca_nombre: Option<String>,
+}
+
 #[derive(Debug, Error)]
 pub enum CatalogoError {
     #[error("producto no encontrado o inactivo")]
@@ -89,6 +143,16 @@ pub enum CatalogoError {
     },
     #[error("el código no pertenece al producto indicado")]
     CodigoNoPertenece,
+    #[error("categoría no encontrada")]
+    CategoriaNoEncontrado,
+    #[error("categoría duplicada: {0}")]
+    CategoriaDuplicada(String),
+    #[error("la categoría '{0}' está en uso y no puede eliminarse")]
+    CategoriaEnUso(String),
+    #[error("incompatibilidad de tipo de categoría: {0}")]
+    CategoriaTipoIncompatible(String),
+    #[error("categoría inválida: {0}")]
+    CategoriaInvalida(String),
     #[error("error de persistencia: {0}")]
     Db(#[from] DbError),
 }

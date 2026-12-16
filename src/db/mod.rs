@@ -2,11 +2,13 @@ pub mod caja_repo;
 pub mod catalogo_repo;
 pub mod cc_repo;
 pub mod compras_repo;
+pub mod csv_repo;
 pub mod devoluciones_repo;
 pub mod migrations;
 pub mod pedidos_repo;
 pub mod proveedores_repo;
 pub mod reader;
+pub mod remarcador_repo;
 pub mod ventas_repo;
 pub mod writer;
 
