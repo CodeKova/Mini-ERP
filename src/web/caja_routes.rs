@@ -112,10 +112,12 @@ async fn caja_panel_handler(
         Err(err) => return caja_error_to_response(err),
     };
 
-    match state
-        .templates
-        .render_caja_panel(&user.username, user.rol.as_str(), turno.as_ref())
-    {
+    match state.templates.render_caja_panel(
+        &user.username,
+        user.rol.as_str(),
+        turno.as_ref(),
+        state.config.hid_max_interval_ms,
+    ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

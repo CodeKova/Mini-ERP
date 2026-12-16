@@ -1,4 +1,5 @@
 pub mod caja_repo;
+pub mod catalogo_repo;
 pub mod cc_repo;
 pub mod compras_repo;
 pub mod devoluciones_repo;

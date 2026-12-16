@@ -18,6 +18,30 @@
       {% endif %}
     </div>
 
+    <div id="erp-busqueda-root" class="card" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
+      <h2>Buscador Rápido y Lector USB HID</h2>
+      <div class="field">
+        <label for="erp-busqueda-input">Buscar producto por nombre o código</label>
+        <input
+          id="erp-busqueda-input"
+          type="text"
+          name="q"
+          autocomplete="off"
+          placeholder="Escribí nombre, SKU o escaneá código de barras..."
+          hx-get="/pos/productos/buscar"
+          hx-trigger="input changed delay:150ms"
+          hx-target="#erp-busqueda-resultados"
+        >
+      </div>
+      <div class="kbd-legend" aria-label="Atajos de teclado">
+        <span><kbd>F2</kbd> Buscar</span>
+        <span><kbd>F4</kbd> Cantidad</span>
+        <span><kbd>F9</kbd> Confirmar Cobro</span>
+        <span><kbd>Esc</kbd> Limpiar</span>
+      </div>
+      <div id="erp-busqueda-resultados" aria-live="polite"></div>
+    </div>
+
     <div id="caja-acciones">
       <div class="card">
         <h2>Abrir Turno de Caja</h2>
@@ -78,6 +102,7 @@
     </div>
 
     <div id="caja-feedback" class="alert" aria-live="polite"></div>
+    <script src="/static/busqueda-hid.js"></script>
     <script src="/static/pedidos-pos.js"></script>
   </section>
 </div>

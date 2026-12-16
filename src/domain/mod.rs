@@ -1,4 +1,5 @@
 pub mod caja;
+pub mod catalogo;
 pub mod cc;
 pub mod compras;
 pub mod devoluciones;

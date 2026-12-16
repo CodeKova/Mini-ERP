@@ -21,6 +21,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0005_cuentas_corrientes_y_devoluciones",
         include_str!("../../migrations/0005_cuentas_corrientes_y_devoluciones.sql"),
     ),
+    (
+        "0006_busqueda_fts5_y_codigos",
+        include_str!("../../migrations/0006_busqueda_fts5_y_codigos.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -273,6 +277,12 @@ mod tests {
                     "trg_cc_movimientos_validar_insert",
                     "trg_cc_boletas_no_negativo",
                     "trg_devolucion_items_validar_insert",
+                    "trg_productos_fts_insert",
+                    "trg_productos_fts_update",
+                    "trg_productos_fts_delete",
+                    "trg_producto_codigos_fts_insert",
+                    "trg_producto_codigos_fts_update",
+                    "trg_producto_codigos_fts_delete",
                 ] {
                     let exists: bool = conn.query_row(
                         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
@@ -281,6 +291,20 @@ mod tests {
                     )?;
                     assert!(exists, "falta trigger {trg_name}");
                 }
+
+                let count_v6: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0006_busqueda_fts5_y_codigos'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v6, 1);
+
+                let idx_codigos: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_producto_codigos_producto_id')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(idx_codigos, "falta índice idx_producto_codigos_producto_id");
                 Ok(())
             })
             .unwrap();

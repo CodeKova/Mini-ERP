@@ -9,7 +9,7 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
 ## Stack Técnico
 
 - **Backend & CLI:** Rust (edition 2021) + `tokio` + `tokio-stream` (SSE) + `axum` `0.8` + `clap` `4`
-- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, y [static/compras.js](static/compras.js) con caché en `localStorage`)
+- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, [static/compras.js](static/compras.js) con caché en `localStorage`, y [static/busqueda-hid.js](static/busqueda-hid.js) para búsqueda FTS5, atajos y lector USB HID)
 - **Persistencia:** SQLite ≥ 3.51.3 (`rusqlite` `0.43` `bundled` con `FTS5` + `r2d2_sqlite`)
 - **Aritmética exacta:** Enteros `i64` (`Centavos`, `BasisPoints`, `MiliUnidades`) + `rust_decimal` con redondeo Half-Up (`MidpointAwayFromZero`)
 - **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`, `VENDEDOR`)
@@ -42,6 +42,11 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - `Ledger` inmutable de Cuentas Corrientes (`COBRO`/`REVERSION`) sobre `Boleta de Cuenta Corriente`, con `idempotency_key` único y validación de autorización de supervisor (`PIN` Argon2id).
   - Reversión atómica con `Asiento Compensatorio`, impacto en `Turno de Caja` si fue efectivo y anulación automática de comprobantes `CANCELACION_CC`.
   - Circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`EFECTIVO_CAJA`, `DESCUENTO_CC`, `CAMBIO_PRODUCTO`).
+- **`busqueda-fts5-y-teclado-hid` (Completado y archivado):**
+  - Migración v6 ([migrations/0006_busqueda_fts5_y_codigos.sql](migrations/0006_busqueda_fts5_y_codigos.sql)) con índice en `producto_codigos`, triggers de sincronización sobre `productos`/`producto_codigos` para mantener 1 fila por producto en `productos_fts` y backfill inicial.
+  - Búsqueda FTS5 trigram sin tildes ni `ñ`, fallback `LIKE` para `< 3` caracteres, prioridad absoluta por coincidencia exacta de código y filtro `activo = 1` en mostrador (`LIMIT 20`).
+  - Gestión administrativa de múltiples códigos por producto (`SKU`, `EAN-13`, `OTRO`) con normalización y rechazo de duplicados (`409 Conflict` con producto dueño) o formato inválido (`422`).
+  - Isla JS Vanilla ([static/busqueda-hid.js](static/busqueda-hid.js)) con atajos fijos (`F2`/`F4`/`F9`/`Esc`) y captura global `USB HID` con umbral configurable (`65 ms` por defecto + override `localStorage`).
 
 ---
 
@@ -63,6 +68,7 @@ Definidas en [src/config.rs](src/config.rs):
 | `ERP_COOKIE_SECURE` | `false` | Habilita el atributo `Secure` en la cookie `erp_session` (`1`/`true`/`yes`) |
 | `ERP_BUSY_TIMEOUT_MS` | `5000` | Timeout de espera del escritor único y conexiones SQLite (ms) |
 | `ERP_SESSION_TTL_HOURS` | `12` | Duración de las sesiones emitidas por el servidor (horas) |
+| `ERP_HID_MAX_INTERVAL_MS` | `65` | Umbral máximo entre teclas (ms) para distinguir escáner USB HID |
 
 ---
 
@@ -85,6 +91,7 @@ cargo run -- serve
 - `GET /static/htmx.min.js`: entrega local de HTMX `2.0.4`.
 - `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
 - `GET /static/compras.js`: Isla JS Vanilla para carga de facturas de compra con respaldo en `localStorage` y cálculo en cascada.
+- `GET /static/busqueda-hid.js`: Isla JS Vanilla para búsqueda FTS5, atajos (`F2`/`F4`/`F9`/`Esc`) y captura global de escáner USB HID.
 - `GET /login` / `POST /login`: inicio de sesión con emisión de cookie `erp_session`.
 - `POST /logout`: revocación de sesión en servidor y limpieza de cookie.
 - `GET /admin/panel`: área protegida (`ADMIN`).
@@ -96,6 +103,8 @@ cargo run -- serve
 - `GET /admin/compras`, `POST /admin/compras/facturas`, `POST /admin/compras/facturas/{id}/anular`: panel, alta idempotente y anulación integral de facturas de compra (`ADMIN`).
 - `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
 - `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).
+- `GET /pos/productos/buscar`, `GET /pos/productos/codigo/{codigo}`: búsqueda FTS5 trigram y lookup exacto de productos activos (`ADMIN`, `CAJA`, `VENDEDOR`).
+- `GET /admin/codigos`, `POST /admin/productos/{id}/codigos`, `DELETE /admin/productos/{id}/codigos/{codigo_id}`: gestión administrativa de múltiples códigos de catálogo (`ADMIN`).
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
 
@@ -110,6 +119,9 @@ cargo test
 # Lint estricto de Rust (cero warnings permitidos)
 cargo clippy --all-targets -- -D warnings
 
+# Tests deterministas de la Isla JS HID (Node.js)
+node --test tests/js/busqueda-hid.test.js
+
 # Compuertas Unchained
 npx unchained check-invariants
 npx unchained lint specs-workspace/specs --corpus
@@ -121,7 +133,7 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql .. 0005_cuentas_corrientes_y_devoluciones.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0006_busqueda_fts5_y_codigos.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC
@@ -131,7 +143,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve y reset-admin
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (app.css, htmx.min.js, pedidos-pos.js, compras.js)
+├── static/                  # Activos locales sin CDN (app.css, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js)
 ├── templates/               # Plantillas HTML MiniJinja
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained

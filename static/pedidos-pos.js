@@ -177,18 +177,34 @@
     if (posForm) {
       posForm.addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        const fd = new FormData(posForm);
-        const producto_id = Number(fd.get("producto_id"));
-        const cantidad_mili = Number(fd.get("cantidad_mili"));
-        const descuento_bp = Number(fd.get("descuento_bp") || 0);
+        const cartApi =
+          window.ErpBusquedaHid && typeof window.ErpBusquedaHid.getActiveCart === "function"
+            ? window.ErpBusquedaHid.getActiveCart()
+            : null;
+        const cartItems = cartApi ? cartApi.getItems() : [];
+        let itemsPayload;
+        if (cartItems.length > 0) {
+          itemsPayload = cartItems.map((it) => ({
+            producto_id: it.producto_id,
+            cantidad_mili: it.cantidad_mili,
+            descuento_bp: it.descuento_bp || 0,
+          }));
+        } else {
+          const fd = new FormData(posForm);
+          const producto_id = Number(fd.get("producto_id"));
+          const cantidad_mili = Number(fd.get("cantidad_mili"));
+          const descuento_bp = Number(fd.get("descuento_bp") || 0);
+          itemsPayload = [{ producto_id, cantidad_mili, descuento_bp }];
+        }
         const r = await fetch("/pos/pedidos", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: [{ producto_id, cantidad_mili, descuento_bp }],
-          }),
+          body: JSON.stringify({ items: itemsPayload }),
         });
         const fb = document.getElementById("pos-feedback");
+        if (r.ok && cartApi) {
+          cartApi.clear();
+        }
         if (fb) fb.textContent = r.ok ? "Pedido POS enviado a Caja." : await r.text();
       });
     }

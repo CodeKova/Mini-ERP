@@ -9,6 +9,7 @@ pub struct Config {
     pub cookie_secure: bool,
     pub busy_timeout_ms: u64,
     pub session_ttl_hours: u64,
+    pub hid_max_interval_ms: u64,
 }
 
 impl Default for Config {
@@ -19,6 +20,7 @@ impl Default for Config {
             cookie_secure: false,
             busy_timeout_ms: 5000,
             session_ttl_hours: 12,
+            hid_max_interval_ms: 65,
         }
     }
 }
@@ -57,7 +59,45 @@ impl Config {
                     .map_err(|e| format!("ERP_SESSION_TTL_HOURS inválido '{v}': {e}"))?;
             }
         }
+        if let Ok(v) = std::env::var("ERP_HID_MAX_INTERVAL_MS") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                let parsed: u64 = trimmed
+                    .parse()
+                    .map_err(|e| format!("ERP_HID_MAX_INTERVAL_MS inválido '{v}': {e}"))?;
+                if parsed == 0 {
+                    return Err("ERP_HID_MAX_INTERVAL_MS debe ser mayor a 0".to_string());
+                }
+                cfg.hid_max_interval_ms = parsed;
+            }
+        }
 
         Ok(cfg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_default_tiene_hid_65ms() {
+        let cfg = Config::default();
+        assert_eq!(cfg.hid_max_interval_ms, 65);
+    }
+
+    #[test]
+    fn config_hid_env_valida_y_rechaza_cero_o_texto() {
+        std::env::set_var("ERP_HID_MAX_INTERVAL_MS", "80");
+        let cfg = Config::from_env().unwrap();
+        assert_eq!(cfg.hid_max_interval_ms, 80);
+
+        std::env::set_var("ERP_HID_MAX_INTERVAL_MS", "0");
+        assert!(Config::from_env().is_err());
+
+        std::env::set_var("ERP_HID_MAX_INTERVAL_MS", "abc");
+        assert!(Config::from_env().is_err());
+
+        std::env::remove_var("ERP_HID_MAX_INTERVAL_MS");
     }
 }

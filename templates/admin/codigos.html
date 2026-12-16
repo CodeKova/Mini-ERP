@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Códigos de Catálogo — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Códigos de Catálogo</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <form method="get" action="/admin/codigos" class="form-grid">
+        <div class="field">
+          <label for="admin-codigos-filtro">Filtrar por nombre o código</label>
+          <input id="admin-codigos-filtro" type="text" name="q" value="{{ filtro }}" placeholder="Ej: Caño, CAN-20, 779...">
+        </div>
+        <button type="submit" class="btn btn-secondary">Buscar</button>
+      </form>
+    </div>
+
+    <div id="admin-codigos-feedback" class="alert" aria-live="polite"></div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Producto</th>
+              <th>Estado</th>
+              <th>Códigos Asociados</th>
+              <th>Asociar Nuevo Código</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in productos %}
+            <tr>
+              <td class="num">#{{ p.id }}</td>
+              <td>{{ p.nombre }}</td>
+              <td>
+                {% if p.activo %}
+                  <span class="badge badge-success">Activo</span>
+                {% else %}
+                  <span class="badge badge-danger">Inactivo</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if p.codigos %}
+                  <ul class="codigo-list">
+                    {% for c in p.codigos %}
+                    <li>
+                      <span class="mono">{{ c.codigo }}</span>
+                      <span class="badge">{{ c.tipo }}</span>
+                      <form method="post" action="/admin/productos/{{ p.id }}/codigos/{{ c.id }}/eliminar" class="inline-form">
+                        <button type="submit" class="btn btn-danger btn-touch">Eliminar</button>
+                      </form>
+                    </li>
+                    {% endfor %}
+                  </ul>
+                {% else %}
+                  <span class="empty-state">Sin códigos</span>
+                {% endif %}
+              </td>
+              <td>
+                <form method="post" action="/admin/productos/{{ p.id }}/codigos" class="form-grid">
+                  <input type="text" name="codigo" placeholder="Código" maxlength="64" required>
+                  <select name="tipo">
+                    <option value="SKU">SKU</option>
+                    <option value="EAN13">EAN13</option>
+                    <option value="OTRO">OTRO</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary btn-touch">Asociar</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="empty-state">No hay productos registrados.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

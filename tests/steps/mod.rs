@@ -1,5 +1,6 @@
 pub mod auth_steps;
 pub mod caja_steps;
+pub mod catalogo_steps;
 pub mod cc_steps;
 pub mod compras_steps;
 pub mod devoluciones_steps;
@@ -108,6 +109,13 @@ pub struct ErpWorld {
     pub boleta_saldo_antes: Option<i64>,
     pub dev_stock_antes: Option<i64>,
     pub dev_reemplazo_stock_antes: Option<i64>,
+
+    // Búsqueda FTS5, códigos y teclado HID
+    pub catalogo_productos_por_nombre: std::collections::HashMap<String, i64>,
+    pub catalogo_busquedas: Vec<Value>,
+    pub catalogo_last_response: Option<(StatusCode, Value)>,
+    pub catalogo_lookup_statuses: Vec<StatusCode>,
+    pub catalogo_last_html: Option<String>,
 }
 
 impl ErpWorld {

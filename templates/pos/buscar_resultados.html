@@ -1,0 +1,47 @@
+{% if items %}
+<div class="table-wrap">
+  <table class="data-table search-results" role="listbox" aria-label="Resultados de búsqueda">
+    <thead>
+      <tr>
+        <th class="mono">Código</th>
+        <th>Producto</th>
+        <th class="num">Precio</th>
+        <th class="num">Stock</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr
+        class="search-item"
+        role="option"
+        tabindex="-1"
+        aria-selected="false"
+        data-producto-id="{{ item.id }}"
+        data-nombre="{{ item.nombre }}"
+        data-precio-centavos="{{ item.precio_venta_centavos }}"
+        data-stock-mili="{{ item.stock_mili }}"
+        data-permite-fraccion="{% if item.permite_fraccion %}1{% else %}0{% endif %}"
+        data-codigo="{% if item.codigo_match %}{{ item.codigo_match }}{% endif %}"
+      >
+        <td class="mono">
+          {% if item.codigo_match %}{{ item.codigo_match }}{% else %}—{% endif %}
+          {% if item.es_match_exacto %}
+            <span class="badge badge-success">Exacto</span>
+          {% endif %}
+        </td>
+        <td>
+          <strong>{{ item.nombre }}</strong>
+          {% if item.permite_fraccion %}
+            <span class="badge badge-warning">Fraccionable</span>
+          {% endif %}
+        </td>
+        <td class="num">{{ item.precio_venta_centavos }} ctvs</td>
+        <td class="num">{{ item.stock_mili }} {{ item.unidad_medida }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">Sin productos activos coincidentes.</div>
+{% endif %}

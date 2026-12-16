@@ -40,6 +40,14 @@ impl TemplateEngine {
             include_str!("../../templates/pos/panel.html"),
         )?;
         env.add_template(
+            "pos/buscar_resultados.html",
+            include_str!("../../templates/pos/buscar_resultados.html"),
+        )?;
+        env.add_template(
+            "admin/codigos.html",
+            include_str!("../../templates/admin/codigos.html"),
+        )?;
+        env.add_template(
             "admin/compras.html",
             include_str!("../../templates/admin/compras.html"),
         )?;
@@ -70,16 +78,55 @@ impl TemplateEngine {
         username: &str,
         rol: &str,
         turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+        hid_max_interval_ms: u64,
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/panel.html")?
-            .render(context!(username => username, rol => rol, turno => turno))
+            .render(context!(
+                username => username,
+                rol => rol,
+                turno => turno,
+                hid_max_interval_ms => hid_max_interval_ms
+            ))
     }
 
-    pub fn render_pos_panel(&self, username: &str, rol: &str) -> Result<String, minijinja::Error> {
+    pub fn render_pos_panel(
+        &self,
+        username: &str,
+        rol: &str,
+        hid_max_interval_ms: u64,
+    ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("pos/panel.html")?
-            .render(context!(username => username, rol => rol))
+            .render(context!(
+                username => username,
+                rol => rol,
+                hid_max_interval_ms => hid_max_interval_ms
+            ))
+    }
+
+    pub fn render_pos_buscar_resultados(
+        &self,
+        items: &[crate::domain::catalogo::ProductoBusquedaItem],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("pos/buscar_resultados.html")?
+            .render(context!(items => items))
+    }
+
+    pub fn render_admin_codigos(
+        &self,
+        username: &str,
+        rol: &str,
+        productos: &[crate::domain::catalogo::ProductoConCodigos],
+        filtro: &str,
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/codigos.html")?.render(context!(
+            username => username,
+            rol => rol,
+            productos => productos,
+            filtro => filtro
+        ))
     }
 
     pub fn render_arqueo_admin(

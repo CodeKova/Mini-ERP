@@ -19,6 +19,7 @@ use super::templates::TemplateEngine;
 const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
 const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
 const COMPRAS_JS: &str = include_str!("../../static/compras.js");
+const BUSQUEDA_HID_JS: &str = include_str!("../../static/busqueda-hid.js");
 const APP_CSS: &str = include_str!("../../static/app.css");
 
 #[derive(Clone)]
@@ -57,6 +58,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/static/htmx.min.js", get(htmx_handler))
         .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
         .route("/static/compras.js", get(compras_js_handler))
+        .route("/static/busqueda-hid.js", get(busqueda_hid_js_handler))
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/admin/panel", get(admin_panel_handler))
@@ -66,6 +68,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(super::devoluciones_routes::devoluciones_router())
         .merge(super::pedidos_routes::pedidos_router())
         .merge(super::compras_routes::compras_router())
+        .merge(super::catalogo_routes::catalogo_router())
         .with_state(state)
 }
 
@@ -119,6 +122,15 @@ async fn compras_js_handler() -> Response {
         StatusCode::OK,
         [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
         COMPRAS_JS,
+    )
+        .into_response()
+}
+
+async fn busqueda_hid_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        BUSQUEDA_HID_JS,
     )
         .into_response()
 }
@@ -210,10 +222,11 @@ async fn pos_panel_handler(
     State(state): State<AppState>,
     RequirePos(user): RequirePos,
 ) -> Response {
-    match state
-        .templates
-        .render_pos_panel(&user.username, user.rol.as_str())
-    {
+    match state.templates.render_pos_panel(
+        &user.username,
+        user.rol.as_str(),
+        state.config.hid_max_interval_ms,
+    ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

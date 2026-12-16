@@ -4,8 +4,7 @@
 
 ## Active Increment
 
-- `busqueda-fts5-y-teclado-hid` (Tier 2): Tabla virtual FTS5 trigram sin tildes, múltiples códigos (`producto_codigos`), atajos fijos (`F2`, `F4`, `F9`, `Esc`) y captura global de escáner USB HID.
-  - Open Question: ¿Cuál es el umbral exacto de milisegundos entre teclas para distinguir escáner HID de tipeo humano en notebooks lentas? (`owner: Tech Lead`, `trigger: Antes de promover a now`)
+_Sin incremento activo en curso. Promover el próximo incremento desde `## Next Increment`._
 
 ## Next Increment
 
@@ -36,3 +35,4 @@
 - [x] pedidos-pos-a-caja (archived 2026-12-15)
 - [x] compras-precios-y-proveedores (archived 2026-12-15)
 - [x] cuentas-corrientes-y-devoluciones (archived 2026-12-15)
+- [x] busqueda-fts5-y-teclado-hid (archived 2026-12-16)
