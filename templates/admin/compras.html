@@ -1,48 +1,94 @@
 {% extends "base.html" %}
 {% block title %}Compras y Precios — erp-mini{% endblock %}
 {% block content %}
-<section class="panel">
-  <h1>Compras, Precios y Anulación</h1>
-  <p>Administrador: <strong>{{ username }}</strong> ({{ rol }})</p>
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Compras, Precios y Anulación</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
 
-  <h2>Nueva Factura de Compra</h2>
-  <form id="compra-factura-form">
-    <label>Proveedor:
-      <select name="proveedor_id" id="compra-proveedor" required>
-        {% for p in proveedores %}
-        <option value="{{ p.id }}">{{ p.razon_social }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Tipo:
-      <select name="tipo_comp" id="compra-tipo">
-        <option value="A">A</option>
-        <option value="B">B</option>
-        <option value="C">C</option>
-        <option value="REMITO">REMITO</option>
-      </select>
-    </label>
-    <label>Número: <input type="text" name="nro_comp" id="compra-nro" required></label>
-    <label>Ganancia Encabezado (bp): <input type="number" name="ganancia_encabezado_bp" id="compra-ganancia" min="0" value="3000"></label>
-    <label>Percepciones (centavos): <input type="number" name="percepciones_centavos" id="compra-percepciones" min="0" value="0"></label>
+    <div class="card">
+      <h2>Nueva Factura de Compra</h2>
+      <form id="compra-factura-form" class="form-grid">
+        <div class="field">
+          <label for="compra-proveedor">Proveedor</label>
+          <select name="proveedor_id" id="compra-proveedor" required>
+            {% for p in proveedores %}
+            <option value="{{ p.id }}">{{ p.razon_social }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="compra-tipo">Tipo</label>
+          <select name="tipo_comp" id="compra-tipo">
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="REMITO">REMITO</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="compra-nro">Número</label>
+          <input type="text" name="nro_comp" id="compra-nro" required>
+        </div>
+        <div class="field">
+          <label for="compra-ganancia">Ganancia Encabezado (bp)</label>
+          <input class="num" type="number" name="ganancia_encabezado_bp" id="compra-ganancia" min="0" value="3000">
+        </div>
+        <div class="field">
+          <label for="compra-percepciones">Percepciones (centavos)</label>
+          <input class="num" type="number" name="percepciones_centavos" id="compra-percepciones" min="0" value="0">
+        </div>
 
-    <h3>Ítems (Bultos enteros)</h3>
-    <div id="compra-items-grid"></div>
-    <button type="button" id="compra-add-item">Agregar Ítem</button>
-    <button type="submit">Confirmar Factura de Compra</button>
-  </form>
+        <h3>Ítems (Bultos enteros)</h3>
+        <div id="compra-items-grid"></div>
+        <div>
+          <button type="button" id="compra-add-item" class="btn">Agregar Ítem</button>
+          <button type="submit" class="btn btn-primary">Confirmar Factura de Compra</button>
+        </div>
+      </form>
+    </div>
 
-  <div id="compra-feedback" aria-live="polite"></div>
+    <div id="compra-feedback" class="alert" aria-live="polite"></div>
 
-  <h2>Últimas Facturas de Compra</h2>
-  <ul>
-    {% for f in facturas %}
-    <li>#{{ f.id }} — {{ f.proveedor_razon_social }} — {{ f.tipo_comp }} {{ f.nro_comp }} — Total: {{ f.total_centavos }} — Saldo: {{ f.saldo_pendiente_centavos }} ({{ f.estado }})</li>
-    {% else %}
-    <li>Sin facturas registradas.</li>
-    {% endfor %}
-  </ul>
+    <div class="card">
+      <h2>Últimas Facturas de Compra</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Proveedor</th>
+              <th>Comprobante</th>
+              <th class="num">Total (centavos)</th>
+              <th class="num">Saldo (centavos)</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in facturas %}
+            <tr>
+              <td class="num">#{{ f.id }}</td>
+              <td>{{ f.proveedor_razon_social }}</td>
+              <td class="mono">{{ f.tipo_comp }} {{ f.nro_comp }}</td>
+              <td class="num">{{ f.total_centavos }}</td>
+              <td class="num">{{ f.saldo_pendiente_centavos }}</td>
+              <td><span class="badge">{{ f.estado }}</span></td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="6" class="empty-state">Sin facturas registradas.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
 
-  <script src="/static/compras.js"></script>
-</section>
+    <script src="/static/compras.js"></script>
+  </section>
+</div>
 {% endblock %}

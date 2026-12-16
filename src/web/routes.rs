@@ -19,6 +19,7 @@ use super::templates::TemplateEngine;
 const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
 const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
 const COMPRAS_JS: &str = include_str!("../../static/compras.js");
+const APP_CSS: &str = include_str!("../../static/app.css");
 
 #[derive(Clone)]
 pub struct AppState {
@@ -52,6 +53,7 @@ pub struct LoginForm {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
+        .route("/static/app.css", get(app_css_handler))
         .route("/static/htmx.min.js", get(htmx_handler))
         .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
         .route("/static/compras.js", get(compras_js_handler))
@@ -83,6 +85,15 @@ async fn health_handler(State(state): State<AppState>) -> Response {
             .into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+async fn app_css_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "text/css; charset=utf-8")],
+        APP_CSS,
+    )
+        .into_response()
 }
 
 async fn htmx_handler() -> Response {

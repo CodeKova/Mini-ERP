@@ -1,53 +1,84 @@
 {% extends "base.html" %}
 {% block title %}Caja — erp-mini{% endblock %}
 {% block content %}
-<section class="panel">
-  <h1>Panel de Caja</h1>
-  <p>Operador: <strong>{{ username }}</strong> ({{ rol }})</p>
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Panel de Caja</h1>
+        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
 
-  <div id="caja-estado" hx-get="/caja/turno" hx-trigger="load" hx-swap="none">
-    {% if turno %}
-      <p>Turno abierto #{{ turno.id }} — Fondo inicial: {{ turno.fondo_inicial_centavos }} centavos</p>
-    {% else %}
-      <p>Sin turno de caja abierto.</p>
-    {% endif %}
-  </div>
+    <div id="caja-estado" class="card" hx-get="/caja/turno" hx-trigger="load" hx-swap="none" aria-live="polite">
+      {% if turno %}
+        <p>Turno abierto <span class="mono">#{{ turno.id }}</span> — Fondo inicial: <strong class="num">{{ turno.fondo_inicial_centavos }}</strong> centavos</p>
+      {% else %}
+        <p>Sin turno de caja abierto.</p>
+      {% endif %}
+    </div>
 
-  <div id="caja-acciones">
-    <h2>Abrir Turno de Caja</h2>
-    <form hx-post="/caja/turnos/abrir" hx-target="#caja-feedback" hx-swap="innerHTML">
-      <label>Fondo inicial (centavos): <input type="number" name="fondo_inicial_centavos" min="0" required></label>
-      <button type="submit">Abrir Turno</button>
-    </form>
+    <div id="caja-acciones">
+      <div class="card">
+        <h2>Abrir Turno de Caja</h2>
+        <form class="form-grid" hx-post="/caja/turnos/abrir" hx-target="#caja-feedback" hx-swap="innerHTML">
+          <div class="field">
+            <label for="caja-fondo-inicial">Fondo inicial (centavos)</label>
+            <input id="caja-fondo-inicial" class="num" type="number" name="fondo_inicial_centavos" min="0" required>
+          </div>
+          <button type="submit" class="btn btn-primary">Abrir Turno</button>
+        </form>
+      </div>
 
-    <h2>Movimiento de Caja</h2>
-    <form hx-post="/caja/turnos/movimientos" hx-target="#caja-feedback" hx-swap="innerHTML">
-      <label>Turno ID: <input type="number" name="turno_id" required></label>
-      <label>Tipo:
-        <select name="tipo">
-          <option value="INGRESO">INGRESO</option>
-          <option value="RETIRO">RETIRO</option>
-        </select>
-      </label>
-      <label>Monto (centavos): <input type="number" name="monto_centavos" min="1" required></label>
-      <label>Motivo: <input type="text" name="motivo" required></label>
-      <button type="submit">Registrar Movimiento</button>
-    </form>
+      <div class="card">
+        <h2>Movimiento de Caja</h2>
+        <form class="form-grid" hx-post="/caja/turnos/movimientos" hx-target="#caja-feedback" hx-swap="innerHTML">
+          <div class="field">
+            <label for="caja-mov-turno-id">Turno ID</label>
+            <input id="caja-mov-turno-id" class="num" type="number" name="turno_id" required>
+          </div>
+          <div class="field">
+            <label for="caja-mov-tipo">Tipo</label>
+            <select id="caja-mov-tipo" name="tipo">
+              <option value="INGRESO">INGRESO</option>
+              <option value="RETIRO">RETIRO</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="caja-mov-monto">Monto (centavos)</label>
+            <input id="caja-mov-monto" class="num" type="number" name="monto_centavos" min="1" required>
+          </div>
+          <div class="field">
+            <label for="caja-mov-motivo">Motivo</label>
+            <input id="caja-mov-motivo" type="text" name="motivo" required>
+          </div>
+          <button type="submit" class="btn btn-secondary">Registrar Movimiento</button>
+        </form>
+      </div>
 
-    <h2>Arqueo Ciego (Cierre)</h2>
-    <form hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML">
-      <label>Turno ID: <input type="number" name="turno_id" required></label>
-      <label>Conteo físico (centavos): <input type="number" name="conteo_fisico_centavos" min="0" required></label>
-      <button type="submit">Cerrar Turno</button>
-    </form>
-  </div>
+      <div class="card">
+        <h2>Arqueo Ciego (Cierre)</h2>
+        <form class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML">
+          <div class="field">
+            <label for="caja-cierre-turno-id">Turno ID</label>
+            <input id="caja-cierre-turno-id" class="num" type="number" name="turno_id" required>
+          </div>
+          <div class="field">
+            <label for="caja-cierre-conteo">Conteo físico (centavos)</label>
+            <input id="caja-cierre-conteo" class="num" type="number" name="conteo_fisico_centavos" min="0" required>
+          </div>
+          <button type="submit" class="btn btn-danger">Cerrar Turno</button>
+        </form>
+      </div>
+    </div>
 
-  <div id="caja-pedidos-section">
-    <h2>Cola de Pedidos POS</h2>
-    <div id="caja-pedidos-cola" aria-live="polite">Cargando cola de pedidos...</div>
-  </div>
+    <div id="caja-pedidos-section" class="card">
+      <h2>Cola de Pedidos POS</h2>
+      <div id="caja-pedidos-cola" aria-live="polite">Cargando cola de pedidos...</div>
+    </div>
 
-  <div id="caja-feedback" aria-live="polite"></div>
-  <script src="/static/pedidos-pos.js"></script>
-</section>
+    <div id="caja-feedback" class="alert" aria-live="polite"></div>
+    <script src="/static/pedidos-pos.js"></script>
+  </section>
+</div>
 {% endblock %}

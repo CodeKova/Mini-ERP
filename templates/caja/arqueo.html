@@ -1,17 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Arqueo de Turno #{{ arqueo.turno_id }} — erp-mini{% endblock %}
 {% block content %}
-<section class="panel">
-  <h1>Arqueo de Turno #{{ arqueo.turno_id }}</h1>
-  <p>Cajero: <strong>{{ arqueo.username }}</strong> — Estado: {{ arqueo.estado }}</p>
-  <ul>
-    <li>Fondo inicial: {{ arqueo.fondo_inicial_centavos }} centavos</li>
-    <li>Ingresos: {{ arqueo.total_ingresos_centavos }} centavos</li>
-    <li>Retiros: {{ arqueo.total_retiros_centavos }} centavos</li>
-    <li>Ventas efectivo: {{ arqueo.total_ventas_efectivo_centavos }} centavos</li>
-    <li>Conteo físico: {{ arqueo.conteo_fisico_centavos }} centavos</li>
-    <li>Saldo teórico: {{ arqueo.saldo_teorico_centavos }} centavos</li>
-    <li>Diferencia: {{ arqueo.diferencia_centavos }} centavos</li>
-  </ul>
-</section>
+<div class="container">
+  <section class="panel card">
+    <header class="page-header">
+      <div>
+        <h1>Arqueo de Turno <span class="mono">#{{ arqueo.turno_id }}</span></h1>
+        <p>Cajero: <strong>{{ arqueo.username }}</strong> — Estado: <span class="badge">{{ arqueo.estado }}</span></p>
+      </div>
+    </header>
+    <div class="table-wrap">
+      <table class="data-table">
+        <tbody>
+          <tr><th>Fondo inicial</th><td class="num">{{ arqueo.fondo_inicial_centavos }} centavos</td></tr>
+          <tr><th>Ingresos</th><td class="num">{{ arqueo.total_ingresos_centavos }} centavos</td></tr>
+          <tr><th>Retiros</th><td class="num">{{ arqueo.total_retiros_centavos }} centavos</td></tr>
+          <tr><th>Ventas efectivo</th><td class="num">{{ arqueo.total_ventas_efectivo_centavos }} centavos</td></tr>
+          <tr><th>Conteo físico</th><td class="num">{{ arqueo.conteo_fisico_centavos }} centavos</td></tr>
+          <tr><th>Saldo teórico</th><td class="num">{{ arqueo.saldo_teorico_centavos }} centavos</td></tr>
+          <tr><th>Diferencia</th><td class="num">{{ arqueo.diferencia_centavos }} centavos</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
 {% endblock %}

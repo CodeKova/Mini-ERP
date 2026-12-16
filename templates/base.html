@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
   <title>{% block title %}ERP Mini{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
 </head>
 <body>
-  <main>
+  <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
+  <main id="main-content" class="app-main" tabindex="-1">
     {% block content %}{% endblock %}
   </main>
 </body>

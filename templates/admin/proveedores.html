@@ -1,16 +1,41 @@
 {% extends "base.html" %}
 {% block title %}Proveedores — erp-mini{% endblock %}
 {% block content %}
-<section class="panel">
-  <h1>Proveedores y Pagos</h1>
-  <p>Administrador: <strong>{{ username }}</strong> ({{ rol }})</p>
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Proveedores y Pagos</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
 
-  <ul>
-    {% for p in proveedores %}
-    <li>#{{ p.id }} — {{ p.razon_social }}{% if p.cuit %} (CUIT {{ p.cuit }}){% endif %}</li>
-    {% else %}
-    <li>Sin proveedores registrados.</li>
-    {% endfor %}
-  </ul>
-</section>
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Razón Social</th>
+              <th class="mono">CUIT</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in proveedores %}
+            <tr>
+              <td class="num">#{{ p.id }}</td>
+              <td>{{ p.razon_social }}</td>
+              <td class="mono">{% if p.cuit %}{{ p.cuit }}{% else %}—{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="3" class="empty-state">Sin proveedores registrados.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
 {% endblock %}

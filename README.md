@@ -81,6 +81,7 @@ cargo run -- serve
 ### Endpoints disponibles
 
 - `GET /health`: verificación de disponibilidad contra SQLite (`200 OK` o `503 Service Unavailable` si el escritor está ocupado).
+- `GET /static/app.css`: hoja de estilos local con tokens semánticos, accesibilidad WCAG 2.2 AA y View Transitions API nativa (sin CDN externo).
 - `GET /static/htmx.min.js`: entrega local de HTMX `2.0.4`.
 - `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
 - `GET /static/compras.js`: Isla JS Vanilla para carga de facturas de compra con respaldo en `localStorage` y cálculo en cascada.
@@ -130,7 +131,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve y reset-admin
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (htmx.min.js, pedidos-pos.js, compras.js)
+├── static/                  # Activos locales sin CDN (app.css, htmx.min.js, pedidos-pos.js, compras.js)
 ├── templates/               # Plantillas HTML MiniJinja
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained

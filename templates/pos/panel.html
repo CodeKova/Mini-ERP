@@ -1,19 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Mostrador POS — erp-mini{% endblock %}
 {% block content %}
-<section class="panel">
-  <h1>Mostrador POS</h1>
-  <p>Operador: <strong>{{ username }}</strong> ({{ rol }})</p>
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Mostrador POS</h1>
+        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
 
-  <h2>Nuevo Pedido POS</h2>
-  <form id="pos-nuevo-pedido-form">
-    <label>Producto ID: <input type="number" name="producto_id" min="1" required></label>
-    <label>Cantidad (Mili-unidad): <input type="number" name="cantidad_mili" min="1" value="1000" required></label>
-    <label>Descuento (Basis Points): <input type="number" name="descuento_bp" min="0" max="10000" value="0"></label>
-    <button type="submit">Enviar Pedido POS a Caja</button>
-  </form>
+    <div class="card">
+      <h2>Nuevo Pedido POS</h2>
+      <form id="pos-nuevo-pedido-form" class="form-grid">
+        <div class="field">
+          <label for="pos-producto-id">Producto ID</label>
+          <input id="pos-producto-id" class="num" type="number" name="producto_id" min="1" required>
+        </div>
+        <div class="field">
+          <label for="pos-cantidad-mili">Cantidad (Mili-unidad)</label>
+          <input id="pos-cantidad-mili" class="num" type="number" name="cantidad_mili" min="1" value="1000" required>
+        </div>
+        <div class="field">
+          <label for="pos-descuento-bp">Descuento (Basis Points)</label>
+          <input id="pos-descuento-bp" class="num" type="number" name="descuento_bp" min="0" max="10000" value="0">
+        </div>
+        <button type="submit" class="btn btn-primary">Enviar Pedido POS a Caja</button>
+      </form>
+    </div>
 
-  <div id="pos-feedback" aria-live="polite"></div>
-  <script src="/static/pedidos-pos.js"></script>
-</section>
+    <div id="pos-feedback" class="alert" aria-live="polite"></div>
+    <script src="/static/pedidos-pos.js"></script>
+  </section>
+</div>
 {% endblock %}

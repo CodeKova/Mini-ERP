@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Devoluciones y Cambios — erp-mini{% endblock %}
 {% block content %}
-<main class="container">
-  <h1>Devoluciones y Cambios</h1>
-  <p>Operador: <strong>{{ username }}</strong> ({{ rol }})</p>
-  <section id="devoluciones-panel">
-    <p>Utilice <code>POST /caja/devoluciones</code> para registrar devoluciones (<code>EFECTIVO_CAJA</code>, <code>REDUCCION_CC</code>, <code>CAMBIO</code>).</p>
+<div class="container">
+  <header class="page-header">
+    <div>
+      <h1>Devoluciones y Cambios</h1>
+      <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+    </div>
+  </header>
+  <section id="devoluciones-panel" class="card">
+    <p>Utilice <code class="mono">POST /caja/devoluciones</code> para registrar devoluciones (<code class="mono">EFECTIVO_CAJA</code>, <code class="mono">REDUCCION_CC</code>, <code class="mono">CAMBIO</code>).</p>
   </section>
-</main>
+</div>
 {% endblock %}
