@@ -185,7 +185,11 @@ async fn then_server_rejects_invalid_session(world: &mut ErpWorld) {
 #[given(expr = "un usuario autenticado con rol {string}")]
 async fn given_user_with_role(world: &mut ErpWorld, rol_str: String) {
     let db = world.ensure_db(5000).clone();
-    let rol = Role::parse(&rol_str).expect("rol válido");
+    let norm = rol_str.trim().to_ascii_uppercase();
+    let rol = match norm.as_str() {
+        "CAJERO" => Role::Caja,
+        other => Role::parse(other).expect("rol válido"),
+    };
     let username = format!("user_{}", rol_str.to_lowercase());
     create_user(&db, &username, "Pass#1234", None, rol)
         .await
@@ -194,6 +198,7 @@ async fn given_user_with_role(world: &mut ErpWorld, rol_str: String) {
         .await
         .expect("autenticar usuario");
     world.session_cookie = Some(format!("erp_session={token}"));
+    world.authenticated_role = Some(rol);
 }
 
 #[when(expr = "intenta operar en el área {string}")]

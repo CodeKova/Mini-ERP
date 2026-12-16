@@ -1,0 +1,56 @@
+{% macro btn(label, variant="secondary", btn_type="button", extra_class="") %}
+  <button type="{{ btn_type }}" class="btn btn-{{ variant }}{% if extra_class %} {{ extra_class }}{% endif %}">{{ label }}</button>
+{% endmacro %}
+
+{% macro badge(text, variant="neutral") %}
+  <span class="badge{% if variant != 'neutral' %} badge-{{ variant }}{% endif %}">{{ text }}</span>
+{% endmacro %}
+
+{% macro alert(message, variant="info", role="alert") %}
+  <div class="alert alert-{{ variant }}" role="{{ role }}">{{ message }}</div>
+{% endmacro %}
+
+{% macro kpi_card(label, value, sub="", variant="neutral") %}
+  <article class="kpi-card{% if variant != 'neutral' %} kpi-{{ variant }}{% endif %}">
+    <span class="kpi-label">{{ label }}</span>
+    <strong class="kpi-value num">{{ value }}</strong>
+    {% if sub %}
+      <span class="kpi-sub num">{{ sub }}</span>
+    {% endif %}
+  </article>
+{% endmacro %}
+
+{% macro field_input(id, name, label, input_type="text", value="", required=false, autocomplete="", error="", placeholder="", spellcheck=true) %}
+  <div class="field">
+    <label for="{{ id }}">{{ label }}</label>
+    <input
+      id="{{ id }}"
+      name="{{ name }}"
+      type="{{ input_type }}"
+      {% if value %}value="{{ value }}"{% endif %}
+      {% if required %}required{% endif %}
+      {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+      {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+      {% if not spellcheck %}spellcheck="false"{% endif %}
+      {% if error %}aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}
+    >
+    {% if error %}
+      <span id="{{ id }}-error" class="field-error">{{ error }}</span>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro modal_dialog(id, title, confirm_label="Confirmar", cancel_label="Cancelar") %}
+  <dialog id="{{ id }}" class="modal" aria-labelledby="{{ id }}-title">
+    <div class="modal-header">
+      <h2 id="{{ id }}-title">{{ title }}</h2>
+    </div>
+    <div class="modal-body">
+      {{ caller() if caller is defined else "" }}
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="{{ id }}">{{ cancel_label }}</button>
+      <button type="button" class="btn btn-primary" data-modal-confirm="{{ id }}">{{ confirm_label }}</button>
+    </div>
+  </dialog>
+{% endmacro %}

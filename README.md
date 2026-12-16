@@ -54,6 +54,10 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Migración v8 ([migrations/0008_dashboard_alertas_y_backups.sql](migrations/0008_dashboard_alertas_y_backups.sql)) con `productos.estado` (`ACTIVO`/`SIN_ROTACION`/`INACTIVO`) sincronizado por triggers, umbrales en `config_comercio`, tabla inmutable `backup_historial` e índices dedicados `< 5 ms`.
   - Dashboard gerencial `/admin/panel` de 6 indicadores (`Hoy`, `Últimos 7 días`, `Mes actual`) separando ventas devengadas de dinero real percibido, panel de alertas en `< 5 ms` (`/admin/alertas`) y transición automática de productos preservando FTS5 para `SIN_ROTACION`.
   - Rutina automatizada de backups 3-2-1 (`VACUUM INTO` en conexión snapshot dedicada fuera de `DbWriter`, `PRAGMA integrity_check;`, `PRAGMA foreign_key_check;`, conteo no decreciente de `ventas`, retención GFS `7d / 4s / 12m` y copia externa opcional) con disparo por scheduler diario, CLI `erp-mini backup` y UI `/admin/backups` (`ADMIN`).
+- **`web-ui-design-system-y-shell` (Completado y archivado):**
+  - Tokens semánticos CSS del design system en [static/app.css](static/app.css) con tipografías locales `.woff2` (`Poppins` + `IBM Plex Mono`) en `static/fonts/` sin CDN externo, contraste WCAG 2.2 AA y soporte `View Transitions`.
+  - Macros MiniJinja reutilizables ([templates/components/macros.html](templates/components/macros.html)) y App Shell responsivo con navegación por rol ([templates/partials/shell.html](templates/partials/shell.html)).
+  - Rediseño de Login ([templates/login.html](templates/login.html)) y vistas administrativas de Dashboard KPIs, Alertas y Backups (`templates/admin/{dashboard,dashboard_kpis,alertas,backups}.html`).
 
 ---
 
@@ -106,6 +110,7 @@ cargo run -- backup --dir ./data/backups --external-dir E:\backups-erp
 
 - `GET /health`: verificación de disponibilidad contra SQLite (`200 OK` o `503 Service Unavailable` si el escritor está ocupado).
 - `GET /static/app.css`: hoja de estilos local con tokens semánticos, accesibilidad WCAG 2.2 AA y View Transitions API nativa (sin CDN externo).
+- `GET /static/fonts/{poppins-{400,600,700},ibm-plex-mono-{400,600}}.woff2`: tipografías locales embebidas en el binario para operación 100% offline.
 - `GET /static/htmx.min.js`: entrega local de HTMX `2.0.4`.
 - `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
 - `GET /static/compras.js`: Isla JS Vanilla para carga de facturas de compra con respaldo en `localStorage` y cálculo en cascada.
@@ -164,8 +169,8 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve, reset-admin y backup
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (app.css, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js)
-├── templates/               # Plantillas HTML MiniJinja
+├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js)
+├── templates/               # Plantillas HTML MiniJinja (base, shell, macros, login y vistas)
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained
 └── source_of_truth.md       # Referencia canónica funcional y arquitectónica

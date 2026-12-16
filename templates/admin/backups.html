@@ -1,18 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Backups 3-2-1 — erp-mini{% endblock %}
+{% from "components/macros.html" import badge, btn %}
+{% block title %}Backups 3-2-1 — ERP Mini{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="backups-title">
     <header class="page-header">
       <div>
         <h1 id="backups-title">Backups 3-2-1 (VACUUM INTO)</h1>
-        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <p class="text-muted">Respaldo transaccional local y copia externa con retención GFS.</p>
       </div>
-      <nav class="nav-bar" aria-label="Navegación administrativa">
-        <a href="/admin/panel" class="btn btn-secondary btn-touch">Dashboard</a>
-        <a href="/admin/alertas" class="btn btn-secondary btn-touch">Alertas</a>
-        <a href="/admin/backups" class="btn btn-primary btn-touch" aria-current="page">Backups 3-2-1</a>
-      </nav>
     </header>
 
     <div class="card">
@@ -20,7 +16,7 @@
       <p>Directorio local: <code>{{ backup_dir }}</code></p>
       <p>Destino externo: <code>{{ external_dir if external_dir else "No configurado" }}</code></p>
       <form method="post" action="/admin/backups/ejecutar">
-        <button type="submit" class="btn btn-primary btn-touch">Ejecutar Backup 3-2-1 ahora</button>
+        {{ btn("Ejecutar Backup 3-2-1 ahora", "primary", "submit") }}
       </form>
     </div>
 
@@ -29,40 +25,42 @@
       {% if historial | length == 0 %}
         <p class="text-muted">Aún no hay ejecuciones registradas.</p>
       {% else %}
-        <table class="table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Origen</th>
-              <th>Estado</th>
-              <th>Ventas</th>
-              <th>Tamaño (bytes)</th>
-              <th>Duración (ms)</th>
-              <th>Detalle</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in historial %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td class="num">{{ row.id }}</td>
-                <td>{{ row.origen }}</td>
-                <td>
-                  {% if row.estado == "OK" %}
-                    <span class="badge badge-success">{{ row.estado }}</span>
-                  {% elif row.estado == "COPIA_EXTERNA_PENDIENTE" %}
-                    <span class="badge badge-warning">{{ row.estado }}</span>
-                  {% else %}
-                    <span class="badge badge-danger">{{ row.estado }}</span>
-                  {% endif %}
-                </td>
-                <td class="num">{{ row.ventas_count }}</td>
-                <td class="num">{{ row.tamano_bytes }}</td>
-                <td class="num">{{ row.duracion_ms }}</td>
-                <td>{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
+                <th class="num">ID</th>
+                <th>Origen</th>
+                <th>Estado</th>
+                <th class="num">Ventas</th>
+                <th class="num">Tamaño (bytes)</th>
+                <th class="num">Duración (ms)</th>
+                <th>Detalle</th>
               </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {% for row in historial %}
+                <tr>
+                  <td class="num">{{ row.id }}</td>
+                  <td>{{ row.origen }}</td>
+                  <td>
+                    {% if row.estado == "OK" %}
+                      {{ badge(row.estado, "success") }}
+                    {% elif row.estado == "COPIA_EXTERNA_PENDIENTE" %}
+                      {{ badge(row.estado, "warning") }}
+                    {% else %}
+                      {{ badge(row.estado, "danger") }}
+                    {% endif %}
+                  </td>
+                  <td class="num">{{ row.ventas_count }}</td>
+                  <td class="num">{{ row.tamano_bytes }}</td>
+                  <td class="num">{{ row.duracion_ms }}</td>
+                  <td>{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
       {% endif %}
     </div>
   </section>

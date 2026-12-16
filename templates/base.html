@@ -10,8 +10,13 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
-  <main id="main-content" class="app-main" tabindex="-1">
-    {% block content %}{% endblock %}
-  </main>
+  <div class="{% if username and rol %}app-shell{% else %}app-shell-public{% endif %}">
+    {% if username and rol %}
+      {% include "partials/shell.html" %}
+    {% endif %}
+    <main id="main-content" class="app-main" tabindex="-1">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
 </body>
 </html>

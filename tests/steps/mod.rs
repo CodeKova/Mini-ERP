@@ -10,6 +10,7 @@ pub mod pedidos_steps;
 pub mod remarcador_csv_steps;
 pub mod sqlite_steps;
 pub mod ventas_steps;
+pub mod web_ui_steps;
 
 use axum::body::Body;
 use axum::http::header::{ACCEPT, COOKIE};
@@ -54,6 +55,13 @@ pub struct ErpWorld {
     pub last_http_status: Option<StatusCode>,
     pub supervisor_user_id: Option<i64>,
     pub pin_valid: Option<bool>,
+    pub authenticated_role: Option<erp_mini::auth::rbac::Role>,
+    pub pending_login_creds: Option<(String, String)>,
+    pub last_html: Option<String>,
+    pub last_hx_redirect: Option<String>,
+    pub last_set_cookie: Option<String>,
+    pub last_response_json: Option<Value>,
+    pub asset_responses: Vec<(String, StatusCode, Option<String>, Option<String>)>,
 
     // Caja / Turnos / Ventas
     pub caja_cookie: Option<String>,

@@ -1,19 +1,15 @@
 {% extends "base.html" %}
+{% from "components/macros.html" import field_input, btn %}
 {% block title %}Ingreso — ERP Mini{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="card card-narrow">
-    <h1>ERP Mini</h1>
-    <form class="form-grid" method="post" action="/login" hx-post="/login" hx-target="#login-status">
-      <div class="field">
-        <label for="username">Usuario</label>
-        <input id="username" name="username" type="text" required autocomplete="username" spellcheck="false">
-      </div>
-      <div class="field">
-        <label for="password">Contraseña</label>
-        <input id="password" name="password" type="password" required autocomplete="current-password">
-      </div>
-      <button type="submit" class="btn btn-primary">Ingresar</button>
+<div class="login-shell">
+  <section class="card card-narrow" aria-labelledby="login-title">
+    <h1 id="login-title">ERP Mini</h1>
+    <p class="text-muted">Ingresá con tu usuario para acceder al mostrador, caja o panel gerencial.</p>
+    <form class="form-grid" method="post" action="/login" hx-post="/login" hx-target="#login-status" hx-swap="innerHTML">
+      {{ field_input("username", "username", "Usuario", "text", "", true, "username", "", "", false) }}
+      {{ field_input("password", "password", "Contraseña", "password", "", true, "current-password") }}
+      {{ btn("Ingresar", "primary", "submit") }}
     </form>
     <div id="login-status" aria-live="polite"></div>
   </section>

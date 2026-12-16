@@ -1,29 +1,25 @@
 {% extends "base.html" %}
-{% block title %}Alertas Operativas — erp-mini{% endblock %}
+{% from "components/macros.html" import badge %}
+{% block title %}Alertas Operativas — ERP Mini{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="alertas-title">
     <header class="page-header">
       <div>
         <h1 id="alertas-title">Alertas Operativas</h1>
-        <p>Administrador: <strong>{{ username }}</strong> · Medición: <span class="num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
+        <p class="text-muted">Medición de consulta: <span class="num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
       </div>
-      <nav class="nav-bar" aria-label="Navegación administrativa">
-        <a href="/admin/panel" class="btn btn-secondary btn-touch">Dashboard</a>
-        <a href="/admin/alertas" class="btn btn-primary btn-touch" aria-current="page">Alertas</a>
-        <a href="/admin/backups" class="btn btn-secondary btn-touch">Backups 3-2-1</a>
-      </nav>
     </header>
 
     <div class="card">
       <h2>Estado del último backup</h2>
       <p>
         {% if alertas.ultimo_backup.severidad == "critica" %}
-          <span class="badge badge-danger">{{ alertas.ultimo_backup.estado }}</span>
+          {{ badge(alertas.ultimo_backup.estado, "danger") }}
         {% elif alertas.ultimo_backup.severidad == "advertencia" %}
-          <span class="badge badge-warning">{{ alertas.ultimo_backup.estado }}</span>
+          {{ badge(alertas.ultimo_backup.estado, "warning") }}
         {% else %}
-          <span class="badge badge-success">{{ alertas.ultimo_backup.estado }}</span>
+          {{ badge(alertas.ultimo_backup.estado, "success") }}
         {% endif %}
         {{ alertas.ultimo_backup.mensaje }}
       </p>
@@ -60,11 +56,11 @@
 
     <div class="card">
       <h2>Productos sin rotación (<span class="num">{{ alertas.sin_rotacion | length }}</span>)</h2>
-      <div class="actions-row" style="margin-bottom: 12px;">
+      <div class="actions-row">
         <button type="button"
                 hx-post="/admin/productos/evaluar-estados"
                 hx-swap="none"
-                class="btn btn-secondary btn-touch">Evaluar estados ahora</button>
+                class="btn btn-secondary">Evaluar estados ahora</button>
       </div>
       {% if alertas.sin_rotacion | length == 0 %}
         <p class="text-muted">Sin productos marcados como SIN_ROTACION.</p>
@@ -76,7 +72,7 @@
               <button type="button"
                       hx-post="/admin/productos/{{ item.producto_id }}/reactivar"
                       hx-swap="none"
-                      class="btn btn-primary btn-touch">Reactivar</button>
+                      class="btn btn-primary">Reactivar</button>
             </li>
           {% endfor %}
         </ul>

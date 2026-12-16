@@ -1,40 +1,12 @@
+{% from "components/macros.html" import kpi_card %}
 <div class="card">
   <h2>Indicadores — {{ resumen.periodo_etiqueta }}</h2>
   <div class="kpi-grid">
-    <article class="kpi-card">
-      <span class="kpi-label">Ventas devengadas</span>
-      <strong class="kpi-value num">${{ (resumen.ventas_devengadas_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.ventas_devengadas_centavos }} centavos</span>
-    </article>
-
-    <article class="kpi-card kpi-success">
-      <span class="kpi-label">Dinero real percibido</span>
-      <strong class="kpi-value num">${{ (resumen.dinero_real_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.dinero_real_centavos }} centavos</span>
-    </article>
-
-    <article class="kpi-card kpi-warning">
-      <span class="kpi-label">Transferencias pendientes ({{ resumen.transferencias_pendientes_cantidad }})</span>
-      <strong class="kpi-value num">${{ (resumen.transferencias_pendientes_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.transferencias_pendientes_centavos }} centavos</span>
-    </article>
-
-    <article class="kpi-card">
-      <span class="kpi-label">Margen bruto estimado</span>
-      <strong class="kpi-value num">${{ (resumen.margen_bruto_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.margen_bruto_centavos }} centavos</span>
-    </article>
-
-    <article class="kpi-card">
-      <span class="kpi-label">Deuda CC a cobrar</span>
-      <strong class="kpi-value num">${{ (resumen.deuda_cc_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.deuda_cc_centavos }} centavos</span>
-    </article>
-
-    <article class="kpi-card kpi-danger">
-      <span class="kpi-label">Deuda a proveedores</span>
-      <strong class="kpi-value num">${{ (resumen.deuda_proveedores_centavos / 100) | round(0) }}</strong>
-      <span class="kpi-sub num">{{ resumen.deuda_proveedores_centavos }} centavos</span>
-    </article>
+    {{ kpi_card("Ventas devengadas", "$" ~ ((resumen.ventas_devengadas_centavos / 100) | round(0)), resumen.ventas_devengadas_centavos ~ " centavos") }}
+    {{ kpi_card("Dinero real percibido", "$" ~ ((resumen.dinero_real_centavos / 100) | round(0)), resumen.dinero_real_centavos ~ " centavos", "success") }}
+    {{ kpi_card("Transferencias pendientes (" ~ resumen.transferencias_pendientes_cantidad ~ ")", "$" ~ ((resumen.transferencias_pendientes_centavos / 100) | round(0)), resumen.transferencias_pendientes_centavos ~ " centavos", "warning") }}
+    {{ kpi_card("Margen bruto estimado", "$" ~ ((resumen.margen_bruto_centavos / 100) | round(0)), resumen.margen_bruto_centavos ~ " centavos") }}
+    {{ kpi_card("Deuda CC a cobrar", "$" ~ ((resumen.deuda_cc_centavos / 100) | round(0)), resumen.deuda_cc_centavos ~ " centavos") }}
+    {{ kpi_card("Deuda a proveedores", "$" ~ ((resumen.deuda_proveedores_centavos / 100) | round(0)), resumen.deuda_proveedores_centavos ~ " centavos", "danger") }}
   </div>
 </div>

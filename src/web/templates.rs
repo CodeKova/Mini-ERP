@@ -10,6 +10,14 @@ impl TemplateEngine {
     pub fn new() -> Result<Self, minijinja::Error> {
         let mut env = Environment::new();
         env.add_template("base.html", include_str!("../../templates/base.html"))?;
+        env.add_template(
+            "partials/shell.html",
+            include_str!("../../templates/partials/shell.html"),
+        )?;
+        env.add_template(
+            "components/macros.html",
+            include_str!("../../templates/components/macros.html"),
+        )?;
         env.add_template("login.html", include_str!("../../templates/login.html"))?;
         env.add_template(
             "dashboard_placeholder.html",
@@ -117,6 +125,7 @@ impl TemplateEngine {
             .render(context!(
                 username => username,
                 rol => rol,
+                active_nav => "caja",
                 turno => turno,
                 hid_max_interval_ms => hid_max_interval_ms
             ))
@@ -133,6 +142,7 @@ impl TemplateEngine {
             .render(context!(
                 username => username,
                 rol => rol,
+                active_nav => "pos",
                 hid_max_interval_ms => hid_max_interval_ms
             ))
     }
@@ -156,6 +166,7 @@ impl TemplateEngine {
         self.env.get_template("admin/codigos.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "codigos",
             productos => productos,
             filtro => filtro
         ))
@@ -180,6 +191,7 @@ impl TemplateEngine {
         self.env.get_template("admin/compras.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "compras",
             proveedores => proveedores,
             facturas => facturas
         ))
@@ -193,7 +205,7 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("admin/proveedores.html")?
-            .render(context!(username => username, rol => rol, proveedores => proveedores))
+            .render(context!(username => username, rol => rol, active_nav => "proveedores", proveedores => proveedores))
     }
 
     pub fn render_caja_clientes(
@@ -204,7 +216,7 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/clientes.html")?
-            .render(context!(username => username, rol => rol, clientes => clientes))
+            .render(context!(username => username, rol => rol, active_nav => "clientes", clientes => clientes))
     }
 
     pub fn render_caja_cuentas_corrientes(
@@ -215,7 +227,7 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/cuentas_corrientes.html")?
-            .render(context!(username => username, rol => rol, clientes => clientes))
+            .render(context!(username => username, rol => rol, active_nav => "cuentas_corrientes", clientes => clientes))
     }
 
     pub fn render_caja_devoluciones(
@@ -225,7 +237,7 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/devoluciones.html")?
-            .render(context!(username => username, rol => rol))
+            .render(context!(username => username, rol => rol, active_nav => "devoluciones"))
     }
 
     pub fn render_admin_categorias(
@@ -237,6 +249,7 @@ impl TemplateEngine {
         self.env.get_template("admin/categorias.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "categorias",
             categorias => categorias
         ))
     }
@@ -253,6 +266,7 @@ impl TemplateEngine {
         self.env.get_template("admin/remarcador.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "remarcador",
             rubros => rubros,
             marcas => marcas,
             proveedores => proveedores,
@@ -276,7 +290,7 @@ impl TemplateEngine {
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("admin/csv.html")?
-            .render(context!(username => username, rol => rol))
+            .render(context!(username => username, rol => rol, active_nav => "csv"))
     }
 
     pub fn render_admin_dashboard(
@@ -288,6 +302,7 @@ impl TemplateEngine {
         self.env.get_template("admin/dashboard.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "dashboard",
             resumen => resumen
         ))
     }
@@ -310,6 +325,7 @@ impl TemplateEngine {
         self.env.get_template("admin/alertas.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "alertas",
             alertas => alertas
         ))
     }
@@ -325,9 +341,73 @@ impl TemplateEngine {
         self.env.get_template("admin/backups.html")?.render(context!(
             username => username,
             rol => rol,
+            active_nav => "backups",
             historial => historial,
             backup_dir => backup_dir,
             external_dir => external_dir
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::dashboard::{AlertaBackupEstado, AlertasResumen, DashboardResumen};
+
+    #[test]
+    fn app_shell_filtra_navegacion_por_rol_y_expone_logout() {
+        let engine = TemplateEngine::new().unwrap();
+
+        let pos_html = engine.render_pos_panel("vend1", "VENDEDOR", 50).unwrap();
+        assert!(pos_html.contains("app-shell"));
+        assert!(pos_html.contains("/pos/panel"));
+        assert!(pos_html.contains("Cerrar sesión"));
+        assert!(!pos_html.contains("/admin/panel"));
+        assert!(!pos_html.contains("/admin/backups"));
+
+        let resumen = DashboardResumen {
+            periodo: "hoy".to_string(),
+            periodo_etiqueta: "Hoy".to_string(),
+            desde_ts: 0,
+            hasta_ts: 1,
+            ventas_devengadas_centavos: 1000,
+            dinero_real_centavos: 1000,
+            transferencias_pendientes_centavos: 0,
+            transferencias_pendientes_cantidad: 0,
+            margen_bruto_centavos: 500,
+            deuda_cc_centavos: 0,
+            deuda_proveedores_centavos: 0,
+        };
+        let dash_html = engine
+            .render_admin_dashboard("admin1", "ADMIN", &resumen)
+            .unwrap();
+        assert!(dash_html.contains("app-shell"));
+        assert!(dash_html.contains(r#"href="/admin/panel" class="shell-nav-link" aria-current="page""#));
+        assert!(dash_html.contains("Alertas"));
+        assert!(dash_html.contains("Backups 3-2-1"));
+        assert!(dash_html.contains("Cerrar sesión"));
+        assert!(!dash_html.contains("fonts.googleapis.com"));
+        assert!(!dash_html.contains("unpkg.com"));
+
+        let alertas = AlertasResumen {
+            ultimo_backup: AlertaBackupEstado {
+                estado: "OK".to_string(),
+                severidad: "ok".to_string(),
+                mensaje: "OK".to_string(),
+                creado_ts: None,
+                detalle_error: None,
+            },
+            stock_negativo: vec![],
+            stock_bajo: vec![],
+            sin_rotacion: vec![],
+            transferencias_pendientes: vec![],
+            desvio_margen: vec![],
+            latencia_us: 100,
+            latencia_ms: 0,
+        };
+        let alertas_html = engine
+            .render_admin_alertas("admin1", "ADMIN", &alertas)
+            .unwrap();
+        assert!(alertas_html.contains(r#"href="/admin/alertas" class="shell-nav-link" aria-current="page""#));
     }
 }

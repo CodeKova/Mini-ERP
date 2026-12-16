@@ -1,20 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Panel Gerencial — erp-mini{% endblock %}
+{% block title %}Panel Gerencial — ERP Mini{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="panel-title">
     <header class="page-header">
       <div>
         <h1 id="panel-title">Panel Gerencial</h1>
-        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <p class="text-muted">Indicadores consolidados de ventas, caja, cobranzas y proveedores.</p>
       </div>
-      <nav class="nav-bar" aria-label="Navegación administrativa">
-        <a href="/admin/panel" class="btn btn-primary btn-touch" aria-current="page">Dashboard</a>
-        <a href="/admin/alertas" class="btn btn-secondary btn-touch">Alertas</a>
-        <a href="/admin/backups" class="btn btn-secondary btn-touch">Backups 3-2-1</a>
-        <a href="/admin/remarcador" class="btn btn-secondary btn-touch">Remarcador</a>
-        <a href="/admin/csv" class="btn btn-secondary btn-touch">CSV</a>
-      </nav>
     </header>
 
     <div class="card">
@@ -23,17 +16,17 @@
            hx-get="/admin/panel?periodo=hoy"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary btn-touch">Hoy</a>
+           class="btn btn-secondary">Hoy</a>
         <a href="/admin/panel?periodo=7d"
            hx-get="/admin/panel?periodo=7d"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary btn-touch">Últimos 7 días</a>
+           class="btn btn-secondary">Últimos 7 días</a>
         <a href="/admin/panel?periodo=mes"
            hx-get="/admin/panel?periodo=mes"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary btn-touch">Mes actual</a>
+           class="btn btn-secondary">Mes actual</a>
       </div>
     </div>
 

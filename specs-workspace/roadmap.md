@@ -4,6 +4,10 @@
 
 ## Active Increment
 
+- **`web-ui-modulos-operativos`**: Rediseño profundo y auditoría `/web-design-guidelines` de las pantallas operativas existentes (POS + búsqueda FTS5/HID, Caja/Turnos/Arqueo Ciego, Compras/Proveedores, Cuentas Corrientes/Devoluciones y Remarcador Masivo/CSV) reutilizando los tokens y componentes de `web-ui-design-system-y-shell`.
+  - **Open Questions:**
+    - Definir densidad de tabla, jerarquía visual y mapa de atajos de teclado (`keyboard-first`) por módulo operativo sin colisionar con el lector de código de barras HID — `owner`: Product/UX + Tech Lead, `trigger`: antes de iniciar `/spec-propose web-ui-modulos-operativos`.
+
 ## Next Increment
 
 ## Future Possibilities
@@ -30,3 +34,5 @@
 - [x] busqueda-fts5-y-teclado-hid (archived 2026-12-16)
 - [x] remarcador-masivo-y-csv (archived 2026-12-16)
 - [x] dashboard-alertas-y-backups (archived 2026-12-16)
+- [x] web-ui-design-system-y-shell (archived 2026-12-16)
+- [x] web-ui-design-system-y-shell (archived 2026-12-16)
