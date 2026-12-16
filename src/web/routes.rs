@@ -21,6 +21,8 @@ const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
 const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
 const COMPRAS_JS: &str = include_str!("../../static/compras.js");
 const BUSQUEDA_HID_JS: &str = include_str!("../../static/busqueda-hid.js");
+const UI_SHORTCUTS_JS: &str = include_str!("../../static/ui-shortcuts.js");
+const DEVOLUCIONES_JS: &str = include_str!("../../static/devoluciones.js");
 const APP_CSS: &str = include_str!("../../static/app.css");
 const FONT_POPPINS_400: &[u8] = include_bytes!("../../static/fonts/poppins-400.woff2");
 const FONT_POPPINS_600: &[u8] = include_bytes!("../../static/fonts/poppins-600.woff2");
@@ -72,6 +74,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
         .route("/static/compras.js", get(compras_js_handler))
         .route("/static/busqueda-hid.js", get(busqueda_hid_js_handler))
+        .route("/static/ui-shortcuts.js", get(ui_shortcuts_js_handler))
+        .route("/static/devoluciones.js", get(devoluciones_js_handler))
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/pos/panel", get(pos_panel_handler))
@@ -178,6 +182,24 @@ async fn busqueda_hid_js_handler() -> Response {
         StatusCode::OK,
         [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
         BUSQUEDA_HID_JS,
+    )
+        .into_response()
+}
+
+async fn ui_shortcuts_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        UI_SHORTCUTS_JS,
+    )
+        .into_response()
+}
+
+async fn devoluciones_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        DEVOLUCIONES_JS,
     )
         .into_response()
 }

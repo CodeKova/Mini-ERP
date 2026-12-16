@@ -1,5 +1,5 @@
 use axum::body::Body;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
 use cucumber::gherkin::Step;
 use cucumber::{given, then, when};
@@ -25,7 +25,10 @@ async fn request_html(
     htmx: bool,
 ) -> (StatusCode, String) {
     let app = world.build_app();
-    let mut builder = Request::builder().method(Method::GET).uri(uri);
+    let mut builder = Request::builder()
+        .method(Method::GET)
+        .uri(uri)
+        .header(ACCEPT, "text/html");
     if let Some(c) = cookie {
         builder = builder.header(COOKIE, c);
     }
@@ -103,6 +106,12 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
             "/admin/backups"
         }
         "Alertas Operativas" => "/admin/alertas",
+        "Compras y Precios" => "/admin/compras",
+        "Mostrador POS" => "/pos/panel",
+        "Panel de Caja" => "/caja/panel",
+        "Devoluciones y Cambios" => "/caja/devoluciones",
+        "Remarcador Masivo" => "/admin/remarcador",
+        "Puente CSV" => "/admin/csv",
         other => panic!("vista desconocida: {other}"),
     };
     let cookie = world.session_cookie.clone().expect("session_cookie");
@@ -321,4 +330,232 @@ fn then_history_table_renders_inside_responsive_wrapper(world: &mut ErpWorld) {
     assert!(html.contains("app-shell"));
     assert!(html.contains("table-wrap"));
     assert!(html.contains("data-table"));
+}
+
+#[given(expr = "una factura de compra registrada por un total de {int} centavos")]
+async fn given_purchase_invoice_with_total(world: &mut ErpWorld, total_centavos: i64) {
+    let db = world.db.as_ref().expect("Database abierta");
+    db.writer()
+        .execute(move |conn| {
+            let user_id: i64 =
+                conn.query_row("SELECT id FROM usuarios LIMIT 1", [], |r| r.get(0))?;
+            conn.execute(
+                "INSERT INTO proveedores (razon_social, cuit, telefono, activo, creado_ts)
+                 VALUES ('Proveedor Test UI', '30-11111111-9', NULL, 1, 1700000000)",
+                [],
+            )?;
+            let prov_id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO facturas_compra (
+                    idempotency_key, proveedor_id, tipo_comp, nro_comp, percepciones_centavos,
+                    total_centavos, saldo_pendiente_centavos, estado, usuario_id, creado_ts, payload_hash
+                 ) VALUES ('ui-fact-1', ?1, 'A', '0001-00000099', 0, ?2, ?2, 'ACTIVA', ?3, 1700000001, 'hash-ui-1')",
+                rusqlite::params![prov_id, total_centavos, user_id],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("sembrar factura de compra");
+}
+
+#[then("la tabla de facturas aplica densidad compacta sobre el App Shell")]
+fn then_invoices_table_uses_compact_density(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("app-shell"));
+    assert!(html.contains("data-table--compact"));
+}
+
+#[then("muestra los importes formateados en pesos argentinos")]
+fn then_shows_amounts_formatted_in_ars(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("$ 1.250,50"));
+}
+
+#[then("exhibe un badge semántico acorde al estado de la factura")]
+fn then_shows_semantic_badge_for_invoice(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(
+        html.contains("badge-warning")
+            || html.contains("badge-success")
+            || html.contains("badge-danger")
+    );
+}
+
+#[when(expr = "solicita abrir un Turno de Caja desde la Web UI ingresando {string} pesos")]
+async fn when_opens_shift_from_web_ui(world: &mut ErpWorld, pesos: String) {
+    let app = world.build_app();
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let body = format!("fondo_inicial_pesos={pesos}");
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/caja/turnos/abrir")
+                .header(COOKIE, cookie)
+                .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(body))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    world.last_http_status = Some(res.status());
+    let bytes = res.into_body().collect().await.expect("body").to_bytes();
+    world.last_response_json = serde_json::from_slice::<Value>(&bytes).ok();
+}
+
+#[then(expr = "el turno se registra con un fondo inicial exacto de {int} centavos")]
+fn then_shift_registered_with_exact_centavos(world: &mut ErpWorld, expected: i64) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CREATED));
+    let json = world.last_response_json.as_ref().expect("JSON turno");
+    assert_eq!(
+        json.get("fondo_inicial_centavos").and_then(|v| v.as_i64()),
+        Some(expected)
+    );
+}
+
+#[then("la solicitud es rechazada por formato numérico ambiguo sin abrir ningún turno")]
+async fn then_request_rejected_for_ambiguous_number(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::UNPROCESSABLE_ENTITY));
+    let db = world.db.as_ref().expect("Database abierta");
+    let count: i64 = db
+        .reader()
+        .query(|conn| Ok(conn.query_row("SELECT COUNT(*) FROM caja_turnos", [], |r| r.get(0))?))
+        .await
+        .expect("contar turnos");
+    assert_eq!(count, 0);
+}
+
+#[then("la vista organiza el buscador en la columna principal del diseño dividido")]
+fn then_pos_has_search_in_primary_split(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("pos-split"));
+    assert!(html.contains("pos-split-primary"));
+    assert!(html.contains("erp-busqueda-root"));
+}
+
+#[then("ubica el resumen del Pedido POS en la columna secundaria")]
+fn then_pos_has_summary_in_secondary_split(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("pos-split-secondary"));
+    assert!(html.contains("pos-nuevo-pedido-form"));
+}
+
+#[given("no tiene un Turno de Caja abierto")]
+fn given_no_open_cash_shift(_world: &mut ErpWorld) {}
+
+#[then("el panel presenta únicamente la acción de apertura de Turno de Caja")]
+fn then_caja_panel_shows_only_open_shift(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/caja/turnos/abrir"));
+    assert!(!html.contains("/caja/turnos/movimientos"));
+}
+
+#[then("omite el formulario de Arqueo Ciego")]
+fn then_caja_panel_omits_blind_close(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(!html.contains("/caja/turnos/cerrar"));
+    assert!(!html.contains("modal-arqueo-ciego"));
+}
+
+#[given(expr = "ya tiene un Turno de Caja abierto con fondo inicial de {int} centavos")]
+async fn given_already_has_open_shift(world: &mut ErpWorld, fondo_centavos: i64) {
+    let db = world.db.as_ref().expect("Database abierta");
+    let user_id: i64 = db
+        .reader()
+        .query(|conn| {
+            Ok(conn.query_row(
+                "SELECT id FROM usuarios ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+        .expect("buscar user_id");
+    let turno = erp_mini::db::caja_repo::abrir_turno(db, user_id, fondo_centavos)
+        .await
+        .expect("abrir turno");
+    world.turno_id = Some(turno.id);
+}
+
+#[then("el panel muestra las tarjetas resumen del turno en pesos argentinos")]
+fn then_caja_panel_shows_kpi_cards_in_ars(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("kpi-grid"));
+    assert!(html.contains("kpi-card"));
+    assert!(html.contains("$ 1.000,00"));
+}
+
+#[then("habilita los movimientos de caja")]
+fn then_caja_panel_enables_movements(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/caja/turnos/movimientos"));
+}
+
+#[then("habilita la cola de Pedidos POS")]
+fn then_caja_panel_enables_pos_queue(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("caja-pedidos-cola"));
+}
+
+#[then("habilita el formulario de Arqueo Ciego")]
+fn then_caja_panel_enables_blind_close(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/caja/turnos/cerrar"));
+    assert!(html.contains("modal-arqueo-ciego"));
+}
+
+#[then("la vista expone el controlador unificado de atajos con teclas de función")]
+fn then_view_exposes_unified_shortcuts(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/static/ui-shortcuts.js"));
+    assert!(html.contains("data-shortcut-f2"));
+}
+
+#[then("incluye la leyenda visible de atajos sin letras simples que colisionen con el lector HID")]
+fn then_view_includes_hid_safe_legend(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("kbd-legend"));
+    assert!(html.contains("<kbd>F2</kbd>"));
+    assert!(html.contains("<kbd>F9</kbd>"));
+}
+
+#[then("la vista renderiza el formulario interactivo para efectivo en caja")]
+fn then_devoluciones_renders_cash_form(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("devolucion-form"));
+    assert!(html.contains("EFECTIVO_CAJA"));
+}
+
+#[then("permite seleccionar reducción de Boleta de Cuenta Corriente")]
+fn then_devoluciones_allows_cc_reduction(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("REDUCCION_CC"));
+    assert!(html.contains("boleta_id"));
+}
+
+#[then("permite seleccionar cambio por otro artículo")]
+fn then_devoluciones_allows_item_exchange(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("CAMBIO"));
+    assert!(html.contains("cambio_producto_id"));
+}
+
+#[then("incluye el diálogo modal de confirmación accesible antes de registrar la Devolución")]
+fn then_devoluciones_includes_modal_confirm(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<dialog id="modal-confirmar-devolucion" class="modal""#));
+    assert!(html.contains("data-modal-confirm"));
+}
+
+#[then("la pantalla exige confirmación en diálogo modal accesible antes de ejecutar la operación masiva")]
+fn then_mass_screen_requires_modal(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"class="modal""#));
+    assert!(html.contains("data-modal-open") || html.contains("data-modal-confirm"));
+}
+
+#[then("deshabilita el botón de envío mientras la solicitud está en curso")]
+fn then_disables_submit_in_flight(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("hx-disabled-elt") || html.contains("disabled=true"));
 }

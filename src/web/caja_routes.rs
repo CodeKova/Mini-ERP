@@ -9,27 +9,55 @@ use serde::Deserialize;
 use crate::auth::rbac::{RequireAdmin, RequireCaja};
 use crate::db::{caja_repo, ventas_repo, DbError};
 use crate::domain::caja::{CajaError, TipoMovimientoCaja};
+use crate::domain::money::parsear_decimal_a_centavos;
 use crate::domain::ventas::{NuevaVentaInput, VentaError};
 
 use super::routes::AppState;
 
 #[derive(Debug, Deserialize)]
 pub struct AbrirTurnoRequest {
-    pub fondo_inicial_centavos: i64,
+    #[serde(default)]
+    pub fondo_inicial_centavos: Option<i64>,
+    #[serde(default)]
+    pub fondo_inicial_pesos: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct MovimientoCajaRequest {
     pub turno_id: i64,
     pub tipo: TipoMovimientoCaja,
-    pub monto_centavos: i64,
+    #[serde(default)]
+    pub monto_centavos: Option<i64>,
+    #[serde(default)]
+    pub monto_pesos: Option<String>,
     pub motivo: String,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct CerrarTurnoRequest {
     pub turno_id: i64,
-    pub conteo_fisico_centavos: i64,
+    #[serde(default)]
+    pub conteo_fisico_centavos: Option<i64>,
+    #[serde(default)]
+    pub conteo_fisico_pesos: Option<String>,
+}
+
+fn resolver_centavos(
+    centavos: Option<i64>,
+    pesos: Option<&str>,
+    campo: &str,
+) -> Result<i64, CajaError> {
+    if let Some(c) = centavos {
+        return Ok(c);
+    }
+    if let Some(raw) = pesos {
+        return parsear_decimal_a_centavos(raw)
+            .map(|c| c.0)
+            .map_err(CajaError::Money);
+    }
+    Err(CajaError::MontoInvalido(format!(
+        "Debe indicar un monto válido para {campo}"
+    )))
 }
 
 pub fn caja_router() -> Router<AppState> {
@@ -168,7 +196,15 @@ async fn abrir_turno_handler(
     RequireCaja(user): RequireCaja,
     JsonOrForm(req): JsonOrForm<AbrirTurnoRequest>,
 ) -> Response {
-    match caja_repo::abrir_turno(&state.db, user.user_id, req.fondo_inicial_centavos).await {
+    let fondo_inicial_centavos = match resolver_centavos(
+        req.fondo_inicial_centavos,
+        req.fondo_inicial_pesos.as_deref(),
+        "fondo_inicial",
+    ) {
+        Ok(c) => c,
+        Err(err) => return caja_error_to_response(err),
+    };
+    match caja_repo::abrir_turno(&state.db, user.user_id, fondo_inicial_centavos).await {
         Ok(turno) => (StatusCode::CREATED, Json(turno)).into_response(),
         Err(err) => caja_error_to_response(err),
     }
@@ -179,13 +215,21 @@ async fn registrar_movimiento_handler(
     RequireCaja(user): RequireCaja,
     JsonOrForm(req): JsonOrForm<MovimientoCajaRequest>,
 ) -> Response {
+    let monto_centavos = match resolver_centavos(
+        req.monto_centavos,
+        req.monto_pesos.as_deref(),
+        "monto",
+    ) {
+        Ok(c) => c,
+        Err(err) => return caja_error_to_response(err),
+    };
     match caja_repo::registrar_movimiento(
         &state.db,
         req.turno_id,
         user.user_id,
         user.rol,
         req.tipo,
-        req.monto_centavos,
+        monto_centavos,
         req.motivo,
     )
     .await
@@ -200,12 +244,20 @@ async fn cerrar_turno_handler(
     RequireCaja(user): RequireCaja,
     JsonOrForm(req): JsonOrForm<CerrarTurnoRequest>,
 ) -> Response {
+    let conteo_fisico_centavos = match resolver_centavos(
+        req.conteo_fisico_centavos,
+        req.conteo_fisico_pesos.as_deref(),
+        "conteo_fisico",
+    ) {
+        Ok(c) => c,
+        Err(err) => return caja_error_to_response(err),
+    };
     match caja_repo::cerrar_turno_ciego(
         &state.db,
         req.turno_id,
         user.user_id,
         user.rol,
-        req.conteo_fisico_centavos,
+        conteo_fisico_centavos,
     )
     .await
     {

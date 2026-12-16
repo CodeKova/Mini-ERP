@@ -355,6 +355,45 @@ pub fn formatear_bp_porcentaje(bp: BasisPoints) -> String {
     format!("{d:.2}")
 }
 
+fn agrupar_miles_es(entero: u64) -> String {
+    let s = entero.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, ch) in s.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+/// Formatea `Centavos` en moneda argentina sin usar floats (`125050` -> `"$ 1.250,50"`, `-500` -> `"-$ 5,00"`).
+pub fn formatear_centavos_ars(monto: Centavos) -> String {
+    let signo = if monto.0 < 0 { "-" } else { "" };
+    let abs = monto.0.unsigned_abs();
+    let ent = agrupar_miles_es(abs / 100);
+    let dec = abs % 100;
+    format!("{signo}$ {ent},{dec:02}")
+}
+
+/// Formatea `BasisPoints` en porcentaje argentino sin usar floats (`1050` -> `"10,50 %"`, `-500` -> `"-5,00 %"`).
+pub fn formatear_bp_ar(bp: BasisPoints) -> String {
+    let signo = if bp.0 < 0 { "-" } else { "" };
+    let abs = bp.0.unsigned_abs();
+    let ent = agrupar_miles_es(abs / 100);
+    let dec = abs % 100;
+    format!("{signo}{ent},{dec:02} %")
+}
+
+/// Formatea `MiliUnidades` en formato argentino sin usar floats (`1500` -> `"1,500"`).
+pub fn formatear_mili_ar(cant: MiliUnidades) -> String {
+    let signo = if cant.0 < 0 { "-" } else { "" };
+    let abs = cant.0.unsigned_abs();
+    let ent = agrupar_miles_es(abs / 1000);
+    let dec = abs % 1000;
+    format!("{signo}{ent},{dec:03}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -535,5 +574,23 @@ mod tests {
         assert_eq!(formatear_centavos_decimal(Centavos(254_050)), "2540.50");
         assert_eq!(formatear_mili_decimal(MiliUnidades(12_000)), "12.000");
         assert_eq!(formatear_bp_porcentaje(BasisPoints(3050)), "30.50");
+    }
+
+    #[test]
+    fn formateadores_argentinos_exactos() {
+        assert_eq!(formatear_centavos_ars(Centavos(0)), "$ 0,00");
+        assert_eq!(formatear_centavos_ars(Centavos(125_050)), "$ 1.250,50");
+        assert_eq!(formatear_centavos_ars(Centavos(123_456_789)), "$ 1.234.567,89");
+        assert_eq!(formatear_centavos_ars(Centavos(-500)), "-$ 5,00");
+        assert_eq!(formatear_centavos_ars(Centavos(-125_050)), "-$ 1.250,50");
+
+        assert_eq!(formatear_bp_ar(BasisPoints(0)), "0,00 %");
+        assert_eq!(formatear_bp_ar(BasisPoints(1050)), "10,50 %");
+        assert_eq!(formatear_bp_ar(BasisPoints(-500)), "-5,00 %");
+
+        assert_eq!(formatear_mili_ar(MiliUnidades(0)), "0,000");
+        assert_eq!(formatear_mili_ar(MiliUnidades(1500)), "1,500");
+        assert_eq!(formatear_mili_ar(MiliUnidades(1_234_500)), "1.234,500");
+        assert_eq!(formatear_mili_ar(MiliUnidades(-250)), "-0,250");
     }
 }

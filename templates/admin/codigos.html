@@ -14,17 +14,21 @@
       <form method="get" action="/admin/codigos" class="form-grid">
         <div class="field">
           <label for="admin-codigos-filtro">Filtrar por nombre o código</label>
-          <input id="admin-codigos-filtro" type="text" name="q" value="{{ filtro }}" placeholder="Ej: Caño, CAN-20, 779...">
+          <input id="admin-codigos-filtro" type="text" name="q" value="{{ filtro }}" data-shortcut-f2 placeholder="Ej: Caño, CAN-20, 779...">
         </div>
         <button type="submit" class="btn btn-secondary">Buscar</button>
       </form>
+      <div class="kbd-legend" aria-label="Atajos de teclado">
+        <span><kbd>F2</kbd> Filtrar</span>
+        <span><kbd>Esc</kbd> Cerrar diálogo</span>
+      </div>
     </div>
 
     <div id="admin-codigos-feedback" class="alert" aria-live="polite"></div>
 
     <div class="card">
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table data-table--compact">
           <thead>
             <tr>
               <th class="num">ID</th>

@@ -11,15 +11,35 @@
     </header>
 
     <div class="card">
-      <h2>Importar Catálogo CSV (Todo-o-Nada)</h2>
-      <form method="post" action="/admin/csv/catalogo/importar" enctype="multipart/form-data" class="form-grid">
+      <div class="card-header-actions">
+        <h2>Importar Catálogo CSV (Todo-o-Nada)</h2>
+        <div class="kbd-legend" aria-label="Atajos de teclado">
+          <span><kbd>F2</kbd> Archivo</span>
+          <span><kbd>F9</kbd> Importar</span>
+          <span><kbd>Esc</kbd> Cerrar diálogo</span>
+        </div>
+      </div>
+      <form id="csv-import-form" method="post" action="/admin/csv/catalogo/importar" enctype="multipart/form-data" class="form-grid" onsubmit="var b=document.getElementById('csv-import-open-btn'); if(b){b.disabled=true;}">
         <div class="field">
           <label for="csv-archivo">Archivo CSV (UTF-8, delimitador ; o ,)</label>
-          <input id="csv-archivo" type="file" name="archivo" accept=".csv,text/csv" required>
+          <input id="csv-archivo" type="file" name="archivo" accept=".csv,text/csv" data-shortcut-f2 required>
         </div>
-        <button type="submit" class="btn btn-primary btn-touch">Importar Catálogo</button>
+        <button type="button" id="csv-import-open-btn" class="btn btn-primary btn-touch" data-shortcut-f9 data-modal-open="modal-confirmar-csv">Importar Catálogo</button>
       </form>
     </div>
+
+    <dialog id="modal-confirmar-csv" class="modal" aria-labelledby="modal-confirmar-csv-title">
+      <div class="modal-header">
+        <h2 id="modal-confirmar-csv-title">Confirmar Importación CSV</h2>
+      </div>
+      <div class="modal-body">
+        <p>¿Confirmás importar el archivo CSV seleccionado? La operación se ejecuta de forma transaccional todo-o-nada sobre el catálogo.</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-close="modal-confirmar-csv">Cancelar</button>
+        <button type="button" class="btn btn-danger" data-modal-confirm="modal-confirmar-csv" data-confirm-form="csv-import-form">Confirmar Importación</button>
+      </div>
+    </dialog>
 
     <div class="card">
       <h2>Exportaciones CSV (UTF-8 BOM)</h2>

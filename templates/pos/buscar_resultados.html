@@ -1,6 +1,6 @@
 {% if items %}
 <div class="table-wrap">
-  <table class="data-table search-results" role="listbox" aria-label="Resultados de búsqueda">
+  <table class="data-table data-table--compact search-results" role="listbox" aria-label="Resultados de búsqueda">
     <thead>
       <tr>
         <th class="mono">Código</th>
@@ -35,8 +35,8 @@
             <span class="badge badge-warning">Fraccionable</span>
           {% endif %}
         </td>
-        <td class="num">{{ item.precio_venta_centavos }} ctvs</td>
-        <td class="num">{{ item.stock_mili }} {{ item.unidad_medida }}</td>
+        <td class="num">{{ item.precio_venta_centavos | ars }}</td>
+        <td class="num">{{ item.stock_mili | mili }} {{ item.unidad_medida }}</td>
       </tr>
       {% endfor %}
     </tbody>

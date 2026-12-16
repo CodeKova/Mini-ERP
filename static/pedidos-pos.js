@@ -67,14 +67,18 @@
         row.className = "pedido-row";
         row.dataset.pedidoId = String(p.id);
         const esMio = p.estado === "EN_PROCESO" && p.terminal_lock_id === terminalLockId;
+        const totalTxt =
+          window.ErpUi && typeof window.ErpUi.formatCentavosArs === "function"
+            ? window.ErpUi.formatCentavosArs(p.total_centavos)
+            : `${p.total_centavos} centavos`;
         row.innerHTML =
-          `<span>#${p.id} — ${p.estado} — Total: ${p.total_centavos} centavos</span> ` +
+          `<span>#${p.id} — ${p.estado} — Total: <strong class="num">${totalTxt}</strong></span> ` +
           (p.estado === "PENDIENTE"
-            ? `<button type="button" data-action="tomar" data-id="${p.id}">Tomar</button>`
+            ? `<button type="button" class="btn btn-secondary" data-action="tomar" data-id="${p.id}">Tomar</button>`
             : esMio
-              ? `<button type="button" data-action="liberar" data-id="${p.id}">Liberar</button> ` +
-                `<button type="button" data-action="cobrar" data-id="${p.id}" data-total="${p.total_centavos}">Cobrar Efectivo</button>`
-              : `<button type="button" data-action="retomar" data-id="${p.id}">Liberar y retomar</button>`);
+              ? `<button type="button" class="btn btn-ghost" data-action="liberar" data-id="${p.id}">Liberar</button> ` +
+                `<button type="button" class="btn btn-primary" data-action="cobrar" data-id="${p.id}" data-total="${p.total_centavos}">Cobrar Efectivo</button>`
+              : `<button type="button" class="btn btn-secondary" data-action="retomar" data-id="${p.id}">Liberar y retomar</button>`);
         container.appendChild(row);
       }
     } catch (_) {
@@ -177,35 +181,43 @@
     if (posForm) {
       posForm.addEventListener("submit", async (ev) => {
         ev.preventDefault();
-        const cartApi =
-          window.ErpBusquedaHid && typeof window.ErpBusquedaHid.getActiveCart === "function"
-            ? window.ErpBusquedaHid.getActiveCart()
-            : null;
-        const cartItems = cartApi ? cartApi.getItems() : [];
-        let itemsPayload;
-        if (cartItems.length > 0) {
-          itemsPayload = cartItems.map((it) => ({
-            producto_id: it.producto_id,
-            cantidad_mili: it.cantidad_mili,
-            descuento_bp: it.descuento_bp || 0,
-          }));
-        } else {
-          const fd = new FormData(posForm);
-          const producto_id = Number(fd.get("producto_id"));
-          const cantidad_mili = Number(fd.get("cantidad_mili"));
-          const descuento_bp = Number(fd.get("descuento_bp") || 0);
-          itemsPayload = [{ producto_id, cantidad_mili, descuento_bp }];
+        const submitBtn = posForm.querySelector('button[type="submit"]');
+        if (submitBtn && submitBtn.disabled) return;
+        if (submitBtn) submitBtn.disabled = true;
+
+        try {
+          const cartApi =
+            window.ErpBusquedaHid && typeof window.ErpBusquedaHid.getActiveCart === "function"
+              ? window.ErpBusquedaHid.getActiveCart()
+              : null;
+          const cartItems = cartApi ? cartApi.getItems() : [];
+          let itemsPayload;
+          if (cartItems.length > 0) {
+            itemsPayload = cartItems.map((it) => ({
+              producto_id: it.producto_id,
+              cantidad_mili: it.cantidad_mili,
+              descuento_bp: it.descuento_bp || 0,
+            }));
+          } else {
+            const fd = new FormData(posForm);
+            const producto_id = Number(fd.get("producto_id"));
+            const cantidad_mili = Number(fd.get("cantidad_mili"));
+            const descuento_bp = Number(fd.get("descuento_bp") || 0);
+            itemsPayload = [{ producto_id, cantidad_mili, descuento_bp }];
+          }
+          const r = await fetch("/pos/pedidos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items: itemsPayload }),
+          });
+          const fb = document.getElementById("pos-feedback");
+          if (r.ok && cartApi) {
+            cartApi.clear();
+          }
+          if (fb) fb.textContent = r.ok ? "Pedido POS enviado a Caja." : await r.text();
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-        const r = await fetch("/pos/pedidos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items: itemsPayload }),
-        });
-        const fb = document.getElementById("pos-feedback");
-        if (r.ok && cartApi) {
-          cartApi.clear();
-        }
-        if (fb) fb.textContent = r.ok ? "Pedido POS enviado a Caja." : await r.text();
       });
     }
   });

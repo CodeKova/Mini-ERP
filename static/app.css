@@ -778,3 +778,62 @@ button {
 .text-muted {
   color: var(--color-text-muted);
 }
+
+/* Módulos Operativos: densidad compacta, split POS y estados en vuelo */
+.data-table--compact th,
+.data-table--compact td {
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+
+.data-table--compact th {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.03em;
+}
+
+.pos-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.pos-split-secondary {
+  position: sticky;
+  top: var(--space-4);
+}
+
+@media (max-width: 960px) {
+  .pos-split {
+    grid-template-columns: 1fr;
+  }
+
+  .pos-split-secondary {
+    position: static;
+  }
+}
+
+.card-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.card-header-actions h2,
+.card-header-actions h3 {
+  margin: 0;
+}
+
+.htmx-request button[type="submit"],
+.htmx-request .btn-primary,
+button.htmx-request,
+.btn.htmx-request {
+  opacity: 0.6;
+  cursor: wait;
+  pointer-events: none;
+}

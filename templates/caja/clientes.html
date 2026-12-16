@@ -10,14 +10,15 @@
   </header>
   <section id="clientes-lista" class="card">
     <div class="table-wrap">
-      <table class="data-table">
+      <table class="data-table data-table--compact">
         <thead>
           <tr>
             <th class="num">ID</th>
             <th>Nombre</th>
             <th class="mono">Documento</th>
-            <th class="num">Límite (centavos)</th>
-            <th class="num">Deuda abierta (centavos)</th>
+            <th class="num">Límite</th>
+            <th class="num">Deuda abierta</th>
+            <th>Crédito</th>
             <th>Estado</th>
           </tr>
         </thead>
@@ -27,13 +28,22 @@
             <td class="num">{{ c.id }}</td>
             <td>{{ c.nombre }}</td>
             <td class="mono">{{ c.documento }}</td>
-            <td class="num">{{ c.limite_credito_centavos }}</td>
-            <td class="num">{{ c.deuda_abierta_centavos }}</td>
+            <td class="num">{{ c.limite_credito_centavos | ars }}</td>
+            <td class="num">{{ c.deuda_abierta_centavos | ars }}</td>
+            <td>
+              {% if c.limite_credito_centavos > 0 and c.deuda_abierta_centavos >= c.limite_credito_centavos %}
+                <span class="badge badge-danger">Tope</span>
+              {% elif c.limite_credito_centavos > 0 and c.deuda_abierta_centavos * 10 >= c.limite_credito_centavos * 8 %}
+                <span class="badge badge-warning">&ge; 80%</span>
+              {% else %}
+                <span class="badge badge-success">Disponible</span>
+              {% endif %}
+            </td>
             <td>{% if c.activo %}<span class="badge badge-success">Activo</span>{% else %}<span class="badge badge-danger">Inactivo</span>{% endif %}</td>
           </tr>
           {% else %}
           <tr>
-            <td colspan="6" class="empty-state">Sin clientes registrados.</td>
+            <td colspan="7" class="empty-state">Sin clientes registrados.</td>
           </tr>
           {% endfor %}
         </tbody>

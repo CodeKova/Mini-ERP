@@ -9,7 +9,7 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
 ## Stack Técnico
 
 - **Backend & CLI:** Rust (edition 2021) + `tokio` + `tokio-stream` (SSE) + `axum` `0.8` + `clap` `4`
-- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, [static/compras.js](static/compras.js) con caché en `localStorage`, y [static/busqueda-hid.js](static/busqueda-hid.js) para búsqueda FTS5, atajos y lector USB HID)
+- **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, [static/compras.js](static/compras.js) con caché en `localStorage`, [static/busqueda-hid.js](static/busqueda-hid.js) para búsqueda FTS5, atajos y lector USB HID, [static/ui-shortcuts.js](static/ui-shortcuts.js) para mapa `keyboard-first` inmune al lector HID, y [static/devoluciones.js](static/devoluciones.js) para el circuito interactivo de `Devolución`)
 - **Persistencia:** SQLite ≥ 3.51.3 (`rusqlite` `0.43` `bundled` con `FTS5` + `r2d2_sqlite`)
 - **Aritmética exacta:** Enteros `i64` (`Centavos`, `BasisPoints`, `MiliUnidades`) + `rust_decimal` con redondeo Half-Up (`MidpointAwayFromZero`)
 - **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`, `VENDEDOR`)
@@ -58,6 +58,10 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Tokens semánticos CSS del design system en [static/app.css](static/app.css) con tipografías locales `.woff2` (`Poppins` + `IBM Plex Mono`) en `static/fonts/` sin CDN externo, contraste WCAG 2.2 AA y soporte `View Transitions`.
   - Macros MiniJinja reutilizables ([templates/components/macros.html](templates/components/macros.html)) y App Shell responsivo con navegación por rol ([templates/partials/shell.html](templates/partials/shell.html)).
   - Rediseño de Login ([templates/login.html](templates/login.html)) y vistas administrativas de Dashboard KPIs, Alertas y Backups (`templates/admin/{dashboard,dashboard_kpis,alertas,backups}.html`).
+- **`web-ui-modulos-operativos` (Completado y archivado):**
+  - Rediseño operativo de las 5 áreas (`POS + FTS5/HID`, `Caja/Turnos/Arqueo Ciego`, `Compras/Proveedores`, `Cuentas Corrientes/Devoluciones` y `Remarcador Masivo/CSV`) con tablas compactas, `tabular-nums`, layout split en POS y Panel de Caja condicional según turno abierto.
+  - Filtros MiniJinja (`ars`, `pct_bp`, `mili`) sobre `i64` y parseo decimal exacto en el borde HTTP con `rust_decimal` (preservando payloads enteros en APIs JSON).
+  - Controlador `keyboard-first` compartido ([static/ui-shortcuts.js](static/ui-shortcuts.js)) inmune al lector USB HID, módulo interactivo de `Devolución` ([static/devoluciones.js](static/devoluciones.js) + `templates/caja/devoluciones.html`) y confirmaciones modales WCAG 2.2 AA con `hx-disabled-elt`.
 
 ---
 
@@ -115,6 +119,8 @@ cargo run -- backup --dir ./data/backups --external-dir E:\backups-erp
 - `GET /static/pedidos-pos.js`: Isla JS Vanilla para Mostrador POS y Caja (*heartbeat* cada `60 s` y SSE con `Page Visibility API`).
 - `GET /static/compras.js`: Isla JS Vanilla para carga de facturas de compra con respaldo en `localStorage` y cálculo en cascada.
 - `GET /static/busqueda-hid.js`: Isla JS Vanilla para búsqueda FTS5, atajos (`F2`/`F4`/`F9`/`Esc`) y captura global de escáner USB HID.
+- `GET /static/ui-shortcuts.js`: controlador compartido de atajos `keyboard-first` (`F2`/`F4`/`F8`/`F9`/`Esc`) inmune al lector USB HID.
+- `GET /static/devoluciones.js`: Isla JS Vanilla para el módulo interactivo de `Devolución` (`EFECTIVO_CAJA`, `REDUCCION_CC`, `CAMBIO`).
 - `GET /login` / `POST /login`: inicio de sesión con emisión de cookie `erp_session`.
 - `POST /logout`: revocación de sesión en servidor y limpieza de cookie.
 - `GET /admin/panel`: dashboard gerencial de 6 indicadores (`?periodo=hoy|7d|mes`, soporte HTMX y JSON, `ADMIN`).
@@ -169,7 +175,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve, reset-admin y backup
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js)
+├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js, ui-shortcuts.js, devoluciones.js)
 ├── templates/               # Plantillas HTML MiniJinja (base, shell, macros, login y vistas)
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained

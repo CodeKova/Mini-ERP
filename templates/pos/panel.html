@@ -10,57 +10,64 @@
       </div>
     </header>
 
-    <div id="erp-busqueda-root" class="card" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
-      <h2>Buscador Rápido y Lector USB HID</h2>
-      <div class="field">
-        <label for="erp-busqueda-input">Buscar producto por nombre o código</label>
-        <input
-          id="erp-busqueda-input"
-          type="text"
-          name="q"
-          autocomplete="off"
-          placeholder="Escribí nombre, SKU o escaneá código de barras..."
-          hx-get="/pos/productos/buscar"
-          hx-trigger="input changed delay:150ms"
-          hx-target="#erp-busqueda-resultados"
-        >
+    <div class="pos-split">
+      <div class="pos-split-primary">
+        <div id="erp-busqueda-root" class="card" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
+          <h2>Buscador Rápido y Lector USB HID</h2>
+          <div class="field">
+            <label for="erp-busqueda-input">Buscar producto por nombre o código</label>
+            <input
+              id="erp-busqueda-input"
+              type="text"
+              name="q"
+              autocomplete="off"
+              data-shortcut-f2
+              placeholder="Escribí nombre, SKU o escaneá código de barras..."
+              hx-get="/pos/productos/buscar"
+              hx-trigger="input changed delay:150ms"
+              hx-target="#erp-busqueda-resultados"
+            >
+          </div>
+          <div class="kbd-legend" aria-label="Atajos de teclado">
+            <span><kbd>F2</kbd> Buscar</span>
+            <span><kbd>F4</kbd> Cantidad</span>
+            <span><kbd>F9</kbd> Enviar Pedido</span>
+            <span><kbd>Esc</kbd> Limpiar</span>
+          </div>
+          <div id="erp-busqueda-resultados" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <h2>Carrito en Memoria</h2>
+          <ul id="pos-carrito-lista" class="codigo-list" aria-live="polite">
+            <li class="empty-state">Sin ítems escaneados todavía.</li>
+          </ul>
+        </div>
       </div>
-      <div class="kbd-legend" aria-label="Atajos de teclado">
-        <span><kbd>F2</kbd> Buscar</span>
-        <span><kbd>F4</kbd> Cantidad</span>
-        <span><kbd>F9</kbd> Enviar Pedido</span>
-        <span><kbd>Esc</kbd> Limpiar</span>
-      </div>
-      <div id="erp-busqueda-resultados" aria-live="polite"></div>
+
+      <aside class="pos-split-secondary">
+        <div class="card">
+          <h2>Resumen del Pedido POS</h2>
+          <form id="pos-nuevo-pedido-form" class="form-grid">
+            <div class="field">
+              <label for="pos-producto-id">Producto ID</label>
+              <input id="pos-producto-id" class="num" type="number" name="producto_id" min="1" required>
+            </div>
+            <div class="field">
+              <label for="pos-cantidad-mili">Cantidad (Mili-unidad)</label>
+              <input id="pos-cantidad-mili" class="num" type="number" name="cantidad_mili" min="1" value="1000" data-shortcut-f4 required>
+            </div>
+            <div class="field">
+              <label for="pos-descuento-bp">Descuento (Basis Points)</label>
+              <input id="pos-descuento-bp" class="num" type="number" name="descuento_bp" min="0" max="10000" value="0">
+            </div>
+            <button type="submit" id="pos-submit-btn" class="btn btn-primary" data-shortcut-f9>Enviar Pedido POS a Caja</button>
+          </form>
+          <div id="pos-feedback" class="alert" aria-live="polite"></div>
+        </div>
+      </aside>
     </div>
 
-    <div class="card">
-      <h2>Carrito en Memoria</h2>
-      <ul id="pos-carrito-lista" class="codigo-list" aria-live="polite">
-        <li class="empty-state">Sin ítems escaneados todavía.</li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h2>Nuevo Pedido POS</h2>
-      <form id="pos-nuevo-pedido-form" class="form-grid">
-        <div class="field">
-          <label for="pos-producto-id">Producto ID</label>
-          <input id="pos-producto-id" class="num" type="number" name="producto_id" min="1" required>
-        </div>
-        <div class="field">
-          <label for="pos-cantidad-mili">Cantidad (Mili-unidad)</label>
-          <input id="pos-cantidad-mili" class="num" type="number" name="cantidad_mili" min="1" value="1000" required>
-        </div>
-        <div class="field">
-          <label for="pos-descuento-bp">Descuento (Basis Points)</label>
-          <input id="pos-descuento-bp" class="num" type="number" name="descuento_bp" min="0" max="10000" value="0">
-        </div>
-        <button type="submit" class="btn btn-primary">Enviar Pedido POS a Caja</button>
-      </form>
-    </div>
-
-    <div id="pos-feedback" class="alert" aria-live="polite"></div>
     <script src="/static/busqueda-hid.js"></script>
     <script src="/static/pedidos-pos.js"></script>
   </section>

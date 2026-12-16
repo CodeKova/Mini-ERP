@@ -19,6 +19,12 @@ invariants:
     mode: "binary"
     timeout_ms: 30000
     enabled: true
+  - id: "no-parsefloat-static-js"
+    description: "Rechaza cualquier ocurrencia de parseFloat( en islas JS propias bajo static/*.js (excluyendo htmx.min.js)."
+    command: "node -e \"const fs=require('fs'),path=require('path');const hits=[];for(const f of fs.readdirSync('static').filter(n=>n.endsWith('.js')&&n!=='htmx.min.js')){const p=path.join('static',f);const lines=fs.readFileSync(p,'utf8').split(/\\r?\\n/);lines.forEach((l,i)=>{const code=l.replace(/\\/\\/.*$/,'');if(/\\bparseFloat\\s*\\(/.test(code))hits.push(p+':'+(i+1)+': '+l.trim());});}if(hits.length){console.error(hits.join('\\n'));process.exit(1);}console.log('OK: sin parseFloat( en static/*.js propios');\""
+    mode: "binary"
+    timeout_ms: 30000
+    enabled: true
 
 locked_paths_during_apply:
   - "specs-workspace/specs/**"

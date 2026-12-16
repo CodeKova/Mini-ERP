@@ -1,6 +1,11 @@
 use minijinja::{context, Environment};
 use std::sync::Arc;
 
+use crate::domain::money::{
+    formatear_bp_ar, formatear_centavos_ars, formatear_mili_ar, BasisPoints, Centavos,
+    MiliUnidades,
+};
+
 #[derive(Clone)]
 pub struct TemplateEngine {
     env: Arc<Environment<'static>>,
@@ -9,6 +14,9 @@ pub struct TemplateEngine {
 impl TemplateEngine {
     pub fn new() -> Result<Self, minijinja::Error> {
         let mut env = Environment::new();
+        env.add_filter("ars", |v: i64| formatear_centavos_ars(Centavos(v)));
+        env.add_filter("pct_bp", |v: i64| formatear_bp_ar(BasisPoints(v)));
+        env.add_filter("mili", |v: i64| formatear_mili_ar(MiliUnidades(v)));
         env.add_template("base.html", include_str!("../../templates/base.html"))?;
         env.add_template(
             "partials/shell.html",
@@ -409,5 +417,22 @@ mod tests {
             .render_admin_alertas("admin1", "ADMIN", &alertas)
             .unwrap();
         assert!(alertas_html.contains(r#"href="/admin/alertas" class="shell-nav-link" aria-current="page""#));
+    }
+
+    #[test]
+    fn filtros_monetarios_argentinos_formatean_enteros() {
+        let engine = TemplateEngine::new().unwrap();
+        assert_eq!(
+            engine.env.render_str("{{ v | ars }}", context!(v => 125_050_i64)).unwrap(),
+            "$ 1.250,50"
+        );
+        assert_eq!(
+            engine.env.render_str("{{ v | pct_bp }}", context!(v => 1050_i64)).unwrap(),
+            "10,50 %"
+        );
+        assert_eq!(
+            engine.env.render_str("{{ v | mili }}", context!(v => 1500_i64)).unwrap(),
+            "1,500"
+        );
     }
 }

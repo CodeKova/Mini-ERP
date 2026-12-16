@@ -11,7 +11,15 @@
     </header>
 
     <div class="card">
-      <h2>Nueva Factura de Compra</h2>
+      <div class="card-header-actions">
+        <h2>Nueva Factura de Compra</h2>
+        <div class="kbd-legend" aria-label="Atajos de teclado">
+          <span><kbd>F2</kbd> Comprobante</span>
+          <span><kbd>F8</kbd> Agregar Ítem</span>
+          <span><kbd>F9</kbd> Confirmar Factura</span>
+          <span><kbd>Esc</kbd> Cerrar diálogo</span>
+        </div>
+      </div>
       <form id="compra-factura-form" class="form-grid">
         <div class="field">
           <label for="compra-proveedor">Proveedor</label>
@@ -32,22 +40,22 @@
         </div>
         <div class="field">
           <label for="compra-nro">Número</label>
-          <input type="text" name="nro_comp" id="compra-nro" required>
+          <input type="text" name="nro_comp" id="compra-nro" data-shortcut-f2 required>
         </div>
         <div class="field">
-          <label for="compra-ganancia">Ganancia Encabezado (bp)</label>
-          <input class="num" type="number" name="ganancia_encabezado_bp" id="compra-ganancia" min="0" value="3000">
+          <label for="compra-ganancia">Ganancia Encabezado (%)</label>
+          <input class="num" type="text" inputmode="decimal" name="ganancia_encabezado_pct" id="compra-ganancia" value="30,00" placeholder="Ej: 30,00">
         </div>
         <div class="field">
-          <label for="compra-percepciones">Percepciones (centavos)</label>
-          <input class="num" type="number" name="percepciones_centavos" id="compra-percepciones" min="0" value="0">
+          <label for="compra-percepciones">Percepciones ($)</label>
+          <input class="num" type="text" inputmode="decimal" name="percepciones_pesos" id="compra-percepciones" value="0,00" placeholder="Ej: 0,00">
         </div>
 
         <h3>Ítems (Bultos enteros)</h3>
         <div id="compra-items-grid"></div>
-        <div>
-          <button type="button" id="compra-add-item" class="btn">Agregar Ítem</button>
-          <button type="submit" class="btn btn-primary">Confirmar Factura de Compra</button>
+        <div class="actions-row">
+          <button type="button" id="compra-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (F8)</button>
+          <button type="submit" id="compra-submit-btn" class="btn btn-primary" data-shortcut-f9>Confirmar Factura de Compra (F9)</button>
         </div>
       </form>
     </div>
@@ -57,14 +65,14 @@
     <div class="card">
       <h2>Últimas Facturas de Compra</h2>
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table data-table--compact">
           <thead>
             <tr>
               <th class="num">ID</th>
               <th>Proveedor</th>
               <th>Comprobante</th>
-              <th class="num">Total (centavos)</th>
-              <th class="num">Saldo (centavos)</th>
+              <th class="num">Total</th>
+              <th class="num">Saldo</th>
               <th>Estado</th>
             </tr>
           </thead>
@@ -74,9 +82,17 @@
               <td class="num">#{{ f.id }}</td>
               <td>{{ f.proveedor_razon_social }}</td>
               <td class="mono">{{ f.tipo_comp }} {{ f.nro_comp }}</td>
-              <td class="num">{{ f.total_centavos }}</td>
-              <td class="num">{{ f.saldo_pendiente_centavos }}</td>
-              <td><span class="badge">{{ f.estado }}</span></td>
+              <td class="num">{{ f.total_centavos | ars }}</td>
+              <td class="num">{{ f.saldo_pendiente_centavos | ars }}</td>
+              <td>
+                {% if f.estado == "PAGADA" %}
+                  <span class="badge badge-success">{{ f.estado }}</span>
+                {% elif f.estado == "ANULADA" %}
+                  <span class="badge badge-danger">{{ f.estado }}</span>
+                {% else %}
+                  <span class="badge badge-warning">{{ f.estado }}</span>
+                {% endif %}
+              </td>
             </tr>
             {% else %}
             <tr>

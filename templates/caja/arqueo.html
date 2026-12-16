@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "components/macros.html" as ui %}
 {% block title %}Arqueo de Turno #{{ arqueo.turno_id }} — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
@@ -9,16 +10,30 @@
         <p>Cajero: <strong>{{ arqueo.username }}</strong> — Estado: <span class="badge">{{ arqueo.estado }}</span></p>
       </div>
     </header>
-    <div class="table-wrap">
-      <table class="data-table">
+
+    <div class="kpi-grid">
+      {{ ui.kpi_card("Fondo inicial", arqueo.fondo_inicial_centavos | ars, "Apertura de turno", "neutral") }}
+      {{ ui.kpi_card("Saldo teórico", arqueo.saldo_teorico_centavos | ars, "Calculado por sistema", "neutral") }}
+      {{ ui.kpi_card("Conteo físico", arqueo.conteo_fisico_centavos | ars, "Declarado al cierre", "neutral") }}
+      {{ ui.kpi_card("Diferencia", arqueo.diferencia_centavos | ars, "Conteo - Teórico", "success" if arqueo.diferencia_centavos == 0 else "warning") }}
+    </div>
+
+    <div class="table-wrap" style="margin-top: var(--space-4);">
+      <table class="data-table data-table--compact">
+        <thead>
+          <tr>
+            <th>Concepto</th>
+            <th class="num">Importe</th>
+          </tr>
+        </thead>
         <tbody>
-          <tr><th>Fondo inicial</th><td class="num">{{ arqueo.fondo_inicial_centavos }} centavos</td></tr>
-          <tr><th>Ingresos</th><td class="num">{{ arqueo.total_ingresos_centavos }} centavos</td></tr>
-          <tr><th>Retiros</th><td class="num">{{ arqueo.total_retiros_centavos }} centavos</td></tr>
-          <tr><th>Ventas efectivo</th><td class="num">{{ arqueo.total_ventas_efectivo_centavos }} centavos</td></tr>
-          <tr><th>Conteo físico</th><td class="num">{{ arqueo.conteo_fisico_centavos }} centavos</td></tr>
-          <tr><th>Saldo teórico</th><td class="num">{{ arqueo.saldo_teorico_centavos }} centavos</td></tr>
-          <tr><th>Diferencia</th><td class="num">{{ arqueo.diferencia_centavos }} centavos</td></tr>
+          <tr><th>Fondo inicial</th><td class="num">{{ arqueo.fondo_inicial_centavos | ars }}</td></tr>
+          <tr><th>Ingresos</th><td class="num">{{ arqueo.total_ingresos_centavos | ars }}</td></tr>
+          <tr><th>Retiros</th><td class="num">{{ arqueo.total_retiros_centavos | ars }}</td></tr>
+          <tr><th>Ventas efectivo</th><td class="num">{{ arqueo.total_ventas_efectivo_centavos | ars }}</td></tr>
+          <tr><th>Conteo físico</th><td class="num">{{ arqueo.conteo_fisico_centavos | ars }}</td></tr>
+          <tr><th>Saldo teórico</th><td class="num">{{ arqueo.saldo_teorico_centavos | ars }}</td></tr>
+          <tr><th>Diferencia</th><td class="num">{{ arqueo.diferencia_centavos | ars }}</td></tr>
         </tbody>
       </table>
     </div>

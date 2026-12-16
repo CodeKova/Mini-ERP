@@ -11,11 +11,18 @@
     </header>
 
     <div class="card">
-      <h2>Vista Previa de Remarcación</h2>
-      <form hx-post="/admin/remarcador/preview" hx-target="#remarcador-preview-resultado" class="form-grid">
+      <div class="card-header-actions">
+        <h2>Vista Previa de Remarcación</h2>
+        <div class="kbd-legend" aria-label="Atajos de teclado">
+          <span><kbd>F2</kbd> Porcentaje</span>
+          <span><kbd>F9</kbd> Previsualizar</span>
+          <span><kbd>Esc</kbd> Cerrar diálogo</span>
+        </div>
+      </div>
+      <form hx-post="/admin/remarcador/preview" hx-target="#remarcador-preview-resultado" hx-disabled-elt="find button[type='submit']" class="form-grid">
         <div class="field">
-          <label for="rem-bp">Porcentaje en Basis Points (-5000 a 30000, != 0)</label>
-          <input id="rem-bp" type="number" name="porcentaje_bp" value="1000" required>
+          <label for="rem-pct">Porcentaje (%) — de -50,00 % a 300,00 %</label>
+          <input id="rem-pct" class="num" type="text" inputmode="decimal" name="porcentaje_pct" value="10,00" data-shortcut-f2 required>
         </div>
         <div class="field">
           <label for="rem-rubro">Rubro</label>
@@ -44,20 +51,35 @@
             {% endfor %}
           </select>
         </div>
-        <button type="submit" class="btn btn-secondary btn-touch">Previsualizar</button>
+        <button type="submit" class="btn btn-secondary btn-touch" data-shortcut-f9>Previsualizar</button>
       </form>
     </div>
 
-    <div id="remarcador-preview-resultado" class="card" aria-live="polite"></div>
+    <div id="remarcador-preview-resultado" class="card" aria-live="polite">
+      <div class="empty-state">Ingresá un porcentaje y presioná Previsualizar para ver los precios resultantes.</div>
+    </div>
+
+    <dialog id="modal-confirmar-remarcador" class="modal" aria-labelledby="modal-confirmar-remarcador-title">
+      <div class="modal-header">
+        <h2 id="modal-confirmar-remarcador-title">Confirmar Remarcación Masiva</h2>
+      </div>
+      <div class="modal-body">
+        <p>¿Confirmás aplicar la remarcación masiva de precios sobre los productos previsualizados? Esta acción actualiza el catálogo de forma atómica.</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-close="modal-confirmar-remarcador">Cancelar</button>
+        <button type="button" class="btn btn-danger" data-modal-confirm="modal-confirmar-remarcador" data-confirm-form="remarcador-confirmar-form">Confirmar Remarcación</button>
+      </div>
+    </dialog>
 
     <div class="card">
       <h2>Historial Reciente</h2>
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table data-table--compact">
           <thead>
             <tr>
               <th class="num">ID</th>
-              <th class="num">Basis Points</th>
+              <th class="num">Porcentaje</th>
               <th>Motivo</th>
               <th class="num">Productos</th>
             </tr>
@@ -66,7 +88,7 @@
             {% for h in historial %}
             <tr>
               <td class="num">#{{ h.id }}</td>
-              <td class="num">{{ h.porcentaje_bp }}</td>
+              <td class="num">{{ h.porcentaje_bp | pct_bp }}</td>
               <td>{{ h.motivo }}</td>
               <td class="num">{{ h.cantidad_productos }}</td>
             </tr>

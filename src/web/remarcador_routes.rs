@@ -11,6 +11,7 @@ use serde_json::json;
 use crate::auth::rbac::RequireAdmin;
 use crate::db::{catalogo_repo, proveedores_repo, remarcador_repo, DbError};
 use crate::domain::catalogo::TipoCategoria;
+use crate::domain::money::parsear_porcentaje_a_bp;
 use crate::domain::remarcador::{
     ConfirmarRemarcacionInput, FiltroRemarcacion, RemarcadorError,
 };
@@ -29,7 +30,10 @@ pub fn remarcador_router() -> Router<AppState> {
 
 #[derive(Debug, Deserialize)]
 pub struct PreviewRemarcadorPayload {
-    pub porcentaje_bp: i64,
+    #[serde(default)]
+    pub porcentaje_bp: Option<i64>,
+    #[serde(default)]
+    pub porcentaje_pct: Option<String>,
     #[serde(default)]
     pub rubro_id: Option<i64>,
     #[serde(default)]
@@ -43,7 +47,10 @@ pub struct PreviewRemarcadorPayload {
 #[derive(Debug, Deserialize)]
 pub struct ConfirmarRemarcadorPayload {
     pub idempotency_key: String,
-    pub porcentaje_bp: i64,
+    #[serde(default)]
+    pub porcentaje_bp: Option<i64>,
+    #[serde(default)]
+    pub porcentaje_pct: Option<String>,
     #[serde(default)]
     pub rubro_id: Option<i64>,
     #[serde(default)]
@@ -53,6 +60,23 @@ pub struct ConfirmarRemarcadorPayload {
     #[serde(default = "default_true")]
     pub solo_activos: bool,
     pub motivo: String,
+}
+
+fn resolver_porcentaje_bp(
+    bp: Option<i64>,
+    pct: Option<&str>,
+) -> Result<i64, RemarcadorError> {
+    if let Some(v) = bp {
+        return Ok(v);
+    }
+    if let Some(raw) = pct {
+        return parsear_porcentaje_a_bp(raw)
+            .map(|b| b.0)
+            .map_err(RemarcadorError::Money);
+    }
+    Err(RemarcadorError::PorcentajeInvalido(
+        "Debe indicar un porcentaje válido".to_string(),
+    ))
 }
 
 fn default_true() -> bool {
@@ -173,6 +197,13 @@ async fn preview_remarcador_handler(
     headers: HeaderMap,
     JsonOrForm(payload): JsonOrForm<PreviewRemarcadorPayload>,
 ) -> Response {
+    let porcentaje_bp = match resolver_porcentaje_bp(
+        payload.porcentaje_bp,
+        payload.porcentaje_pct.as_deref(),
+    ) {
+        Ok(bp) => bp,
+        Err(err) => return remarcador_error_to_response(err),
+    };
     let filtros = FiltroRemarcacion {
         rubro_id: payload.rubro_id,
         marca_id: payload.marca_id,
@@ -180,7 +211,7 @@ async fn preview_remarcador_handler(
         solo_activos: payload.solo_activos,
     };
 
-    match remarcador_repo::previsualizar_remarcacion(&state.db, payload.porcentaje_bp, filtros)
+    match remarcador_repo::previsualizar_remarcacion(&state.db, porcentaje_bp, filtros)
         .await
     {
         Ok(preview) => {
@@ -202,9 +233,16 @@ async fn confirmar_remarcador_handler(
     RequireAdmin(user): RequireAdmin,
     JsonOrForm(payload): JsonOrForm<ConfirmarRemarcadorPayload>,
 ) -> Response {
+    let porcentaje_bp = match resolver_porcentaje_bp(
+        payload.porcentaje_bp,
+        payload.porcentaje_pct.as_deref(),
+    ) {
+        Ok(bp) => bp,
+        Err(err) => return remarcador_error_to_response(err),
+    };
     let input = ConfirmarRemarcacionInput {
         idempotency_key: payload.idempotency_key,
-        porcentaje_bp: payload.porcentaje_bp,
+        porcentaje_bp,
         filtros: FiltroRemarcacion {
             rubro_id: payload.rubro_id,
             marca_id: payload.marca_id,

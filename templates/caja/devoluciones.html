@@ -2,14 +2,106 @@
 {% block title %}Devoluciones y Cambios — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
-  <header class="page-header">
-    <div>
-      <h1>Devoluciones y Cambios</h1>
-      <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Devoluciones y Cambios</h1>
+        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="card-header-actions">
+        <h2>Registrar Devolución</h2>
+        <div class="kbd-legend" aria-label="Atajos de teclado">
+          <span><kbd>F2</kbd> Venta / Boleta</span>
+          <span><kbd>F8</kbd> Agregar Ítem</span>
+          <span><kbd>F9</kbd> Confirmar Devolución</span>
+          <span><kbd>Esc</kbd> Cerrar diálogo</span>
+        </div>
+      </div>
+
+      <form id="devolucion-form" class="form-grid">
+        <div class="field">
+          <label for="dev-destino">Modalidad de Devolución</label>
+          <select id="dev-destino" name="destino_monetario" required>
+            <option value="EFECTIVO_CAJA">EFECTIVO_CAJA — Reintegro en efectivo</option>
+            <option value="REDUCCION_CC">REDUCCION_CC — Reducción de Boleta de Cuenta Corriente</option>
+            <option value="CAMBIO">CAMBIO — Cambio por otro artículo</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="dev-venta-id">Venta ID</label>
+          <input id="dev-venta-id" class="num" type="number" name="venta_id" min="1" data-shortcut-f2 placeholder="Ej: 101">
+        </div>
+
+        <div id="dev-boleta-group" class="field" hidden>
+          <label for="dev-boleta-id">Boleta de Cuenta Corriente ID</label>
+          <input id="dev-boleta-id" class="num" type="number" name="boleta_id" min="1" placeholder="Requerido para REDUCCION_CC">
+        </div>
+
+        <div class="field">
+          <label for="dev-motivo">Motivo</label>
+          <input id="dev-motivo" type="text" name="motivo" required placeholder="Ej: Producto fallado / Cambio de medida">
+        </div>
+
+        <div class="field">
+          <label for="dev-supervisor-username">Usuario Supervisor (si requiere autorización)</label>
+          <input id="dev-supervisor-username" type="text" name="supervisor_username" autocomplete="off" placeholder="Opcional">
+        </div>
+
+        <div class="field">
+          <label for="dev-supervisor-pin">PIN Supervisor</label>
+          <input id="dev-supervisor-pin" type="password" name="supervisor_pin" autocomplete="off" placeholder="Opcional">
+        </div>
+
+        <h3>Ítems a devolver</h3>
+        <div id="dev-items-list">
+          <div class="dev-item-row actions-row">
+            <label>Producto ID <input class="num" type="number" min="1" name="dev_producto_id" required></label>
+            <label>Cantidad <input class="num" type="text" inputmode="decimal" name="dev_cantidad" value="1,000" required></label>
+          </div>
+        </div>
+        <div class="actions-row">
+          <button type="button" id="dev-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (F8)</button>
+        </div>
+
+        <div id="dev-cambio-group" hidden>
+          <h3>Ítems de reemplazo (CAMBIO)</h3>
+          <div id="dev-cambio-items-list">
+            <div class="dev-cambio-row actions-row">
+              <label>Producto reemplazo ID <input class="num" type="number" min="1" name="cambio_producto_id"></label>
+              <label>Cantidad <input class="num" type="text" inputmode="decimal" name="cambio_cantidad" value="1,000"></label>
+            </div>
+          </div>
+          <div class="actions-row">
+            <button type="button" id="dev-add-cambio-item" class="btn btn-secondary">Agregar Ítem de Reemplazo</button>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button type="button" id="dev-open-confirm" class="btn btn-primary" data-shortcut-f9 data-modal-open="modal-confirmar-devolucion">Registrar Devolución (F9)</button>
+        </div>
+      </form>
     </div>
-  </header>
-  <section id="devoluciones-panel" class="card">
-    <p>Utilice <code class="mono">POST /caja/devoluciones</code> para registrar devoluciones (<code class="mono">EFECTIVO_CAJA</code>, <code class="mono">REDUCCION_CC</code>, <code class="mono">CAMBIO</code>).</p>
+
+    <div id="devolucion-feedback" class="alert" aria-live="polite"></div>
+
+    <dialog id="modal-confirmar-devolucion" class="modal" aria-labelledby="modal-confirmar-devolucion-title">
+      <div class="modal-header">
+        <h2 id="modal-confirmar-devolucion-title">Confirmar Devolución</h2>
+      </div>
+      <div class="modal-body">
+        <p id="modal-devolucion-resumen">¿Confirmás registrar esta Devolución? Esta operación impacta en stock y movimientos contables.</p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-modal-close="modal-confirmar-devolucion">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="dev-confirm-submit" data-modal-confirm="modal-confirmar-devolucion">Confirmar Devolución</button>
+      </div>
+    </dialog>
+
+    <script src="/static/devoluciones.js"></script>
   </section>
 </div>
 {% endblock %}

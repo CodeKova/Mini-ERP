@@ -336,6 +336,8 @@
           Date.now()
         );
 
+        window.__erpHidCapturing = Boolean(machine.getState().capturing);
+
         if (outcome.preventDefault) {
           ev.preventDefault();
         }
