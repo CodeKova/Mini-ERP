@@ -8,6 +8,9 @@ use crate::domain::ingesta::{
     ErrorCollector, IngestaConteoEntidad, IngestaErrorItem, IngestaLoteDetalle,
     IngestaLoteResponse, IngestaLoteValidado, IngestaResumen, ModoIngesta,
 };
+use crate::domain::mcp::{
+    calcular_variacion_precio_bp, IngestaImpactoPreview, VariacionPrecioItem,
+};
 
 use super::{Database, DbError};
 
@@ -79,6 +82,100 @@ pub async fn simular_lote_ingesta(
             let res = simular_en_conexion(conn, &lote);
             Ok(res)
         })
+        .await?
+}
+
+/// Simula un lote de ingesta sobre `DbReader` calculando además el impacto económico en precios y stock preservado.
+pub async fn simular_lote_con_impacto(
+    db: &Database,
+    lote: IngestaLoteValidado,
+) -> Result<(IngestaLoteResponse, IngestaImpactoPreview), IngestaRepoError> {
+    db.reader()
+        .query(move |conn| {
+            let resp = match simular_en_conexion(conn, &lote) {
+                Ok(r) => r,
+                Err(e) => return Ok(Err(e)),
+            };
+
+            if resp.idempotente {
+                let preview = IngestaImpactoPreview {
+                    resumen: resp.resumen.clone(),
+                    total_filas: lote.total_filas,
+                    stock_preservado_productos: 0,
+                    variaciones_precio: Vec::new(),
+                    max_variacion_precio_bp: None,
+                };
+                return Ok(Ok((resp, preview)));
+            }
+
+            let mut stock_preservado_productos = 0usize;
+            let mut variaciones_precio = Vec::new();
+            let mut max_variacion_precio_bp: Option<i64> = None;
+
+            if lote.modo == ModoIngesta::Upsert {
+                for prod in &lote.productos {
+                    let actual: Option<(String, i64)> = conn
+                        .query_row(
+                            "SELECT p.nombre, p.precio_venta_centavos
+                             FROM producto_codigos pc
+                             JOIN productos p ON p.id = pc.producto_id
+                             WHERE pc.codigo = ?1",
+                            [&prod.codigo_principal.codigo],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+
+                    if let Some((nombre_actual, precio_actual)) = actual {
+                        stock_preservado_productos += 1;
+                        let diferencia_centavos = prod.precio_venta_centavos - precio_actual;
+                        if diferencia_centavos != 0 {
+                            let variacion_bp = calcular_variacion_precio_bp(
+                                precio_actual,
+                                prod.precio_venta_centavos,
+                            );
+                            if let Some(bp) = variacion_bp {
+                                let abs_bp = bp.abs();
+                                match max_variacion_precio_bp {
+                                    Some(prev) if prev.abs() >= abs_bp => {}
+                                    _ => max_variacion_precio_bp = Some(bp),
+                                }
+                            }
+                            variaciones_precio.push(VariacionPrecioItem {
+                                codigo: prod.codigo_principal.codigo.clone(),
+                                nombre: nombre_actual,
+                                precio_actual_centavos: precio_actual,
+                                precio_nuevo_centavos: prod.precio_venta_centavos,
+                                diferencia_centavos,
+                                variacion_bp,
+                            });
+                        }
+                    }
+                }
+            }
+
+            let preview = IngestaImpactoPreview {
+                resumen: resp.resumen.clone(),
+                total_filas: lote.total_filas,
+                stock_preservado_productos,
+                variaciones_precio,
+                max_variacion_precio_bp,
+            };
+            Ok(Ok((resp, preview)))
+        })
+        .await?
+}
+
+/// Verifica en `DbReader` si un `idempotency_key` ya fue persistido previamente.
+pub async fn verificar_idempotencia_existente(
+    db: &Database,
+    idempotency_key: &str,
+    payload_hash: &str,
+    modo: ModoIngesta,
+) -> Result<Option<IngestaLoteResponse>, IngestaRepoError> {
+    let key = idempotency_key.to_string();
+    let hash = payload_hash.to_string();
+    db.reader()
+        .query(move |conn| Ok(check_idempotency_existing(conn, &key, &hash, modo, false)))
         .await?
 }
 
@@ -1055,5 +1152,99 @@ mod tests {
             .unwrap();
         assert_eq!(precio, 9500);
         assert_eq!(stock, 5000);
+    }
+
+    #[tokio::test]
+    async fn simular_lote_con_impacto_calcula_variacion_bp_y_preserva_stock() {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("impacto.db"), 5000).unwrap();
+        reset_admin(&db, "admin", "secret").unwrap();
+        let admin_id: i64 = db
+            .reader()
+            .query(|conn| Ok(conn.query_row("SELECT id FROM usuarios WHERE username = 'admin'", [], |r| r.get(0))?))
+            .await
+            .unwrap();
+
+        let req_init = IngestaLoteRequest {
+            idempotency_key: "11111111-1111-4111-8111-111111111112".to_string(),
+            modo: ModoIngesta::CrearSolo,
+            dry_run: false,
+            categorias: vec![],
+            proveedores: vec![],
+            clientes: vec![],
+            productos: vec![ProductoIngestaDto {
+                codigo: "CAB-25".to_string(),
+                tipo_codigo: "SKU".to_string(),
+                codigos_secundarios: vec![],
+                nombre: "Cable 2.5mm".to_string(),
+                rubro: None,
+                marca: None,
+                unidad_medida: "UN".to_string(),
+                permite_fraccion: false,
+                costo_neto_centavos: 10_000,
+                ganancia_objetivo_bp: 5_000,
+                precio_venta_centavos: Some(15_000),
+                calcular_precio_desde_costo: false,
+                flete_bp: 0,
+                iva_bp: 0,
+                stock_inicial_mili: 8_000,
+                stock_minimo_mili: 1_000,
+                activo: true,
+            }],
+        };
+        ejecutar_lote_ingesta(&db, validar_y_normalizar_lote(&req_init).unwrap(), admin_id, None)
+            .await
+            .unwrap();
+
+        let req_sim = IngestaLoteRequest {
+            idempotency_key: "22222222-2222-4222-8222-222222222223".to_string(),
+            modo: ModoIngesta::Upsert,
+            dry_run: true,
+            categorias: vec![],
+            proveedores: vec![],
+            clientes: vec![],
+            productos: vec![ProductoIngestaDto {
+                codigo: "CAB-25".to_string(),
+                tipo_codigo: "SKU".to_string(),
+                codigos_secundarios: vec![],
+                nombre: "Cable 2.5mm".to_string(),
+                rubro: None,
+                marca: None,
+                unidad_medida: "UN".to_string(),
+                permite_fraccion: false,
+                costo_neto_centavos: 13_000,
+                ganancia_objetivo_bp: 5_000,
+                precio_venta_centavos: Some(19_500),
+                calcular_precio_desde_costo: false,
+                flete_bp: 0,
+                iva_bp: 0,
+                stock_inicial_mili: 99_000,
+                stock_minimo_mili: 1_000,
+                activo: true,
+            }],
+        };
+
+        let (resp, impacto) = simular_lote_con_impacto(&db, validar_y_normalizar_lote(&req_sim).unwrap())
+            .await
+            .unwrap();
+        assert!(!resp.idempotente);
+        assert_eq!(impacto.stock_preservado_productos, 1);
+        assert_eq!(impacto.variaciones_precio.len(), 1);
+        assert_eq!(impacto.variaciones_precio[0].variacion_bp, Some(3_000));
+        assert_eq!(impacto.max_variacion_precio_bp, Some(3_000));
+
+        let (precio_db, stock_db): (i64, i64) = db
+            .reader()
+            .query(|conn| {
+                Ok(conn.query_row(
+                    "SELECT precio_venta_centavos, stock_mili FROM productos WHERE nombre = 'Cable 2.5mm'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(precio_db, 15_000);
+        assert_eq!(stock_db, 8_000);
     }
 }

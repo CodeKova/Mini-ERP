@@ -1,4 +1,5 @@
 pub mod api_ingesta_steps;
+pub mod mcp_ingesta_steps;
 pub mod auth_steps;
 pub mod caja_steps;
 pub mod catalogo_steps;
@@ -19,6 +20,7 @@ use axum::http::{Method, Request, StatusCode};
 use erp_mini::config::Config;
 use erp_mini::db::backup_repo::BackupCoordinator;
 use erp_mini::db::{Database, DbError};
+use erp_mini::domain::mcp::McpConfirmationStore;
 use erp_mini::domain::money::{BasisPoints, Centavos, MiliUnidades, MoneyError};
 use erp_mini::web::routes::{build_router, AppState};
 use erp_mini::web::templates::TemplateEngine;
@@ -27,6 +29,18 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use tempfile::TempDir;
 use tower::ServiceExt;
+
+#[derive(Debug, Default)]
+pub struct McpWorldState {
+    pub confirmations: McpConfirmationStore,
+    pub last_status: Option<StatusCode>,
+    pub last_json: Option<Value>,
+    pub confirmation_token: Option<String>,
+    pub last_lote: Option<Value>,
+    pub idempotency_key: Option<String>,
+    pub consulta_json: Option<Value>,
+    pub other_admin_cookie: Option<String>,
+}
 
 #[derive(Debug, Default, cucumber::World)]
 pub struct ErpWorld {
@@ -161,6 +175,9 @@ pub struct ErpWorld {
     pub ingesta_last_json: Option<Value>,
     pub ingesta_idempotency_key: Option<String>,
     pub ingesta_last_payload: Option<Value>,
+
+    // MCP carga agéntica de datasets
+    pub mcp: Box<McpWorldState>,
 }
 
 impl ErpWorld {
@@ -195,6 +212,7 @@ impl ErpWorld {
             config,
             templates,
             backup_coordinator: self.dash_backup_coord.clone(),
+            mcp_confirmations: self.mcp.confirmations.clone(),
         })
     }
 

@@ -94,6 +94,7 @@ Definidas en [src/config.rs](src/config.rs):
 | `ERP_BACKUP_RETENTION_DAILY` | `7` | Cantidad de backups diarios conservados por la política GFS |
 | `ERP_BACKUP_RETENTION_WEEKLY` | `4` | Cantidad de backups semanales conservados por la política GFS |
 | `ERP_BACKUP_RETENTION_MONTHLY` | `12` | Cantidad de backups mensuales conservados por la política GFS |
+| `ERP_MCP_CONFIRM_TTL_SECS` | `900` | TTL en segundos de los tokens efímeros de confirmación MCP (`confirmation_token`) |
 
 ---
 
@@ -155,6 +156,7 @@ cargo build --release
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
 - `POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`: ingesta estructurada de maestros por lotes JSON (`crear_solo` / `upsert`, `dry-run` e idempotencia auditable; `ADMIN` vía Bearer o cookie `erp_session`).
+- `POST /mcp`: servidor MCP (*Model Context Protocol*) Streamable HTTP (JSON-RPC 2.0) embebido en `erp-mini serve` (`ADMIN` vía Bearer o cookie `erp_session`; `GET /mcp` responde `405` con `Allow: POST`), con flujo obligatorio en 2 pasos (`ingesta_simular` → `ingesta_confirmar`) y 5 herramientas (`ingesta_esquema`, `catalogo_consultar`, `ingesta_simular`, `ingesta_confirmar`, `ingesta_consultar_lote`).
 - `GET/POST /admin/tokens`, `POST /admin/tokens/{id}/revocar`: gestión administrativa de API tokens revocables (`ADMIN`).
 
 ---

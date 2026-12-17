@@ -5,7 +5,6 @@ use erp_mini::auth::rbac::Role;
 use erp_mini::auth::session::{authenticate_user, create_user, hash_token, reset_admin};
 use erp_mini::auth::tokens::{create_api_token_by_username, revoke_api_token};
 use erp_mini::config::Config;
-use erp_mini::db::backup_repo::BackupCoordinator;
 use erp_mini::db::catalogo_repo;
 use erp_mini::db::Database;
 use erp_mini::domain::ingesta::MAX_PAYLOAD_BYTES;
@@ -33,12 +32,7 @@ impl TestHarness {
             ..Default::default()
         };
         let templates = TemplateEngine::new().unwrap();
-        let app = build_router(AppState {
-            db: db.clone(),
-            config,
-            templates,
-            backup_coordinator: BackupCoordinator::new(),
-        });
+        let app = build_router(AppState::new(db.clone(), config, templates));
         Self { _dir: dir, db, app }
     }
 

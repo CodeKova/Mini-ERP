@@ -16,6 +16,7 @@ pub struct Config {
     pub backup_retention_daily: usize,
     pub backup_retention_weekly: usize,
     pub backup_retention_monthly: usize,
+    pub mcp_confirm_ttl_secs: u64,
 }
 
 impl Default for Config {
@@ -33,6 +34,7 @@ impl Default for Config {
             backup_retention_daily: 7,
             backup_retention_weekly: 4,
             backup_retention_monthly: 12,
+            mcp_confirm_ttl_secs: 900,
         }
     }
 }
@@ -143,6 +145,18 @@ impl Config {
                 cfg.backup_retention_monthly = parsed;
             }
         }
+        if let Ok(v) = std::env::var("ERP_MCP_CONFIRM_TTL_SECS") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                let parsed: u64 = trimmed
+                    .parse()
+                    .map_err(|e| format!("ERP_MCP_CONFIRM_TTL_SECS inválido '{v}': {e}"))?;
+                if parsed == 0 {
+                    return Err("ERP_MCP_CONFIRM_TTL_SECS debe ser mayor a 0".to_string());
+                }
+                cfg.mcp_confirm_ttl_secs = parsed;
+            }
+        }
 
         Ok(cfg)
     }
@@ -190,5 +204,24 @@ mod tests {
         std::env::set_var("ERP_BACKUP_SCHEDULE_HOUR", "24");
         assert!(Config::from_env().is_err());
         std::env::remove_var("ERP_BACKUP_SCHEDULE_HOUR");
+    }
+
+    #[test]
+    fn config_mcp_confirm_ttl_defaults_y_validaciones() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let cfg = Config::default();
+        assert_eq!(cfg.mcp_confirm_ttl_secs, 900);
+
+        std::env::set_var("ERP_MCP_CONFIRM_TTL_SECS", "1200");
+        let cfg_custom = Config::from_env().unwrap();
+        assert_eq!(cfg_custom.mcp_confirm_ttl_secs, 1200);
+
+        std::env::set_var("ERP_MCP_CONFIRM_TTL_SECS", "0");
+        assert!(Config::from_env().is_err());
+
+        std::env::set_var("ERP_MCP_CONFIRM_TTL_SECS", "abc");
+        assert!(Config::from_env().is_err());
+
+        std::env::remove_var("ERP_MCP_CONFIRM_TTL_SECS");
     }
 }

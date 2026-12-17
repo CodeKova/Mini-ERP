@@ -14,6 +14,7 @@ use crate::auth::AuthError;
 use crate::config::Config;
 use crate::db::backup_repo::BackupCoordinator;
 use crate::db::{Database, DbError};
+use crate::domain::mcp::McpConfirmationStore;
 
 use super::templates::TemplateEngine;
 
@@ -36,15 +37,18 @@ pub struct AppState {
     pub config: Config,
     pub templates: TemplateEngine,
     pub backup_coordinator: BackupCoordinator,
+    pub mcp_confirmations: McpConfirmationStore,
 }
 
 impl AppState {
     pub fn new(db: Database, config: Config, templates: TemplateEngine) -> Self {
+        let mcp_confirmations = McpConfirmationStore::new(config.mcp_confirm_ttl_secs);
         Self {
             db,
             config,
             templates,
             backup_coordinator: BackupCoordinator::new(),
+            mcp_confirmations,
         }
     }
 }
@@ -89,6 +93,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(super::remarcador_routes::remarcador_router())
         .merge(super::csv_routes::csv_router())
         .merge(super::ingesta_routes::ingesta_router())
+        .merge(super::mcp_routes::mcp_router())
         .merge(super::tokens_routes::tokens_router())
         .with_state(state)
 }
