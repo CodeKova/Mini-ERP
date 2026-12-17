@@ -199,6 +199,10 @@ pub fn reset_admin(db: &Database, username: &str, new_password: &str) -> Result<
             "UPDATE sesiones SET revocada_ts = ?1 WHERE usuario_id = ?2 AND revocada_ts IS NULL",
             rusqlite::params![now, user_id],
         )?;
+        conn.execute(
+            "UPDATE api_tokens SET revocada_ts = ?1 WHERE usuario_id = ?2 AND revocada_ts IS NULL",
+            rusqlite::params![now, user_id],
+        )?;
         Ok(())
     })?;
 

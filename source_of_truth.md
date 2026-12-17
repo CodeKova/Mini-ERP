@@ -24,7 +24,7 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
 
 | Capa | Decisión Congelada | Justificación Técnica |
 | :--- | :--- | :--- |
-| **Runtime & Framework** | **Rust (edition 2021) + Tokio + Axum `0.8` + MiniJinja `2`** | Binario único `erp-mini` autocontenido con servidor HTTP SSR, rutas REST/HTML (`/health`, `/login`, `/admin/*`, `/caja/*`, `/pos/*`) y subcomandos CLI (`serve`, `reset-admin`) sin runtime externo ni dependencias en el comercio. |
+| **Runtime & Framework** | **Rust (edition 2021) + Tokio + Axum `0.8` + MiniJinja `2`** | Binario único `erp-mini` autocontenido con servidor HTTP SSR, rutas REST/HTML (`/health`, `/login`, `/admin/*`, `/admin/tokens`, `/caja/*`, `/pos/*`, `/api/v1/ingesta/*`) y subcomandos CLI (`serve`, `reset-admin`, `backup`, `token`) sin runtime externo ni dependencias en el comercio. |
 | **Frontend / Interactividad** | **HTMX `2.0.4` local (`/static/htmx.min.js`, sin CDN) + Isla JS Vanilla** | Las vistas generales y paneles renderizan en servidor (MiniJinja + HTMX) con JS mínimo. La Isla JS Vanilla se reserva para: mostrador POS/Caja operable por teclado, captura global de escáner USB HID, cálculo local de vuelto/cuotas, *heartbeat* de bloqueo de pedidos y grilla de compras con `localStorage`. |
 | **Validación & Contratos** | **Extractores tipados Axum + dominio en Rust (`thiserror`)** | Validación estricta en backend de tipos, permisos RBAC, topes y estados; el servidor nunca confía en cálculos ni estados del navegador. |
 | **Base de Datos** | **SQLite ≥ 3.51.3** (parche *WAL-reset* 2026) vía **`rusqlite` (`bundled`) + `r2d2_sqlite`** | Un solo archivo portable, FTS5 nativo (`tokenize='trigram'`), ~853 MB proyectados tras 5 años. Escritor único serializado separado de un pool de solo lectura. |
@@ -34,7 +34,7 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
 ### 2.2 Invariantes Arquitectónicas y de Confiabilidad (Obligatorias desde Día 1)
 * **`INV-DB-01` (Durabilidad sin UPS):** `PRAGMA journal_mode = WAL;`, **`PRAGMA synchronous = FULL;`** y `PRAGMA foreign_keys = ON;` verificados *fail-fast* en cada arranque junto con `sqlite_version() >= 3.51.3` y `ENABLE_FTS5` (prohibido `NORMAL` en operaciones monetarias; desgaste estimado ~13,7 GB/año = 0,034 % de un SSD económico de 40 TBW).
 * **`INV-DB-02` (Escritor único serializado y proceso único):** El binario `erp-mini` corre estrictamente como **un único proceso OS** contra el archivo `.db`. Toda escritura SQLite corre por un **actor escritor único serializado (`DbWriter`)** sobre una conexión dedicada con transacciones `BEGIN IMMEDIATE` y `busy_timeout` configurable (`ERP_BUSY_TIMEOUT_MS`, default `5000`), separado del pool de solo lectura (`DbReader`, `r2d2` con `PRAGMA query_only = ON`). Ante contención que supere el timeout, devuelve `DbError::WriterBusyTimeout` mapeado a HTTP `503`.
-* **`INV-DB-03` (Idempotencia monetaria):** Toda venta, cobro CC, devolución o carga de factura exige una clave cliente `idempotency_key` (UUIDv4) con índice `UNIQUE` en SQLite para impedir duplicaciones ante microcortes Wi-Fi o reintentos.
+* **`INV-DB-03` (Idempotencia monetaria y de ingesta):** Toda venta, cobro CC, devolución, carga de factura, remarcación o lote de ingesta (`ingesta_lotes`) exige una clave cliente `idempotency_key` (UUIDv4) con índice `UNIQUE` en SQLite (y `payload_hash` SHA-256 en operaciones por lote) para impedir duplicaciones ante microcortes Wi-Fi o reintentos.
 * **`INV-MONEY-01` (Aritmética entera exacta):** Prohibido usar `float`, `f32` o `f64` para dinero, tasas o stock.
   * Montos en **centavos** (`Centavos(i64)`).
   * Porcentajes en **basis points** (`BasisPoints(i64)`, donde `2100 = 21,00 %`).
@@ -42,7 +42,7 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
   * Cálculos multiplicativos intermedios ejecutados exclusivamente con aritmética entera chequeada y **`rust_decimal`** (`checked_mul`/`checked_div`).
 * **`INV-MONEY-02` (Redondeo tradicional Half-Up):** Todo redondeo de precios de venta a la centena más cercana debe usar explícitamente **`RoundingStrategy::MidpointAwayFromZero`** (`4850 → 4900`, nunca redondeo bancario).
 * **`INV-PERF-01` (Desnormalización transaccional y presupuesto de cliente):** `productos.ultima_venta_ts`, `productos.ultima_compra_ts` y `saldo_pendiente_centavos` (en boletas CC y facturas de proveedores) se actualizan atómicamente dentro de cada transacción para mantener Dashboard y Alertas en `< 5 ms`. En el cliente se evita JS pesado para cuidar notebooks de 4 GB de RAM.
-* **`INV-SEC-01` (Validación en backend y RBAC):** Todo permiso de rol (`ADMIN`, `CAJA`, `VENDEDOR`), tope de descuento, `PIN` de supervisor y transición de estado se valida en el servidor con *timestamp* del servidor. Contraseñas y PIN hasheados con **Argon2id** (`argon2`) y sesiones en tabla `sesiones` (token SHA-256) emitidas en cookies `HttpOnly`, `SameSite=Lax` (con `Secure` gobernado por `ERP_COOKIE_SECURE`).
+* **`INV-SEC-01` (Validación en backend y RBAC):** Todo permiso de rol (`ADMIN`, `CAJA`, `VENDEDOR`), tope de descuento, `PIN` de supervisor y transición de estado se valida en el servidor con *timestamp* del servidor. Contraseñas y PIN hasheados con **Argon2id** (`argon2`), sesiones en tabla `sesiones` (token SHA-256) emitidas en cookies `HttpOnly`, `SameSite=Lax` (con `Secure` gobernado por `ERP_COOKIE_SECURE`), y API tokens revocables por usuario `ADMIN` (`Authorization: Bearer`, hash SHA-256 en `api_tokens`, revocados también por `erp-mini reset-admin`) para clientes locales automatizados.
 
 ---
 
@@ -78,8 +78,8 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
 ## 4. Modelo de Datos Fundacional (Esquema SQLite v1)
 
 Para evitar migraciones destructivas post-lanzamiento, el esquema v1 ([migrations/0001_init.sql](migrations/0001_init.sql)) incluye desde el inicio:
-* **Seguridad y Configuración:** `usuarios`, `sesiones`, `config_comercio`, `tarjetas_tasas`, `cuentas_transferencia`.
-* **Catálogo e Inventario:** `categorias` (rubro/marca), `productos` (con `stock_mili`, `unidad_medida`, `permite_fraccion`, `ganancia_objetivo_bp`, `ultima_venta_ts`, `ultima_compra_ts`), `producto_codigos` (SKU interno + múltiples EAN-13), `productos_fts` (FTS5 trigram), `stock_movimientos`.
+* **Seguridad y Configuración:** `usuarios`, `sesiones`, `api_tokens`, `config_comercio`, `tarjetas_tasas`, `cuentas_transferencia`.
+* **Catálogo e Inventario:** `categorias` (rubro/marca), `productos` (con `stock_mili`, `unidad_medida`, `permite_fraccion`, `ganancia_objetivo_bp`, `ultima_venta_ts`, `ultima_compra_ts`), `producto_codigos` (SKU interno + múltiples EAN-13), `productos_fts` (FTS5 trigram), `stock_movimientos`, `ingesta_lotes` (auditoría *append-only* de lotes de ingesta).
 * **Operación Comercial:** `pedidos` (`terminal_lock_id`, `locked_at`), `pedido_items`, `caja_turnos`, `caja_movimientos`, `ventas` (`idempotency_key`, `requiere_factura_fiscal`, `nro_comprobante_fiscal`), `venta_items` (con `costo_unitario_snapshot_centavos`), `venta_pagos`, `devoluciones`, `comprobantes`.
 * **Cuentas Corrientes y Compras:** `clientes`, `cc_boletas` (`saldo_pendiente_centavos`), `cc_movimientos` (ledger `COBRO`/`REVERSION`), `proveedores`, `facturas_compra` (`tipo_comp`, `nro_comp`, `percepciones_centavos`, `saldo_pendiente_centavos`), `factura_compra_items` (`unidades_por_bulto`), `proveedor_pagos`.
 

@@ -6,6 +6,7 @@ pub mod compras;
 pub mod csv_bridge;
 pub mod dashboard;
 pub mod devoluciones;
+pub mod ingesta;
 pub mod money;
 pub mod pedidos;
 pub mod remarcador;

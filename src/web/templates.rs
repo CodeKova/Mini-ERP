@@ -103,6 +103,10 @@ impl TemplateEngine {
             "admin/backups.html",
             include_str!("../../templates/admin/backups.html"),
         )?;
+        env.add_template(
+            "admin/tokens.html",
+            include_str!("../../templates/admin/tokens.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -353,6 +357,25 @@ impl TemplateEngine {
             historial => historial,
             backup_dir => backup_dir,
             external_dir => external_dir
+        ))
+    }
+
+    pub fn render_admin_tokens(
+        &self,
+        username: &str,
+        rol: &str,
+        tokens: &[serde_json::Value],
+        nuevo_token: Option<&str>,
+        error_msg: Option<&str>,
+    ) -> Result<String, minijinja::Error> {
+        let tmpl = self.env.get_template("admin/tokens.html")?;
+        tmpl.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "tokens",
+            tokens => tokens,
+            nuevo_token => nuevo_token,
+            error_msg => error_msg
         ))
     }
 }

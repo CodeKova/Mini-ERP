@@ -1,3 +1,4 @@
+pub mod api_ingesta_steps;
 pub mod auth_steps;
 pub mod caja_steps;
 pub mod catalogo_steps;
@@ -151,6 +152,15 @@ pub struct ErpWorld {
     pub dash_periodos_resumen: Vec<Value>,
     pub dash_podados: Vec<String>,
     pub dash_rbac_statuses: Vec<StatusCode>,
+
+    // API Ingesta de datos y tokens
+    pub ingesta_token_id: Option<i64>,
+    pub ingesta_token_raw: Option<String>,
+    pub ingesta_token_panel_html: Option<String>,
+    pub ingesta_last_status: Option<StatusCode>,
+    pub ingesta_last_json: Option<Value>,
+    pub ingesta_idempotency_key: Option<String>,
+    pub ingesta_last_payload: Option<Value>,
 }
 
 impl ErpWorld {

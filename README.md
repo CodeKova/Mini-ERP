@@ -62,6 +62,10 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Rediseño operativo de las 5 áreas (`POS + FTS5/HID`, `Caja/Turnos/Arqueo Ciego`, `Compras/Proveedores`, `Cuentas Corrientes/Devoluciones` y `Remarcador Masivo/CSV`) con tablas compactas, `tabular-nums`, layout split en POS y Panel de Caja condicional según turno abierto.
   - Filtros MiniJinja (`ars`, `pct_bp`, `mili`) sobre `i64` y parseo decimal exacto en el borde HTTP con `rust_decimal` (preservando payloads enteros en APIs JSON).
   - Controlador `keyboard-first` compartido ([static/ui-shortcuts.js](static/ui-shortcuts.js)) inmune al lector USB HID, módulo interactivo de `Devolución` ([static/devoluciones.js](static/devoluciones.js) + `templates/caja/devoluciones.html`) y confirmaciones modales WCAG 2.2 AA con `hx-disabled-elt`.
+- **`api-ingesta-datos` (Completado y archivado):**
+  - Migración v9 ([migrations/0009_api_ingesta_y_tokens.sql](migrations/0009_api_ingesta_y_tokens.sql)) con tablas `api_tokens` e `ingesta_lotes` (*append-only* con `idempotency_key` UUIDv4 y `payload_hash` SHA-256).
+  - Endpoints JSON `POST /api/v1/ingesta/lote` y `GET /api/v1/ingesta/lotes/{idempotency_key}` (`crear_solo` / `upsert`, `dry-run` sobre `DbReader` con `query_only = ON`, tope `<= 1.000` filas / `<= 2 MiB`, cálculo opcional en cascada con redondeo Half-Up y reporte agregado de errores).
+  - API tokens `ADMIN` revocables (`Authorization: Bearer` con hash SHA-256), CLI `erp-mini token`, vista `/admin/tokens` y revocación automática en `reset-admin`.
 
 ---
 
@@ -109,7 +113,12 @@ cargo run -- backup
 # Con rutas explícitas:
 cargo run -- backup --dir ./data/backups --external-dir E:\backups-erp
 
-# 4. Compilar binario optimizado de release y verificar versión
+# 4. Gestionar API tokens ADMIN para ingesta local
+cargo run -- token create --username admin --nombre sync-proveedor --ttl-dias 30
+cargo run -- token list
+cargo run -- token revoke --id 1
+
+# 5. Compilar binario optimizado de release y verificar versión
 cargo build --release
 .\target\release\erp-mini.exe --version
 ```
@@ -145,6 +154,8 @@ cargo build --release
 - `GET /admin/codigos`, `POST /admin/productos/{id}/codigos`, `DELETE /admin/productos/{id}/codigos/{codigo_id}`: gestión administrativa de múltiples códigos de catálogo (`ADMIN`).
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
+- `POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`: ingesta estructurada de maestros por lotes JSON (`crear_solo` / `upsert`, `dry-run` e idempotencia auditable; `ADMIN` vía Bearer o cookie `erp_session`).
+- `GET/POST /admin/tokens`, `POST /admin/tokens/{id}/revocar`: gestión administrativa de API tokens revocables (`ADMIN`).
 
 ---
 
@@ -171,14 +182,14 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
-├── migrations/              # Migraciones SQL (0001_init.sql .. 0008_dashboard_alertas_y_backups.sql)
+├── migrations/              # Migraciones SQL (0001_init.sql .. 0009_api_ingesta_y_tokens.sql)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC
 │   ├── db/                  # Escritor único (BEGIN IMMEDIATE), pool RO y migraciones
 │   ├── domain/              # Primitivas exactas (Centavos, BasisPoints, MiliUnidades)
 │   ├── web/                 # Router Axum, handlers y plantillas MiniJinja
-│   ├── cli.rs               # Subcomandos serve, reset-admin y backup
+│   ├── cli.rs               # Subcomandos serve, reset-admin, backup y token
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
 ├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js, ui-shortcuts.js, devoluciones.js)
@@ -194,7 +205,7 @@ npx unchained doctor
 
 - **`INV-DB-01`:** SQLite `WAL` + `synchronous = FULL` + `foreign_keys = ON` + `FTS5` verificados *fail-fast* en arranque.
 - **`INV-DB-02`:** Un único proceso servidor con escritor único serializado (`BEGIN IMMEDIATE`) separado del pool de solo lectura (`PRAGMA query_only = ON`).
-- **`INV-DB-03`:** `idempotency_key` (`UNIQUE`) en toda operación monetaria (`ventas`, `devoluciones`, `cc_movimientos`, `facturas_compra`).
+- **`INV-DB-03`:** `idempotency_key` (`UNIQUE`) en toda operación monetaria (`ventas`, `devoluciones`, `cc_movimientos`, `facturas_compra`, `ingesta_lotes`).
 - **`INV-MONEY-01` / `INV-MONEY-02`:** Cero `f32`/`f64` en dinero, tasas o stock; redondeo a la centena siempre Half-Up (`MidpointAwayFromZero`).
 - **`INV-PERF-01`:** Desnormalización transaccional atómica para mantener alertas en `< 5 ms`.
 - **`INV-SEC-01`:** RBAC, topes de descuento y expiración de sesión validados en backend con `Argon2id`.

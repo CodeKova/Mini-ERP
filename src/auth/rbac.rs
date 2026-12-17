@@ -1,5 +1,5 @@
 use axum::extract::FromRequestParts;
-use axum::http::header::COOKIE;
+use axum::http::header::{AUTHORIZATION, COOKIE};
 use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use crate::db::{Database, DbError};
 
 use super::session::{validate_session, SESSION_COOKIE_NAME};
+use super::tokens::validate_api_token;
 use super::AuthError;
 
 /// Roles cerrados del sistema (`INV-SEC-01`).
@@ -65,6 +66,19 @@ pub trait HasDatabase {
     fn db(&self) -> &Database;
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ApiTokenId(pub i64);
+
+fn extract_bearer_token(parts: &Parts) -> Option<&str> {
+    let header = parts.headers.get(AUTHORIZATION)?.to_str().ok()?.trim();
+    let (scheme, token) = header.split_once(' ')?;
+    if scheme.eq_ignore_ascii_case("Bearer") {
+        Some(token.trim())
+    } else {
+        None
+    }
+}
+
 fn extract_session_cookie(parts: &Parts) -> Option<String> {
     let cookie_header = parts.headers.get(COOKIE)?.to_str().ok()?;
     for pair in cookie_header.split(';') {
@@ -83,6 +97,7 @@ fn auth_error_to_response(err: AuthError) -> Response {
         AuthError::Unauthorized | AuthError::InvalidCredentials => {
             (StatusCode::UNAUTHORIZED, "Sesión inválida o no autenticado").into_response()
         }
+        AuthError::InvalidInput(msg) => (StatusCode::BAD_REQUEST, msg).into_response(),
         AuthError::Forbidden => {
             (StatusCode::FORBIDDEN, "Acceso denegado para su rol").into_response()
         }
@@ -115,7 +130,7 @@ where
     Ok(user)
 }
 
-/// Extractor Axum que exige rol `ADMIN`.
+/// Extractor Axum que exige rol `ADMIN` (acepta `Authorization: Bearer <token>` o cookie `erp_session`).
 pub struct RequireAdmin(pub AuthenticatedUser);
 
 impl<S> FromRequestParts<S> for RequireAdmin
@@ -125,6 +140,16 @@ where
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        if let Some(raw_token) = extract_bearer_token(parts) {
+            let (user, token_id) = validate_api_token(state.db(), raw_token)
+                .await
+                .map_err(auth_error_to_response)?;
+            parts.extensions.insert(ApiTokenId(token_id));
+            return Ok(Self(user));
+        }
+        if parts.headers.contains_key(AUTHORIZATION) {
+            return Err(auth_error_to_response(AuthError::Unauthorized));
+        }
         require_area(parts, state, Area::Admin).await.map(Self)
     }
 }

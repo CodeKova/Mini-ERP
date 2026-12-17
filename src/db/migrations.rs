@@ -33,6 +33,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0008_dashboard_alertas_y_backups",
         include_str!("../../migrations/0008_dashboard_alertas_y_backups.sql"),
     ),
+    (
+        "0009_api_ingesta_y_tokens",
+        include_str!("../../migrations/0009_api_ingesta_y_tokens.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -435,6 +439,68 @@ mod tests {
                 let bid = conn.last_insert_rowid();
                 assert!(conn.execute("UPDATE backup_historial SET estado = 'FALLIDO' WHERE id = ?1", [bid]).is_err());
                 assert!(conn.execute("DELETE FROM backup_historial WHERE id = ?1", [bid]).is_err());
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn migracion_v9_crea_api_tokens_e_ingesta_lotes_append_only() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_v9.db");
+
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.reader()
+            .query_blocking(|conn| {
+                for table in ["api_tokens", "ingesta_lotes"] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                        [table],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta tabla {table}");
+                }
+                for idx in ["idx_api_tokens_usuario_id", "idx_ingesta_lotes_creado_ts"] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx}");
+                }
+                for trg in ["trg_ingesta_lotes_no_update", "trg_ingesta_lotes_no_delete"] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1)",
+                        [trg],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta trigger {trg}");
+                }
+                let count_v9: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0009_api_ingesta_y_tokens'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v9, 1);
+                Ok(())
+            })
+            .unwrap();
+
+        db.writer()
+            .execute_blocking(|conn| {
+                conn.execute(
+                    "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts) VALUES ('admin_v9', 'hash', 'ADMIN', 1, 100)",
+                    [],
+                )?;
+                let uid = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO ingesta_lotes (idempotency_key, payload_hash, modo, usuario_id, token_id, total_filas, resumen_json, creado_ts)
+                     VALUES ('11111111-1111-4111-8111-111111111111', 'abc', 'crear_solo', ?1, NULL, 1, '{}', 100)",
+                    [uid],
+                )?;
+                let lid = conn.last_insert_rowid();
+                assert!(conn.execute("UPDATE ingesta_lotes SET total_filas = 2 WHERE id = ?1", [lid]).is_err());
+                assert!(conn.execute("DELETE FROM ingesta_lotes WHERE id = ?1", [lid]).is_err());
                 Ok(())
             })
             .unwrap();

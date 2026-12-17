@@ -1,6 +1,9 @@
 use clap::Parser;
-use erp_mini::auth::session::reset_admin;
-use erp_mini::cli::{Cli, Commands};
+use erp_mini::auth::session::{now_unix_ts, reset_admin};
+use erp_mini::auth::tokens::{
+    create_api_token_by_username, list_api_tokens_by_username, revoke_api_token,
+};
+use erp_mini::cli::{Cli, Commands, TokenCommands};
 use erp_mini::config::Config;
 use erp_mini::db::backup_repo::{ejecutar_backup_321, BackupCoordinator, BackupOpciones};
 use erp_mini::db::dashboard_repo::evaluar_transiciones_estado;
@@ -57,6 +60,46 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 res.ventas_count
             );
         }
+        Commands::Token { action } => match action {
+            TokenCommands::Create {
+                username,
+                nombre,
+                ttl_dias,
+            } => {
+                let (info, raw_token) =
+                    create_api_token_by_username(&db, &username, &nombre, ttl_dias).await?;
+                println!(
+                    "Token creado: id={} usuario={} nombre={} prefix={} expira_ts={:?}",
+                    info.id, info.username, info.nombre, info.token_prefix, info.expira_ts
+                );
+                println!("SECRET (se muestra una única vez): {raw_token}");
+            }
+            TokenCommands::List { username } => {
+                let tokens = list_api_tokens_by_username(&db, username.as_deref()).await?;
+                let now = now_unix_ts();
+                for t in tokens {
+                    println!(
+                        "id={} usuario={} nombre={} prefix={} estado={} creado_ts={} expira_ts={:?} revocada_ts={:?}",
+                        t.id,
+                        t.username,
+                        t.nombre,
+                        t.token_prefix,
+                        t.estado(now),
+                        t.creado_ts,
+                        t.expira_ts,
+                        t.revocada_ts
+                    );
+                }
+            }
+            TokenCommands::Revoke { id } => {
+                let revoked = revoke_api_token(&db, id).await?;
+                if revoked {
+                    println!("Token id={id} revocado.");
+                } else {
+                    println!("Token id={id} no encontrado o ya estaba revocado.");
+                }
+            }
+        },
     }
 
     Ok(())

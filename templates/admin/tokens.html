@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import badge, btn %}
+{% block title %}API Tokens — ERP Mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel" aria-labelledby="tokens-title">
+    <header class="page-header">
+      <div>
+        <h1 id="tokens-title">API Tokens (Ingesta Local)</h1>
+        <p class="text-muted">Credenciales Bearer exclusivas de rol ADMIN con almacenamiento en hash SHA-256.</p>
+      </div>
+    </header>
+
+    {% if nuevo_token %}
+      <div class="card" role="status" aria-live="polite">
+        <h2>Token generado (se muestra una única vez)</h2>
+        <p>Copie este secreto ahora; no volverá a mostrarse en texto plano:</p>
+        <pre><code>{{ nuevo_token }}</code></pre>
+      </div>
+    {% endif %}
+
+    {% if error_msg %}
+      <div class="card" role="alert">
+        <p>{{ error_msg }}</p>
+      </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Emitir nuevo API token</h2>
+      <form method="post" action="/admin/tokens" class="form-grid">
+        <label for="token-nombre">Nombre identificador</label>
+        <input id="token-nombre" name="nombre" type="text" required maxlength="100" placeholder="ej. sync-proveedor">
+
+        <label for="token-ttl">Vigencia en días (opcional)</label>
+        <input id="token-ttl" name="ttl_dias" type="number" min="1" max="3650" placeholder="Sin vencimiento si se deja vacío">
+
+        {{ btn("Generar API Token", "primary", "submit") }}
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Tokens registrados</h2>
+      {% if tokens | length == 0 %}
+        <p class="text-muted">No hay API tokens emitidos todavía.</p>
+      {% else %}
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="num">ID</th>
+                <th>Nombre</th>
+                <th>Prefijo</th>
+                <th>Usuario</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for tok in tokens %}
+                <tr>
+                  <td class="num">{{ tok.id }}</td>
+                  <td>{{ tok.nombre }}</td>
+                  <td><code>{{ tok.token_prefix }}...</code></td>
+                  <td>{{ tok.username }}</td>
+                  <td>
+                    {% if tok.estado == "activo" %}
+                      {{ badge("activo", "success") }}
+                    {% elif tok.estado == "expirado" %}
+                      {{ badge("expirado", "warning") }}
+                    {% else %}
+                      {{ badge("revocado", "danger") }}
+                    {% endif %}
+                  </td>
+                  <td>
+                    {% if tok.estado == "activo" %}
+                      <form method="post" action="/admin/tokens/{{ tok.id }}/revocar">
+                        {{ btn("Revocar", "danger", "submit") }}
+                      </form>
+                    {% else %}
+                      <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
