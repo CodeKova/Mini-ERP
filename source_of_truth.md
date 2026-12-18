@@ -42,7 +42,7 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
   * Cálculos multiplicativos intermedios ejecutados exclusivamente con aritmética entera chequeada y **`rust_decimal`** (`checked_mul`/`checked_div`).
 * **`INV-MONEY-02` (Redondeo tradicional Half-Up):** Todo redondeo de precios de venta a la centena más cercana debe usar explícitamente **`RoundingStrategy::MidpointAwayFromZero`** (`4850 → 4900`, nunca redondeo bancario).
 * **`INV-PERF-01` (Desnormalización transaccional y presupuesto de cliente):** `productos.ultima_venta_ts`, `productos.ultima_compra_ts` y `saldo_pendiente_centavos` (en boletas CC y facturas de proveedores) se actualizan atómicamente dentro de cada transacción para mantener Dashboard y Alertas en `< 5 ms`. En el cliente se evita JS pesado para cuidar notebooks de 4 GB de RAM.
-* **`INV-SEC-01` (Validación en backend y RBAC):** Todo permiso de rol (`ADMIN`, `CAJA`, `VENDEDOR`), tope de descuento, `PIN` de supervisor y transición de estado se valida en el servidor con *timestamp* del servidor. Contraseñas y PIN hasheados con **Argon2id** (`argon2`), sesiones en tabla `sesiones` (token SHA-256) emitidas en cookies `HttpOnly`, `SameSite=Lax` (con `Secure` gobernado por `ERP_COOKIE_SECURE`), y API tokens revocables por usuario `ADMIN` (`Authorization: Bearer`, hash SHA-256 en `api_tokens`, revocados también por `erp-mini reset-admin`) para clientes locales automatizados.
+* **`INV-SEC-01` (Validación en backend y RBAC):** Todo permiso de rol (`ADMIN`, `CAJA`; el rol legado `VENDEDOR` se consolida en `CAJA` vía migración `0009` — ver [UI.md](UI.md)), tope de descuento, `PIN` de supervisor y transición de estado se valida en el servidor con *timestamp* del servidor. Contraseñas y PIN hasheados con **Argon2id** (`argon2`), sesiones en tabla `sesiones` (token SHA-256) emitidas en cookies `HttpOnly`, `SameSite=Lax` (con `Secure` gobernado por `ERP_COOKIE_SECURE`), y API tokens revocables por usuario `ADMIN` (`Authorization: Bearer`, hash SHA-256 en `api_tokens`, revocados también por `erp-mini reset-admin`) para clientes locales automatizados.
 
 ---
 
@@ -122,8 +122,17 @@ Esta sección sirve de insumo para `specs-workspace/roadmap.md` y planifica los 
 * Constancia opcional de entrega parcial en Cuentas Corrientes y exportación de resúmenes por WhatsApp/PDF.
 * Módulo opcional y desacoplado de facturación electrónica (ARCA WSFEv1) en caso de que el comercio decida abandonar su facturador externo.
 
+### Evolución v2.0 — UI "Blueprint Técnico" y RBAC `ADMIN`/`CAJA`
+
+El detalle de esta evolución vive en [UI.md](UI.md) y [specs-workspace/roadmap.md](specs-workspace/roadmap.md):
+
+* **`now`:** `rbac-solo-admin-y-caja`, `ui-blueprint-tokens-shell-y-login`, `ui-blueprint-terminal-cajero`, `ui-blueprint-consola-administrador`.
+* **`next`:** `ui-blueprint-compras-proveedores-remarcador`, `ui-blueprint-wcag-fallbacks-y-limpieza`, `admin-sistema-usuarios-caja-y-pin`.
+* **`future`:** `ui-blueprint-impresion-termica-y-telemetria-lan`.
+
 ### `Non-Goals` (Explícitamente Descartado — Evitar Sobreingeniería)
 * Emisión fiscal directa ARCA (WSFEv1/WSAA/CAEA/RG 5614/AGIP 169) o controladores fiscales en v1.
 * Contabilidad de partida doble completa, liquidación de sueldos o MRP/producción.
 * Integraciones API directas con bancos/Open Finance/POSNET o sincronización con e-commerce (Mercado Libre / Tiendanube).
 * Arquitectura multi-sucursal distribuida, microservicios, despliegue cloud/serverless, Docker/Kubernetes o motores experimentales (Limbo/Turso).
+* Impresión térmica directa ESC/POS desde el backend (TCP 9100 / cola raw, corte parcial `GS V`, pulso de cajón `ESC p`): fuera de alcance; las vistas HTML `@media print` (ticket 80mm / A4 vía diálogo del navegador) quedan habilitadas desde `ui-blueprint-terminal-cajero`.
