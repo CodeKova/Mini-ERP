@@ -28,10 +28,6 @@ impl TemplateEngine {
         )?;
         env.add_template("login.html", include_str!("../../templates/login.html"))?;
         env.add_template(
-            "dashboard_placeholder.html",
-            include_str!("../../templates/dashboard_placeholder.html"),
-        )?;
-        env.add_template(
             "caja/panel.html",
             include_str!("../../templates/caja/panel.html"),
         )?;
@@ -120,17 +116,6 @@ impl TemplateEngine {
 
     pub fn render_login(&self) -> Result<String, minijinja::Error> {
         self.env.get_template("login.html")?.render(context!())
-    }
-
-    pub fn render_panel(
-        &self,
-        area: &str,
-        username: &str,
-        rol: &str,
-    ) -> Result<String, minijinja::Error> {
-        self.env
-            .get_template("dashboard_placeholder.html")?
-            .render(context!(area => area, username => username, rol => rol))
     }
 
     pub fn render_caja_panel(

@@ -1044,3 +1044,261 @@ fn then_main_css_defines_clean_print_rules(_world: &mut ErpWorld) {
     assert!(css.contains("80mm"));
     assert!(css.contains("overscroll-behavior: contain"));
 }
+
+fn oklch_to_lin_srgb(l_pct: f64, c: f64, h_deg: f64) -> [f64; 3] {
+    let l_val = l_pct / 100.0;
+    let h = h_deg.to_radians();
+    let a = c * h.cos();
+    let b = c * h.sin();
+    let l_ = l_val + 0.396_337_777_4 * a + 0.215_803_757_3 * b;
+    let m_ = l_val - 0.105_561_345_8 * a - 0.063_854_172_8 * b;
+    let s_ = l_val - 0.089_484_177_5 * a - 1.291_485_548_0 * b;
+    let l = l_ * l_ * l_;
+    let m = m_ * m_ * m_;
+    let s = s_ * s_ * s_;
+    let r = (4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s).clamp(0.0, 1.0);
+    let g = (-1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s).clamp(0.0, 1.0);
+    let bl = (-0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701_0 * s).clamp(0.0, 1.0);
+    [r, g, bl]
+}
+
+fn hex_to_lin_srgb(hex: &str) -> [f64; 3] {
+    let raw = hex.trim().trim_start_matches('#');
+    let n = u32::from_str_radix(raw, 16).expect("hex válido");
+    let channels = [
+        ((n >> 16) & 0xFF) as f64 / 255.0,
+        ((n >> 8) & 0xFF) as f64 / 255.0,
+        (n & 0xFF) as f64 / 255.0,
+    ];
+    channels.map(|c| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
+
+fn relative_luminance([r, g, b]: [f64; 3]) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+fn contrast_ratio(c1: [f64; 3], c2: [f64; 3]) -> f64 {
+    let l1 = relative_luminance(c1);
+    let l2 = relative_luminance(c2);
+    (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
+}
+
+fn parse_oklch_tuple(expr: &str) -> [f64; 3] {
+    let inner = expr
+        .trim()
+        .strip_prefix("oklch(")
+        .and_then(|s| s.strip_suffix(')'))
+        .expect("oklch(...)");
+    let base = inner.split('/').next().expect("oklch base").trim();
+    let parts: Vec<&str> = base.split_whitespace().collect();
+    assert_eq!(parts.len(), 3, "oklch inválido: {expr}");
+    let l_pct: f64 = parts[0].trim_end_matches('%').parse().expect("L%");
+    let c: f64 = parts[1].parse().expect("C");
+    let h: f64 = parts[2].parse().expect("H");
+    oklch_to_lin_srgb(l_pct, c, h)
+}
+
+type TokenPalette = std::collections::HashMap<String, [f64; 3]>;
+
+struct ThemePalettes {
+    oklch_light: TokenPalette,
+    oklch_dark: TokenPalette,
+    hex_light: TokenPalette,
+    hex_dark: TokenPalette,
+}
+
+fn extract_theme_tokens(css: &str) -> ThemePalettes {
+    let mut oklch_light = TokenPalette::new();
+    let mut oklch_dark = TokenPalette::new();
+    for line in css.lines() {
+        let trimmed = line.trim();
+        if let Some((name, rest)) = trimmed.split_once(':') {
+            if name.starts_with("--") && rest.contains("light-dark(") && rest.contains("oklch(") {
+                let start = rest.find("light-dark(").expect("light-dark") + "light-dark(".len();
+                let end = rest.rfind(')').expect("closing )");
+                let body = &rest[start..end];
+                if let Some((first, second)) = body.split_once("),") {
+                    let first_oklch = format!("{first})");
+                    let second_oklch = second.trim();
+                    if first_oklch.starts_with("oklch(") && second_oklch.starts_with("oklch(") {
+                        oklch_light.insert(name.trim().to_string(), parse_oklch_tuple(&first_oklch));
+                        oklch_dark.insert(name.trim().to_string(), parse_oklch_tuple(second_oklch));
+                    }
+                }
+            }
+        }
+    }
+
+    let supports_start = css
+        .find("@supports not (color: light-dark(white, black))")
+        .expect("@supports not light-dark");
+    let supports_block = &css[supports_start..];
+    let dark_media_idx = supports_block
+        .find("@media (prefers-color-scheme: dark)")
+        .expect("@media dark");
+    let has_dark_idx = supports_block
+        .find(":root:has(")
+        .expect(":root:has dark");
+
+    let parse_hex_block = |slice: &str| {
+        let mut map = TokenPalette::new();
+        for line in slice.lines() {
+            let trimmed = line.trim();
+            if let Some((name, rest)) = trimmed.split_once(':') {
+                let val = rest.trim().trim_end_matches(';').trim();
+                if name.starts_with("--") && val.starts_with('#') && val.len() == 7 {
+                    map.insert(name.trim().to_string(), hex_to_lin_srgb(val));
+                }
+            }
+        }
+        map
+    };
+
+    let hex_light = parse_hex_block(&supports_block[..dark_media_idx]);
+    let hex_dark = parse_hex_block(&supports_block[dark_media_idx..has_dark_idx]);
+    ThemePalettes {
+        oklch_light,
+        oklch_dark,
+        hex_light,
+        hex_dark,
+    }
+}
+
+#[then("todos los tokens de texto alcanzan contraste mínimo de 4.5 a 1 en ambos temas")]
+fn then_text_tokens_meet_wcag_aa(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    let palettes = extract_theme_tokens(css);
+    let text_pairs = [
+        ("--ink-primary", "--bg-canvas"),
+        ("--ink-primary", "--bg-surface"),
+        ("--ink-primary", "--bg-subtle"),
+        ("--ink-secondary", "--bg-canvas"),
+        ("--ink-secondary", "--bg-surface"),
+        ("--ink-secondary", "--bg-subtle"),
+        ("--ink-muted", "--bg-canvas"),
+        ("--ink-muted", "--bg-surface"),
+        ("--ink-muted", "--bg-subtle"),
+        ("--cobalt-fg", "--cobalt"),
+        ("--emerald-fg", "--emerald"),
+        ("--coral-fg", "--coral"),
+    ];
+    for (label, map) in [
+        ("OKLCH Light", &palettes.oklch_light),
+        ("OKLCH Dark", &palettes.oklch_dark),
+        ("HEX Light", &palettes.hex_light),
+        ("HEX Dark", &palettes.hex_dark),
+    ] {
+        for (fg, bg) in text_pairs {
+            let ratio = contrast_ratio(map[fg], map[bg]);
+            assert!(
+                ratio >= 4.5,
+                "{label}: {fg} sobre {bg} tiene contraste {ratio:.2}:1 (< 4.5:1)"
+            );
+        }
+    }
+}
+
+#[then("los tokens de estado alcanzan contraste mínimo de 3 a 1 para elementos visuales")]
+fn then_status_tokens_meet_wcag_ui(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    let palettes = extract_theme_tokens(css);
+    let status_tokens = ["--cobalt", "--emerald", "--amber", "--coral"];
+    for (label, map) in [
+        ("OKLCH Light", &palettes.oklch_light),
+        ("OKLCH Dark", &palettes.oklch_dark),
+        ("HEX Light", &palettes.hex_light),
+        ("HEX Dark", &palettes.hex_dark),
+    ] {
+        for tok in status_tokens {
+            let ratio = contrast_ratio(map[tok], map["--bg-surface"]);
+            assert!(
+                ratio >= 3.0,
+                "{label}: {tok} sobre --bg-surface tiene contraste {ratio:.2}:1 (< 3.0:1)"
+            );
+        }
+    }
+}
+
+#[then("los bordes de interfaz alcanzan contraste mínimo de 3 a 1 en ambos temas")]
+fn then_ui_borders_meet_wcag_contrast(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    let palettes = extract_theme_tokens(css);
+    for (label, map) in [
+        ("OKLCH Light", &palettes.oklch_light),
+        ("OKLCH Dark", &palettes.oklch_dark),
+        ("HEX Light", &palettes.hex_light),
+        ("HEX Dark", &palettes.hex_dark),
+    ] {
+        for bg in ["--bg-surface", "--bg-canvas"] {
+            let ratio = contrast_ratio(map["--border-strong"], map[bg]);
+            assert!(
+                ratio >= 3.0,
+                "{label}: --border-strong sobre {bg} tiene contraste {ratio:.2}:1 (< 3.0:1)"
+            );
+        }
+    }
+}
+
+#[then("las mezclas cromáticas con neutros evitan interpolación oklch inestable")]
+fn then_color_mix_avoids_oklch(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(
+        !css.contains("color-mix(in oklch"),
+        "se encontró color-mix(in oklch) en static/app.css"
+    );
+    assert!(css.contains("color-mix(in oklab"));
+}
+
+#[then("la hoja de estilos declara soporte para modo de colores forzados")]
+fn then_main_css_declares_forced_colors(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(css.contains("@media (forced-colors: active)"));
+    assert!(css.contains("Canvas"));
+    assert!(css.contains("CanvasText"));
+    assert!(css.contains("Highlight"));
+    assert!(css.contains("ButtonText"));
+}
+
+#[then("la hoja de estilos respeta la preferencia de movimiento reducido")]
+fn then_main_css_respects_reduced_motion(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(css.contains("@media (prefers-reduced-motion: reduce)"));
+}
+
+#[then("la hoja de estilos garantiza indicador de foco visible para navegación por teclado")]
+fn then_main_css_guarantees_focus_visible(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(css.contains(":focus-visible"));
+    assert!(css.contains("outline:"));
+}
+
+#[then("la vista expone idioma declarado con enlace para saltar contenido")]
+fn then_view_exposes_lang_and_skip_link(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<html lang="es-AR">"#));
+    assert!(html.contains(r#"class="skip-link""#));
+    assert!(html.contains(r##"href="#main-content""##));
+}
+
+#[then("la vista expone región principal enfocable")]
+fn then_view_exposes_focusable_main(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<main id="main-content" class="app-main" tabindex="-1">"#));
+}
+
+#[then("el catálogo de plantillas omite vistas placeholder heredadas de la etapa previa a Blueprint")]
+fn then_templates_omit_legacy_placeholders(_world: &mut ErpWorld) {
+    assert!(
+        !std::path::Path::new("templates/dashboard_placeholder.html").exists(),
+        "templates/dashboard_placeholder.html no debería existir"
+    );
+    let templates_rs = std::fs::read_to_string("src/web/templates.rs").expect("leer templates.rs");
+    assert!(!templates_rs.contains("dashboard_placeholder.html"));
+    assert!(!templates_rs.contains("render_panel("));
+}

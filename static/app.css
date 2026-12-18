@@ -121,34 +121,34 @@
     /* Textos de alto contraste WCAG 2.2 AA/AAA */
     --ink-primary: light-dark(oklch(21% 0.025 252), oklch(94.5% 0.01 245));
     --ink-secondary: light-dark(oklch(43% 0.022 252), oklch(75% 0.016 245));
-    --ink-muted: light-dark(oklch(53% 0.018 252), oklch(64% 0.016 245));
+    --ink-muted: light-dark(oklch(50% 0.018 252), oklch(64% 0.016 245));
 
-    /* Bordes técnicos de 1px */
+    /* Bordes técnicos de 1px (border-strong >= 3:1 WCAG 1.4.11) */
     --border-subtle: light-dark(oklch(85.5% 0.014 248), oklch(32% 0.028 252));
-    --border-strong: light-dark(oklch(72% 0.022 250), oklch(45% 0.035 252));
+    --border-strong: light-dark(oklch(60% 0.022 250), oklch(52% 0.035 252));
 
     /* Acento Primario: Azul Cianotipo / Cobalto */
     --cobalt: light-dark(oklch(46% 0.17 252), oklch(71% 0.15 245));
     --cobalt-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 252));
-    --cobalt-soft: color-mix(in oklch, var(--cobalt) 11%, var(--bg-surface));
-    --cobalt-border: color-mix(in oklch, var(--cobalt) 42%, var(--border-subtle));
+    --cobalt-soft: color-mix(in oklab, var(--cobalt) 11%, var(--bg-surface));
+    --cobalt-border: color-mix(in oklab, var(--cobalt) 42%, var(--border-subtle));
 
     /* Esmeralda Técnico */
     --emerald: light-dark(oklch(50% 0.15 158), oklch(74% 0.15 158));
     --emerald-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 158));
-    --emerald-soft: color-mix(in oklch, var(--emerald) 12%, var(--bg-surface));
-    --emerald-border: color-mix(in oklch, var(--emerald) 44%, var(--border-subtle));
+    --emerald-soft: color-mix(in oklab, var(--emerald) 12%, var(--bg-surface));
+    --emerald-border: color-mix(in oklab, var(--emerald) 44%, var(--border-subtle));
 
     /* Ámbar Calibrado */
-    --amber: light-dark(oklch(58% 0.16 70), oklch(79% 0.15 74));
-    --amber-soft: color-mix(in oklch, var(--amber) 14%, var(--bg-surface));
-    --amber-border: color-mix(in oklch, var(--amber) 48%, var(--border-subtle));
+    --amber: light-dark(oklch(54% 0.16 70), oklch(79% 0.15 74));
+    --amber-soft: color-mix(in oklab, var(--amber) 14%, var(--bg-surface));
+    --amber-border: color-mix(in oklab, var(--amber) 48%, var(--border-subtle));
 
     /* Coral Alerta */
     --coral: light-dark(oklch(52% 0.19 25), oklch(71% 0.18 25));
     --coral-fg: light-dark(oklch(99% 0 0), oklch(15% 0.02 25));
-    --coral-soft: color-mix(in oklch, var(--coral) 13%, var(--bg-surface));
-    --coral-border: color-mix(in oklch, var(--coral) 50%, var(--border-subtle));
+    --coral-soft: color-mix(in oklab, var(--coral) 13%, var(--bg-surface));
+    --coral-border: color-mix(in oklab, var(--coral) 50%, var(--border-subtle));
 
     --radius-sm: 4px;
     --radius-md: 7px;
@@ -167,7 +167,7 @@
       --ink-secondary: #435068;
       --ink-muted: #5d6c85;
       --border-subtle: #cdd7e5;
-      --border-strong: #9fb0c8;
+      --border-strong: #7b8da8;
       --cobalt: #1d5bd6;
       --cobalt-fg: #ffffff;
       --cobalt-soft: #eaf1fd;
@@ -196,7 +196,7 @@
         --ink-secondary: #afc0d8;
         --ink-muted: #8a9cb8;
         --border-subtle: #2b3a54;
-        --border-strong: #43597d;
+        --border-strong: #5d769e;
         --cobalt: #6aa4ff;
         --cobalt-fg: #0b1220;
         --cobalt-soft: #1a2d4c;
@@ -226,7 +226,7 @@
       --ink-secondary: #afc0d8;
       --ink-muted: #8a9cb8;
       --border-subtle: #2b3a54;
-      --border-strong: #43597d;
+      --border-strong: #5d769e;
       --cobalt: #6aa4ff;
       --cobalt-fg: #0b1220;
       --cobalt-soft: #1a2d4c;
@@ -498,7 +498,7 @@
     gap: 0.65rem;
     padding: 0.6rem 1.15rem;
     flex-wrap: wrap;
-    background: color-mix(in oklch, var(--bg-surface) 86%, transparent);
+    background: color-mix(in oklab, var(--bg-surface) 86%, transparent);
     backdrop-filter: blur(5px);
   }
 
@@ -696,7 +696,7 @@
     color: var(--cobalt-fg);
 
     &:hover:not(:disabled) {
-      background-color: color-mix(in oklch, var(--cobalt) 88%, black);
+      background-color: color-mix(in oklab, var(--cobalt) 88%, black);
     }
   }
 
@@ -1259,6 +1259,55 @@
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .btn,
+    .btn--primary,
+    .btn--emerald,
+    .btn--coral,
+    .btn--ghost,
+    button {
+      border: 1px solid ButtonText;
+      background-color: ButtonFace;
+      color: ButtonText;
+      forced-color-adjust: auto;
+    }
+
+    input,
+    select,
+    textarea {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+      color: CanvasText;
+    }
+
+    .badge {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+      color: CanvasText;
+    }
+
+    .shell-nav-link[aria-current="page"],
+    .sidebar-link[aria-current="page"] {
+      border: 2px solid Highlight;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+
+    dialog,
+    [popover],
+    .card,
+    .panel {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+      color: CanvasText;
     }
   }
 }
