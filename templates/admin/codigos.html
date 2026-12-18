@@ -1,23 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Códigos de Catálogo — erp-mini{% endblock %}
+{% block title %}Catálogo y Códigos — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="codigos-title">
     <header class="panel-head page-header">
       <div>
-        <h1 id="codigos-title" class="panel-title">Códigos de Catálogo</h1>
+        <h1 id="codigos-title" class="panel-title">Catálogo y Códigos en Tiempo Real</h1>
         <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+      </div>
+      <div>
+        <button type="button" class="btn btn-primary btn-touch" data-modal-open="dlg-alta-producto">
+          + Nuevo producto
+        </button>
       </div>
     </header>
 
     <div class="panel-body">
-      <form method="get" action="/admin/codigos" class="form-grid">
-        <div class="field">
-          <label for="admin-codigos-filtro">Filtrar por nombre o código</label>
-          <input id="admin-codigos-filtro" type="text" name="q" value="{{ filtro }}" data-shortcut-f2 placeholder="Ej: Caño, CAN-20, 779...">
-        </div>
-        <button type="submit" class="btn btn-secondary">Buscar</button>
-      </form>
+      <search>
+        <form method="get"
+              action="/admin/codigos"
+              hx-get="/admin/codigos"
+              hx-trigger="input changed delay:250ms from:#admin-codigos-filtro, search from:#admin-codigos-filtro, submit"
+              hx-target="#admin-codigos-tbody"
+              hx-swap="innerHTML"
+              class="form-grid">
+          <div class="field">
+            <label for="admin-codigos-filtro">Filtrar por nombre o código</label>
+            <input id="admin-codigos-filtro"
+                   type="search"
+                   name="q"
+                   value="{{ filtro }}"
+                   data-shortcut-f2
+                   autocomplete="off"
+                   placeholder="Ej: Caño, CAN-20, 779...">
+          </div>
+          <button type="submit" class="btn btn-secondary">Buscar</button>
+        </form>
+      </search>
       <div class="kbd-legend" aria-label="Atajos de teclado">
         <span><kbd>F2</kbd> Filtrar</span>
         <span><kbd>Esc</kbd> Cerrar diálogo</span>
@@ -27,67 +46,23 @@
     <div id="admin-codigos-feedback" class="alert-region" aria-live="polite"></div>
 
     <div class="panel-body">
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="codigos-title">
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="codigos-table-caption">
         <table class="tech-table data-table data-table--compact">
+          <caption id="codigos-table-caption" class="sr-only">Listado administrativo de productos y códigos asociados</caption>
           <thead>
             <tr>
               <th scope="col" class="num">ID</th>
               <th scope="col">Producto</th>
+              <th scope="col" class="num">Precio</th>
+              <th scope="col">Modalidad</th>
+              <th scope="col" class="num">Stock</th>
               <th scope="col">Estado</th>
               <th scope="col">Códigos Asociados</th>
-              <th scope="col">Asociar Nuevo Código</th>
+              <th scope="col">Acciones</th>
             </tr>
           </thead>
-          <tbody>
-            {% for p in productos %}
-            <tr>
-              <td class="num">#{{ p.id }}</td>
-              <th scope="row">{{ p.nombre }}</th>
-              <td>
-                {% if p.activo %}
-                  <span class="badge badge--emerald">Activo</span>
-                {% else %}
-                  <span class="badge badge--coral">Inactivo</span>
-                {% endif %}
-              </td>
-              <td>
-                {% if p.codigos %}
-                  <ul class="codigo-list">
-                    {% for c in p.codigos %}
-                    <li>
-                      <span class="mono num">{{ c.codigo }}</span>
-                      <span class="badge">{{ c.tipo }}</span>
-                      <button type="button"
-                              class="btn btn--sm btn-danger btn-touch"
-                              data-modal-open="dlg-eliminar-codigo"
-                              data-action-url="/admin/productos/{{ p.id }}/codigos/{{ c.id }}/eliminar"
-                              data-target-label="{{ c.codigo }} ({{ c.tipo }}) de {{ p.nombre }}">
-                        Eliminar
-                      </button>
-                    </li>
-                    {% endfor %}
-                  </ul>
-                {% else %}
-                  <span class="empty-state">Sin códigos</span>
-                {% endif %}
-              </td>
-              <td>
-                <form method="post" action="/admin/productos/{{ p.id }}/codigos" hx-post="/admin/productos/{{ p.id }}/codigos" hx-target="#admin-codigos-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="form-grid">
-                  <input type="text" name="codigo" placeholder="Código" maxlength="64" required>
-                  <select name="tipo" aria-label="Tipo de código">
-                    <option value="SKU">SKU</option>
-                    <option value="EAN13">EAN13</option>
-                    <option value="OTRO">OTRO</option>
-                  </select>
-                  <button type="submit" class="btn btn-primary btn-touch">Asociar</button>
-                </form>
-              </td>
-            </tr>
-            {% else %}
-            <tr>
-              <td colspan="5" class="empty-state">No hay productos registrados.</td>
-            </tr>
-            {% endfor %}
+          <tbody id="admin-codigos-tbody">
+            {% include "admin/_codigos_tabla.html" %}
           </tbody>
         </table>
       </div>
@@ -95,18 +70,196 @@
   </section>
 </div>
 
-<dialog id="dlg-eliminar-codigo" class="modal" aria-labelledby="dlg-eliminar-codigo-title">
-  <form method="post" action="/admin/productos/0/codigos/0/eliminar" hx-post="/admin/productos/0/codigos/0/eliminar" hx-target="#admin-codigos-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+<dialog id="dlg-alta-producto" class="modal" aria-labelledby="dlg-alta-producto-title">
+  <form method="post"
+        action="/admin/productos"
+        hx-post="/admin/productos"
+        hx-target="#admin-codigos-tbody"
+        hx-swap="afterbegin"
+        hx-disabled-elt="find button[type='submit']">
     <div class="modal-header dlg-head">
-      <h2 id="dlg-eliminar-codigo-title">Confirmar eliminación de código asociado</h2>
+      <h2 id="dlg-alta-producto-title">Alta rápida de producto</h2>
+    </div>
+    <div class="modal-body dlg-body form-grid">
+      <div class="field">
+        <label for="alta-nombre">Nombre</label>
+        <input id="alta-nombre" type="text" name="nombre" required maxlength="160" autofocus>
+      </div>
+      <div class="field">
+        <label for="alta-precio">Precio ($ ARS)</label>
+        <input id="alta-precio" type="text" name="precio" inputmode="decimal" required placeholder="Ej: 4000,00">
+      </div>
+      <div class="field">
+        <label for="alta-modalidad">Modalidad</label>
+        <select id="alta-modalidad" name="modalidad">
+          <option value="UN">Por Unidad (UN)</option>
+          <option value="Por peso g">Por peso g</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="alta-stock">Stock inicial (UN o g)</label>
+        <input id="alta-stock" type="text" name="stock" inputmode="decimal" value="0">
+      </div>
+      <div class="field">
+        <label for="alta-stock-min">Stock mínimo (UN o g)</label>
+        <input id="alta-stock-min" type="text" name="stock_minimo" inputmode="decimal" value="0">
+      </div>
+      <div class="field">
+        <label for="alta-rubro">Rubro</label>
+        <select id="alta-rubro" name="rubro_id">
+          <option value="">Sin rubro</option>
+          {% for r in rubros %}
+          <option value="{{ r.id }}">{{ r.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="alta-marca">Marca</label>
+        <select id="alta-marca" name="marca_id">
+          <option value="">Sin marca</option>
+          {% for m in marcas %}
+          <option value="{{ m.id }}">{{ m.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="alta-codigo">Código inicial (opcional)</label>
+        <input id="alta-codigo" type="text" name="codigo" maxlength="64" placeholder="SKU o EAN-13">
+      </div>
+      <div class="field">
+        <label for="alta-tipo-codigo">Tipo de código</label>
+        <select id="alta-tipo-codigo" name="tipo_codigo">
+          <option value="SKU">SKU</option>
+          <option value="EAN13">EAN13</option>
+          <option value="OTRO">OTRO</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-alta-producto">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Guardar producto</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-editar-producto" class="modal" aria-labelledby="dlg-editar-producto-title">
+  <form method="post"
+        action="/admin/productos/0/actualizar"
+        hx-post="/admin/productos/0/actualizar"
+        hx-target="#producto-row-0"
+        hx-swap="outerHTML"
+        hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-editar-producto-title">Editar características del producto</h2>
+    </div>
+    <div class="modal-body dlg-body form-grid">
+      <div class="field">
+        <label for="edit-nombre">Nombre</label>
+        <input id="edit-nombre" type="text" name="nombre" required maxlength="160" autofocus>
+      </div>
+      <div class="field">
+        <label for="edit-precio">Precio ($ ARS)</label>
+        <input id="edit-precio" type="text" name="precio" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="edit-modalidad">Modalidad</label>
+        <select id="edit-modalidad" name="modalidad">
+          <option value="UN">Por Unidad (UN)</option>
+          <option value="Por peso g">Por peso g</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-stock">Stock actual (UN o g)</label>
+        <input id="edit-stock" type="text" name="stock" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="edit-stock-min">Stock mínimo (UN o g)</label>
+        <input id="edit-stock-min" type="text" name="stock_minimo" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="edit-rubro">Rubro</label>
+        <select id="edit-rubro" name="rubro_id">
+          <option value="">Sin rubro</option>
+          {% for r in rubros %}
+          <option value="{{ r.id }}">{{ r.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-marca">Marca</label>
+        <select id="edit-marca" name="marca_id">
+          <option value="">Sin marca</option>
+          {% for m in marcas %}
+          <option value="{{ m.id }}">{{ m.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="edit-activo">Estado</label>
+        <select id="edit-activo" name="activo">
+          <option value="true">Activo</option>
+          <option value="false">Inactivo</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-editar-producto">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Guardar cambios</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-editar-codigo" class="modal" aria-labelledby="dlg-editar-codigo-title">
+  <form method="post"
+        action="/admin/productos/0/codigos/0/editar"
+        hx-post="/admin/productos/0/codigos/0/editar"
+        hx-target="#producto-row-0"
+        hx-swap="outerHTML"
+        hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-editar-codigo-title">Editar código asociado</h2>
+    </div>
+    <div class="modal-body dlg-body form-grid">
+      <p>Editando código de <strong data-modal-target-label>producto</strong>.</p>
+      <div class="field">
+        <label for="edit-codigo-valor">Código</label>
+        <input id="edit-codigo-valor" type="text" name="codigo" maxlength="64" required autofocus>
+      </div>
+      <div class="field">
+        <label for="edit-codigo-tipo">Tipo</label>
+        <select id="edit-codigo-tipo" name="tipo">
+          <option value="SKU">SKU</option>
+          <option value="EAN13">EAN13</option>
+          <option value="OTRO">OTRO</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-editar-codigo">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Guardar código</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-eliminar-codigo" class="modal" aria-labelledby="dlg-eliminar-codigo-title">
+  <form method="post"
+        action="/admin/productos/0/codigos/0/eliminar"
+        hx-post="/admin/productos/0/codigos/0/eliminar"
+        hx-target="#producto-row-0"
+        hx-swap="outerHTML"
+        hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-eliminar-codigo-title">Confirmar desvinculación de código asociado</h2>
     </div>
     <div class="modal-body dlg-body">
       <p>¿Confirmás desvincular el código <strong data-modal-target-label>seleccionado</strong>? El producto dejará de responder a este código en el mostrador POS.</p>
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-ghost" data-modal-close="dlg-eliminar-codigo">Cancelar</button>
-      <button type="submit" class="btn btn-danger" hx-disabled-elt="this">Confirmar eliminación</button>
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-eliminar-codigo" autofocus>Cancelar</button>
+      <button type="submit" class="btn btn-danger" hx-disabled-elt="this">Confirmar desvinculación</button>
     </div>
   </form>
 </dialog>
+
+<script src="/static/catalogo-admin.js" defer></script>
 {% endblock %}

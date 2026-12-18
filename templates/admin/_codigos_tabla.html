@@ -1,0 +1,7 @@
+{% for p in productos %}
+  {% include "admin/_codigos_row.html" %}
+{% else %}
+<tr>
+  <td colspan="8" class="empty-state">No hay productos registrados para el filtro actual.</td>
+</tr>
+{% endfor %}

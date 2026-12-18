@@ -155,7 +155,7 @@ cargo build --release
 - `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
 - `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).
 - `GET /pos/productos/buscar`, `GET /pos/productos/codigo/{codigo}`: búsqueda FTS5 trigram y lookup exacto de productos activos (`ADMIN`, `CAJA`).
-- `GET /admin/codigos`, `POST /admin/productos/{id}/codigos`, `DELETE /admin/productos/{id}/codigos/{codigo_id}`: gestión administrativa de múltiples códigos de catálogo (`ADMIN`).
+- `GET /admin/codigos`, `POST /admin/productos`, `POST /admin/productos/{id}/actualizar`, `POST /admin/productos/{id}/codigos`, `POST /admin/productos/{id}/codigos/{codigo_id}/editar`, `DELETE /admin/productos/{id}/codigos/{codigo_id}`: panel en tiempo real `/admin/codigos` (búsqueda en vivo, alta rápida, edición de características y gestión de múltiples códigos) (`ADMIN`).
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
 - `POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`: ingesta estructurada de maestros por lotes JSON (`crear_solo` / `upsert`, `dry-run` e idempotencia auditable; `ADMIN` vía Bearer o cookie `erp_session`).
@@ -198,7 +198,7 @@ npx unchained doctor
 │   ├── cli.rs               # Subcomandos serve, reset-admin, backup y token
 │   ├── config.rs            # Configuración por variables de entorno
 │   └── main.rs              # Punto de entrada del binario erp-mini
-├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js, ui-shortcuts.js, devoluciones.js)
+├── static/                  # Activos locales sin CDN (app.css, fonts/*.woff2, htmx.min.js, pedidos-pos.js, compras.js, busqueda-hid.js, ui-shortcuts.js, devoluciones.js, catalogo-admin.js)
 ├── templates/               # Plantillas HTML MiniJinja (base, shell, macros, login y vistas)
 ├── tests/                   # Harness BDD cucumber-rs (tests/bdd.rs y tests/steps/)
 ├── AGENTS.md                # Guía operativa y gobernanza Unchained
