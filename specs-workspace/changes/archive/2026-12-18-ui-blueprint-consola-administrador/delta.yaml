@@ -1,0 +1,146 @@
+schema_version: "2.0"
+change_id: "ui-blueprint-consola-administrador"
+horizon: "now"
+must_be_true:
+  - "GET /admin/sistema y POST /admin/sistema/sesiones/{id}/revocar exigen rol ADMIN (403 para CAJA)"
+  - "La revocación de sesión exige PIN Supervisor Argon2id, bloquea auto-revocación (409) y registra auditoría atómica"
+  - "GET /admin/sistema expone las 6 invariantes read-only, variables ERP_* sanitizadas desde lista blanca y sesiones sin token_hash"
+  - "Vistas /admin/panel, /admin/alertas, /admin/backups, /admin/codigos y /admin/sistema usan gramática Blueprint Técnico y <dialog> para acciones sensibles"
+  - "cargo test, cargo clippy y npx unchained check-invariants en verde"
+impact_map:
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "Las vistas de la Consola ADMIN se renderizan bajo el App Shell Blueprint"
+    test_globs:
+      - "templates/partials/shell.html"
+      - "templates/admin/*.html"
+      - "tests/steps/web_ui_steps.rs"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "Las vistas administrativas protegen acciones sensibles con diálogo de confirmación accesible"
+    test_globs:
+      - "templates/admin/backups.html"
+      - "templates/admin/alertas.html"
+      - "templates/admin/codigos.html"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "El administrador consulta el monitor de sistema con invariantes y variables ERP_* sanitizadas"
+    test_globs:
+      - "src/web/sistema_routes.rs"
+      - "src/db/sistema_repo.rs"
+      - "templates/admin/sistema.html"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "Un usuario con rol CAJA tiene vedado el acceso al monitor y revocación de sistema"
+    test_globs:
+      - "src/web/sistema_routes.rs"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "El administrador revoca una sesión activa ajena con PIN Supervisor válido y auditoría"
+    test_globs:
+      - "migrations/0011_admin_sistema_auditoria.sql"
+      - "src/db/sistema_repo.rs"
+      - "src/web/sistema_routes.rs"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "La revocación con PIN Supervisor inválido es rechazada sin mutar estado"
+    test_globs:
+      - "src/web/sistema_routes.rs"
+      - "tests/steps/admin_sistema_steps.rs"
+  - source: "features/ui-blueprint-consola-administrador.feature"
+    scenario: "La auto-revocación de la propia sesión administrativa es rechazada por conflicto"
+    test_globs:
+      - "src/web/sistema_routes.rs"
+      - "tests/steps/admin_sistema_steps.rs"
+targets:
+  - file: "specs-workspace/specs/ui-blueprint-consola-administrador.feature"
+    base_sha256: null
+    expected_scenario_delta: 7
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |
+          Feature: Consola de Administrador Blueprint Técnico y Monitor de Sistema
+
+            Rule: La Consola ADMIN aplica la gramática Blueprint Técnico en todas sus vistas sin dependencias externas
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario Outline: Las vistas de la Consola ADMIN se renderizan bajo el App Shell Blueprint
+                Given un usuario autenticado con rol "ADMIN"
+                When solicita la vista de "<vista>"
+                Then el App Shell de administrador expone barra lateral colapsable
+                And el App Shell incluye cabecera superior con conmutador de tema
+                And la navegación del App Shell incluye acceso a Sistema
+                And el enlace del módulo actual marca estado activo accesible
+                And la vista aplica la gramática Blueprint Técnico con tablas responsivas
+                And la vista muestra cifras con tipografía tabular
+
+                Examples:
+                  | vista           |
+                  | Panel Gerencial |
+                  | Alertas         |
+                  | Backups 3-2-1   |
+                  | Códigos         |
+                  | Sistema         |
+
+            Rule: Las acciones sensibles administrativas exigen confirmación explícita mediante diálogo modal nativo
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario Outline: Las vistas administrativas protegen acciones sensibles con diálogo de confirmación accesible
+                Given un usuario autenticado con rol "ADMIN"
+                When solicita la vista de "<vista>"
+                Then la acción "<accion>" exige confirmación mediante diálogo modal nativo
+
+                Examples:
+                  | vista         | accion                         |
+                  | Backups 3-2-1 | ejecutar backup manual         |
+                  | Alertas       | reactivar producto sin rotación |
+                  | Códigos       | eliminar código asociado       |
+
+            Rule: El monitor GET /admin/sistema expone invariantes, variables ERP_* sanitizadas y sesiones sin filtrar secretos
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario: El administrador consulta el monitor de sistema con invariantes y variables ERP_* sanitizadas
+                Given un usuario autenticado con rol "ADMIN"
+                When solicita la vista de "Sistema"
+                Then la vista informa el estado read-only de las 6 invariantes del núcleo
+                And la vista muestra exclusivamente las variables ERP_* sanitizadas de configuración
+                And la tabla de sesiones activas omite tokens de sesión
+                And la tabla de sesiones activas oculta credenciales criptográficas
+
+              Scenario: Un usuario con rol CAJA tiene vedado el acceso al monitor y revocación de sistema
+                Given un usuario autenticado con rol "CAJA"
+                When intenta acceder al monitor de sistema administrativo
+                Then el acceso administrativo es denegado por falta de permisos RBAC
+
+            Rule: La revocación de sesiones activas en /admin/sistema exige PIN Supervisor Argon2id y registra auditoría
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario: El administrador revoca una sesión activa ajena con PIN Supervisor válido y auditoría
+                Given un usuario autenticado con rol "ADMIN"
+                And existe una sesión activa de otro operador en el sistema
+                When revoca la sesión activa ajena ingresando el PIN Supervisor válido
+                Then la sesión objetivo queda revocada inmediatamente
+                And se registra un evento inmutable en la auditoría administrativa
+
+              Scenario: La revocación con PIN Supervisor inválido es rechazada sin mutar estado
+                Given un usuario autenticado con rol "ADMIN"
+                And existe una sesión activa de otro operador en el sistema
+                When intenta revocar la sesión activa ajena con un PIN Supervisor inválido
+                Then la revocación es rechazada por autorización insuficiente
+                And la sesión objetivo continúa activa
+
+              Scenario: La auto-revocación de la propia sesión administrativa es rechazada por conflicto
+                Given un usuario autenticado con rol "ADMIN"
+                When intenta revocar su propia sesión administrativa actual con PIN Supervisor válido
+                Then la auto-revocación es rechazada por conflicto
+                And la sesión propia continúa activa

@@ -10,5 +10,6 @@ pub mod mcp_routes;
 pub mod pedidos_routes;
 pub mod remarcador_routes;
 pub mod routes;
+pub mod sistema_routes;
 pub mod templates;
 pub mod tokens_routes;

@@ -104,7 +104,9 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
                 .expect("sembrar backup_historial");
             "/admin/backups"
         }
-        "Alertas Operativas" => "/admin/alertas",
+        "Alertas" | "Alertas Operativas" => "/admin/alertas",
+        "Códigos" => "/admin/codigos",
+        "Sistema" => "/admin/sistema",
         "Compras y Precios" => "/admin/compras",
         "Mostrador POS" => "/pos/panel",
         "Panel de Caja" => "/caja/panel",

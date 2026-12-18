@@ -5,16 +5,12 @@
 
 ## Active Increment
 
-1. **`ui-blueprint-consola-administrador`** (Tier 2 — depende de `ui-blueprint-tokens-shell-y-login`)
-   - Consola `ADMIN` (`/admin/panel`, `/admin/alertas`, `/admin/backups`, `/admin/codigos`) según `docs/design/blueprint-admin.html`.
-   - Nueva ruta `GET /admin/sistema`: monitor read-only de las 6 invariantes, variables `ERP_*` sanitizadas y revocación de sesiones activas protegida por PIN Supervisor (`Argon2id`).
-   - Aceptación: acciones sensibles con confirmación explícita y auditoría; CRUD de usuarios y rotación de PIN fuera de alcance (`OQ-NEXT-01`).
+1. **`ui-blueprint-compras-proveedores-remarcador`** (Tier 2 — depende de `ui-blueprint-consola-administrador`): migrar `/admin/compras`, `/admin/proveedores`, comparador por Costo Aterrizado y Remarcador Masivo/CSV a la gramática Blueprint Técnico.
 
 ## Next Increment
 
-5. **`ui-blueprint-compras-proveedores-remarcador`** (Tier 2 — depende de `ui-blueprint-consola-administrador`): migrar `/admin/compras`, `/admin/proveedores`, comparador por Costo Aterrizado y Remarcador Masivo/CSV a la gramática Blueprint Técnico.
-6. **`ui-blueprint-wcag-fallbacks-y-limpieza`** (Tier 1 — depende de `ui-blueprint-terminal-cajero` y `ui-blueprint-compras-proveedores-remarcador`): auditoría WCAG 2.2 AA en ambos temas, verificación de fallbacks declarativos `@supports not (...)` y cierre de deuda visual.
-7. **`admin-sistema-usuarios-caja-y-pin`** (Tier 3 — depende de `ui-blueprint-consola-administrador`): ampliación de `GET /admin/sistema` con CRUD de usuarios `CAJA` y rotación de PIN Supervisor desde la UI.
+2. **`ui-blueprint-wcag-fallbacks-y-limpieza`** (Tier 1 — depende de `ui-blueprint-terminal-cajero` y `ui-blueprint-compras-proveedores-remarcador`): auditoría WCAG 2.2 AA en ambos temas, verificación de fallbacks declarativos `@supports not (...)` y cierre de deuda visual.
+3. **`admin-sistema-usuarios-caja-y-pin`** (Tier 3 — depende de `ui-blueprint-consola-administrador`): ampliación de `GET /admin/sistema` con CRUD de usuarios `CAJA` y rotación de PIN Supervisor desde la UI.
 
 ### Open Questions
 
@@ -59,3 +55,4 @@
 - [x] rbac-solo-admin-y-caja (archived 2026-12-18)
 - [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)
 - [x] ui-blueprint-terminal-cajero (archived 2026-12-18)
+- [x] ui-blueprint-consola-administrador (archived 2026-12-18)

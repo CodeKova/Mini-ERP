@@ -107,6 +107,10 @@ impl TemplateEngine {
             "admin/tokens.html",
             include_str!("../../templates/admin/tokens.html"),
         )?;
+        env.add_template(
+            "admin/sistema.html",
+            include_str!("../../templates/admin/sistema.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -378,6 +382,26 @@ impl TemplateEngine {
             tokens => tokens,
             nuevo_token => nuevo_token,
             error_msg => error_msg
+        ))
+    }
+
+    pub fn render_admin_sistema(
+        &self,
+        username: &str,
+        rol: &str,
+        estado: &crate::db::sistema_repo::SistemaEstado,
+        variables_erp: &[super::sistema_routes::ConfigVarRow],
+        sesiones: &[crate::db::sistema_repo::SesionSistemaRow],
+        auditoria: &[crate::db::sistema_repo::AdminAuditoriaRow],
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/sistema.html")?.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "sistema",
+            estado => estado,
+            variables_erp => variables_erp,
+            sesiones => sesiones,
+            auditoria => auditoria
         ))
     }
 }

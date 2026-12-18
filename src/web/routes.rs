@@ -95,6 +95,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(super::ingesta_routes::ingesta_router())
         .merge(super::mcp_routes::mcp_router())
         .merge(super::tokens_routes::tokens_router())
+        .merge(super::sistema_routes::sistema_router())
         .with_state(state)
 }
 

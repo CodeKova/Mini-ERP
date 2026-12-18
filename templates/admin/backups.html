@@ -1,41 +1,47 @@
 {% extends "base.html" %}
-{% from "components/macros.html" import badge, btn %}
+{% from "components/macros.html" import badge %}
 {% block title %}Backups 3-2-1 — ERP Mini{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="backups-title">
-    <header class="page-header">
+    <header class="panel-head page-header">
       <div>
-        <h1 id="backups-title">Backups 3-2-1 (VACUUM INTO)</h1>
+        <h1 id="backups-title" class="panel-title">Backups 3-2-1 (VACUUM INTO)</h1>
         <p class="text-muted">Respaldo transaccional local y copia externa con retención GFS.</p>
+      </div>
+      <div class="actions-row">
+        <button type="button"
+                class="btn btn-primary"
+                data-modal-open="dlg-ejecutar-backup">
+          Ejecutar Backup 3-2-1 ahora
+        </button>
       </div>
     </header>
 
-    <div class="card">
-      <h2>Configuración y disparo manual</h2>
-      <p>Directorio local: <code>{{ backup_dir }}</code></p>
-      <p>Destino externo: <code>{{ external_dir if external_dir else "No configurado" }}</code></p>
-      <form method="post" action="/admin/backups/ejecutar">
-        {{ btn("Ejecutar Backup 3-2-1 ahora", "primary", "submit") }}
-      </form>
+    <div id="backups-feedback" class="alert-region" aria-live="polite"></div>
+
+    <div class="panel-body">
+      <h2>Configuración vigente</h2>
+      <p>Directorio local: <code class="mono">{{ backup_dir }}</code></p>
+      <p>Destino externo: <code class="mono">{{ external_dir if external_dir else "No configurado" }}</code></p>
     </div>
 
-    <div class="card">
-      <h2>Historial inmutable de backups</h2>
+    <div class="panel-body">
+      <h2 id="tabla-backups-title">Historial inmutable de backups</h2>
       {% if historial | length == 0 %}
         <p class="text-muted">Aún no hay ejecuciones registradas.</p>
       {% else %}
-        <div class="table-wrap">
-          <table class="data-table">
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-backups-title">
+          <table class="tech-table data-table">
             <thead>
               <tr>
-                <th class="num">ID</th>
-                <th>Origen</th>
-                <th>Estado</th>
-                <th class="num">Ventas</th>
-                <th class="num">Tamaño (bytes)</th>
-                <th class="num">Duración (ms)</th>
-                <th>Detalle</th>
+                <th scope="col" class="num">ID</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Estado</th>
+                <th scope="col" class="num">Ventas</th>
+                <th scope="col" class="num">Tamaño (bytes)</th>
+                <th scope="col" class="num">Duración (ms)</th>
+                <th scope="col">Detalle</th>
               </tr>
             </thead>
             <tbody>
@@ -45,17 +51,17 @@
                   <td>{{ row.origen }}</td>
                   <td>
                     {% if row.estado == "OK" %}
-                      {{ badge(row.estado, "success") }}
+                      {{ badge(row.estado, "emerald") }}
                     {% elif row.estado == "COPIA_EXTERNA_PENDIENTE" %}
-                      {{ badge(row.estado, "warning") }}
+                      {{ badge(row.estado, "amber") }}
                     {% else %}
-                      {{ badge(row.estado, "danger") }}
+                      {{ badge(row.estado, "coral") }}
                     {% endif %}
                   </td>
                   <td class="num">{{ row.ventas_count }}</td>
                   <td class="num">{{ row.tamano_bytes }}</td>
                   <td class="num">{{ row.duracion_ms }}</td>
-                  <td>{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
+                  <td class="mono">{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
                 </tr>
               {% endfor %}
             </tbody>
@@ -65,4 +71,19 @@
     </div>
   </section>
 </div>
+
+<dialog id="dlg-ejecutar-backup" class="modal" aria-labelledby="dlg-ejecutar-backup-title">
+  <form method="post" action="/admin/backups/ejecutar" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-ejecutar-backup-title">Confirmar ejecución de Backup 3-2-1</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <p>Se ejecutará un respaldo consistente mediante <code>VACUUM INTO</code> sobre el directorio local configurado y su copia externa si corresponde.</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-ejecutar-backup">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Confirmar backup manual</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}

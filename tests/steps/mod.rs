@@ -1,3 +1,4 @@
+pub mod admin_sistema_steps;
 pub mod api_ingesta_steps;
 pub mod mcp_ingesta_steps;
 pub mod auth_steps;
@@ -79,6 +80,8 @@ pub struct ErpWorld {
     pub last_set_cookie: Option<String>,
     pub last_response_json: Option<Value>,
     pub asset_responses: Vec<(String, StatusCode, Option<String>, Option<String>)>,
+    pub target_sesion_id: Option<i64>,
+    pub own_sesion_id: Option<i64>,
 
     // Caja / Turnos / Ventas
     pub caja_cookie: Option<String>,

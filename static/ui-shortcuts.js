@@ -236,7 +236,29 @@
     const openTrigger = ev.target.closest("[data-modal-open]");
     if (openTrigger) {
       ev.preventDefault();
-      openModal(openTrigger.getAttribute("data-modal-open"));
+      const dlgId = openTrigger.getAttribute("data-modal-open");
+      const dlg = dlgId ? document.getElementById(dlgId) : null;
+      if (dlg) {
+        const actionUrl = openTrigger.getAttribute("data-action-url");
+        if (actionUrl) {
+          const form = dlg.querySelector("form");
+          if (form) {
+            form.setAttribute("action", actionUrl);
+            if (form.hasAttribute("hx-post")) {
+              form.setAttribute("hx-post", actionUrl);
+              if (window.htmx && typeof window.htmx.process === "function") {
+                window.htmx.process(form);
+              }
+            }
+          }
+        }
+        const targetLabel = openTrigger.getAttribute("data-target-label");
+        if (targetLabel) {
+          const labelEl = dlg.querySelector("[data-modal-target-label]");
+          if (labelEl) labelEl.textContent = targetLabel;
+        }
+      }
+      openModal(dlgId);
       return;
     }
 

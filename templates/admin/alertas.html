@@ -4,22 +4,32 @@
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="alertas-title">
-    <header class="page-header">
+    <header class="panel-head page-header">
       <div>
-        <h1 id="alertas-title">Alertas Operativas</h1>
+        <h1 id="alertas-title" class="panel-title">Alertas Operativas</h1>
         <p class="text-muted">Medición de consulta: <span class="num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
+      </div>
+      <div class="actions-row">
+        <button type="button"
+                hx-post="/admin/productos/evaluar-estados"
+                hx-target="#alertas-feedback"
+                hx-swap="innerHTML"
+                hx-disabled-elt="this"
+                class="btn btn--sm btn-secondary">Evaluar estados ahora</button>
       </div>
     </header>
 
-    <div class="card">
+    <div id="alertas-feedback" class="alert-region" aria-live="polite"></div>
+
+    <div class="panel-body">
       <h2>Estado del último backup</h2>
       <p>
         {% if alertas.ultimo_backup.severidad == "critica" %}
-          {{ badge(alertas.ultimo_backup.estado, "danger") }}
+          {{ badge(alertas.ultimo_backup.estado, "coral") }}
         {% elif alertas.ultimo_backup.severidad == "advertencia" %}
-          {{ badge(alertas.ultimo_backup.estado, "warning") }}
+          {{ badge(alertas.ultimo_backup.estado, "amber") }}
         {% else %}
-          {{ badge(alertas.ultimo_backup.estado, "success") }}
+          {{ badge(alertas.ultimo_backup.estado, "emerald") }}
         {% endif %}
         {{ alertas.ultimo_backup.mensaje }}
       </p>
@@ -28,71 +38,138 @@
       {% endif %}
     </div>
 
-    <div class="card">
-      <h2>Stock negativo (<span class="num">{{ alertas.stock_negativo | length }}</span>)</h2>
-      {% if alertas.stock_negativo | length == 0 %}
-        <p class="text-muted">Sin productos con stock negativo.</p>
-      {% else %}
-        <ul class="alert-list">
-          {% for item in alertas.stock_negativo %}
-            <li><strong>{{ item.nombre }}</strong> — Stock: <span class="num badge badge-danger">{{ item.stock_mili }}</span> mili-u</li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-    </div>
-
-    <div class="card">
-      <h2>Stock bajo (<span class="num">{{ alertas.stock_bajo | length }}</span>)</h2>
-      {% if alertas.stock_bajo | length == 0 %}
-        <p class="text-muted">Sin productos por debajo del stock mínimo.</p>
-      {% else %}
-        <ul class="alert-list">
-          {% for item in alertas.stock_bajo %}
-            <li><strong>{{ item.nombre }}</strong> — Stock: <span class="num">{{ item.stock_mili }}</span> / Mínimo: <span class="num">{{ item.stock_minimo_mili }}</span></li>
-          {% endfor %}
-        </ul>
-      {% endif %}
-    </div>
-
-    <div class="card">
-      <h2>Productos sin rotación (<span class="num">{{ alertas.sin_rotacion | length }}</span>)</h2>
-      <div class="actions-row">
-        <button type="button"
-                hx-post="/admin/productos/evaluar-estados"
-                hx-swap="none"
-                class="btn btn-secondary">Evaluar estados ahora</button>
+    <div class="panel-body">
+      <h2 id="alerta-stock-neg-title">Stock negativo (<span class="num">{{ alertas.stock_negativo | length }}</span>)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-stock-neg-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="num">Stock (mili-u)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if alertas.stock_negativo | length == 0 %}
+              <tr><td colspan="2" class="text-muted">Sin productos con stock negativo.</td></tr>
+            {% else %}
+              {% for item in alertas.stock_negativo %}
+                <tr>
+                  <th scope="row">{{ item.nombre }}</th>
+                  <td class="num"><span class="badge badge--coral num">{{ item.stock_mili }}</span></td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
       </div>
-      {% if alertas.sin_rotacion | length == 0 %}
-        <p class="text-muted">Sin productos marcados como SIN_ROTACION.</p>
-      {% else %}
-        <ul class="alert-list">
-          {% for item in alertas.sin_rotacion %}
-            <li>
-              <strong>{{ item.nombre }}</strong> — Stock: <span class="num">{{ item.stock_mili }}</span>
-              <button type="button"
-                      hx-post="/admin/productos/{{ item.producto_id }}/reactivar"
-                      hx-swap="none"
-                      class="btn btn-primary">Reactivar</button>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
     </div>
 
-    <div class="card">
-      <h2>Desvío de Ganancia Objetivo (<span class="num">{{ alertas.desvio_margen | length }}</span>)</h2>
-      {% if alertas.desvio_margen | length == 0 %}
-        <p class="text-muted">Sin productos con desvío de margen por encima del umbral.</p>
-      {% else %}
-        <ul class="alert-list">
-          {% for item in alertas.desvio_margen %}
-            <li>
-              <strong>{{ item.nombre }}</strong> — Objetivo: <span class="num">{{ item.ganancia_objetivo_bp }} bp</span> · Real: <span class="num">{{ item.margen_real_bp }} bp</span> (Desvío: <span class="num badge badge-warning">{{ item.desvio_bp }} bp</span>)
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+    <div class="panel-body">
+      <h2 id="alerta-stock-bajo-title">Stock bajo (<span class="num">{{ alertas.stock_bajo | length }}</span>)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-stock-bajo-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="num">Stock actual</th>
+              <th scope="col" class="num">Stock mínimo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if alertas.stock_bajo | length == 0 %}
+              <tr><td colspan="3" class="text-muted">Sin productos por debajo del stock mínimo.</td></tr>
+            {% else %}
+              {% for item in alertas.stock_bajo %}
+                <tr>
+                  <th scope="row">{{ item.nombre }}</th>
+                  <td class="num">{{ item.stock_mili }}</td>
+                  <td class="num">{{ item.stock_minimo_mili }}</td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <h2 id="alerta-sin-rotacion-title">Productos sin rotación (<span class="num">{{ alertas.sin_rotacion | length }}</span>)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-sin-rotacion-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="num">Stock (mili-u)</th>
+              <th scope="col">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if alertas.sin_rotacion | length == 0 %}
+              <tr><td colspan="3" class="text-muted">Sin productos marcados como SIN_ROTACION.</td></tr>
+            {% else %}
+              {% for item in alertas.sin_rotacion %}
+                <tr>
+                  <th scope="row">{{ item.nombre }}</th>
+                  <td class="num">{{ item.stock_mili }}</td>
+                  <td>
+                    <button type="button"
+                            data-modal-open="dlg-reactivar-producto"
+                            data-action-url="/admin/productos/{{ item.producto_id }}/reactivar"
+                            data-target-label="{{ item.nombre }}"
+                            class="btn btn--sm btn-primary">Reactivar</button>
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <h2 id="alerta-desvio-title">Desvío de Ganancia Objetivo (<span class="num">{{ alertas.desvio_margen | length }}</span>)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-desvio-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col">Producto</th>
+              <th scope="col" class="num">Objetivo (bp)</th>
+              <th scope="col" class="num">Real (bp)</th>
+              <th scope="col" class="num">Desvío (bp)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if alertas.desvio_margen | length == 0 %}
+              <tr><td colspan="4" class="text-muted">Sin productos con desvío de margen por encima del umbral.</td></tr>
+            {% else %}
+              {% for item in alertas.desvio_margen %}
+                <tr>
+                  <th scope="row">{{ item.nombre }}</th>
+                  <td class="num">{{ item.ganancia_objetivo_bp }}</td>
+                  <td class="num">{{ item.margen_real_bp }}</td>
+                  <td class="num"><span class="badge badge--amber num">{{ item.desvio_bp }}</span></td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 </div>
+
+<dialog id="dlg-reactivar-producto" class="modal" aria-labelledby="dlg-reactivar-producto-title">
+  <form method="post" action="/admin/productos/0/reactivar" hx-post="/admin/productos/0/reactivar" hx-target="#alertas-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-reactivar-producto-title">Confirmar reactivación de producto</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <p>¿Confirmás reactivar el producto sin rotación <strong data-modal-target-label>seleccionado</strong> para habilitarlo nuevamente en el catálogo activo?</p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-reactivar-producto">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Confirmar reactivación</button>
+    </div>
+  </form>
+</dialog>
 {% endblock %}

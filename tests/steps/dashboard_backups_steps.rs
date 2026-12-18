@@ -821,8 +821,16 @@ async fn when_usuario_accede_admin_dash(world: &mut ErpWorld) {
 
 #[then("el acceso administrativo es denegado por falta de permisos RBAC")]
 fn then_acceso_denegado_rbac_dash(world: &mut ErpWorld) {
-    assert_eq!(world.dash_rbac_statuses.len(), 4);
-    for st in &world.dash_rbac_statuses {
-        assert_eq!(*st, StatusCode::FORBIDDEN);
+    if !world.dash_rbac_statuses.is_empty() {
+        assert_eq!(world.dash_rbac_statuses.len(), 4);
+        for st in &world.dash_rbac_statuses {
+            assert_eq!(*st, StatusCode::FORBIDDEN);
+        }
+    } else {
+        assert_eq!(
+            world.last_http_status,
+            Some(StatusCode::FORBIDDEN),
+            "El acceso administrativo debía responder 403 Forbidden"
+        );
     }
 }

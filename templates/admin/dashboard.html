@@ -3,34 +3,31 @@
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="panel-title">
-    <header class="page-header">
+    <header class="panel-head page-header">
       <div>
-        <h1 id="panel-title">Panel Gerencial</h1>
+        <h1 id="panel-title" class="panel-title">Panel Gerencial</h1>
         <p class="text-muted">Indicadores consolidados de ventas, caja, cobranzas y proveedores.</p>
       </div>
-    </header>
-
-    <div class="card">
       <div class="actions-row" role="group" aria-label="Filtro temporal de indicadores">
         <a href="/admin/panel?periodo=hoy"
            hx-get="/admin/panel?periodo=hoy"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary">Hoy</a>
+           class="btn btn--sm btn-secondary">Hoy</a>
         <a href="/admin/panel?periodo=7d"
            hx-get="/admin/panel?periodo=7d"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary">Últimos 7 días</a>
+           class="btn btn--sm btn-secondary">Últimos 7 días</a>
         <a href="/admin/panel?periodo=mes"
            hx-get="/admin/panel?periodo=mes"
            hx-target="#kpi-container"
            hx-swap="innerHTML"
-           class="btn btn-secondary">Mes actual</a>
+           class="btn btn--sm btn-secondary">Mes actual</a>
       </div>
-    </div>
+    </header>
 
-    <div id="kpi-container" aria-live="polite">
+    <div id="kpi-container" class="panel-body" aria-live="polite">
       {% include "admin/dashboard_kpis.html" %}
     </div>
   </section>

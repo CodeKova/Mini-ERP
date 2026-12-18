@@ -13,6 +13,7 @@ pub mod pedidos_repo;
 pub mod proveedores_repo;
 pub mod reader;
 pub mod remarcador_repo;
+pub mod sistema_repo;
 pub mod ventas_repo;
 pub mod writer;
 

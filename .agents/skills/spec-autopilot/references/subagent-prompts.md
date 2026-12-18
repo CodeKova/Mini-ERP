@@ -84,6 +84,12 @@ Reglas críticas:
 ### Plantilla `Prompt` — Pase Inicial
 ```text
 Ejecutá el pase inicial de `spec-apply` para `<change-id>`.
+Debés leer y cumplir estrictamente:
+- .agents/skills/spec-apply/SKILL.md
+- .agents/rules/user-language.md
+- .agents/rules/codemode-graphify.md
+- .agents/rules/source-of-truth-and-docs.md
+- .agents/rules/git-branch-workflow.md
 Handoff de entrada:
 <NEXT_HANDOFF_DE_PROPOSER>
 
@@ -103,6 +109,12 @@ NEXT_HANDOFF:
 ### Plantilla `Prompt` — Pase de Remediación (`k+1`)
 ```text
 Ejecutá un pase de remediación `spec-apply` para `<change-id>` (Ronda #<k+1>).
+Debés leer y cumplir estrictamente:
+- .agents/skills/spec-apply/SKILL.md
+- .agents/rules/user-language.md
+- .agents/rules/codemode-graphify.md
+- .agents/rules/source-of-truth-and-docs.md
+- .agents/rules/git-branch-workflow.md
 IMPORTANTE: `.unchained/.apply-lock.json` ya está activo; NO ejecutes `unchained lock` ni `unchained unlock`.
 Hallazgos del verificador a corregir:
 <REMEDIATION_ITEMS_DE_VERIFIER>

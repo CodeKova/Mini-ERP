@@ -41,6 +41,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0010_rbac_solo_admin_y_caja",
         include_str!("../../migrations/0010_rbac_solo_admin_y_caja.sql"),
     ),
+    (
+        "0011_admin_sistema_auditoria",
+        include_str!("../../migrations/0011_admin_sistema_auditoria.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {

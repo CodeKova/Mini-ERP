@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% from "components/macros.html" import badge %}
+{% block title %}Monitor de Sistema — ERP Mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel" aria-labelledby="sistema-title">
+    <header class="panel-head page-header">
+      <div>
+        <h1 id="sistema-title" class="panel-title">Monitor de Sistema e Invariantes</h1>
+        <p class="text-muted">Auditoría read-only del núcleo SQLite, variables ERP_* sanitizadas y sesiones activas.</p>
+      </div>
+      <div class="actions-row">
+        <span class="badge badge--emerald">SQLite <span class="num">{{ estado.sqlite_version }}</span></span>
+        <span class="badge badge--cobalt">WAL={{ estado.journal_mode }}</span>
+      </div>
+    </header>
+
+    <div id="sistema-feedback" aria-live="polite" class="alert-region"></div>
+
+    <div class="panel-body">
+      <h2>Invariantes del Núcleo (Read-Only)</h2>
+      <div class="kpi-grid">
+        {% for inv in estado.invariantes %}
+          <article class="kpi-card">
+            <div class="row-between">
+              <span class="kpi-label mono">{{ inv.codigo }}</span>
+              {% if inv.estado == "ACTIVA" %}
+                {{ badge(inv.estado, "emerald") }}
+              {% else %}
+                {{ badge(inv.estado, "coral") }}
+              {% endif %}
+            </div>
+            <strong class="kpi-value">{{ inv.nombre }}</strong>
+            <span class="kpi-sub">{{ inv.detalle }}</span>
+          </article>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <h2 id="tabla-erp-vars-title">Variables de Configuración (ERP_*)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-erp-vars-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col">Variable</th>
+              <th scope="col">Valor sanitizado</th>
+              <th scope="col">Origen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in variables_erp %}
+              <tr>
+                <th scope="row" class="mono">{{ row.clave }}</th>
+                <td class="mono num">{{ row.valor }}</td>
+                <td><span class="badge badge--cobalt">{{ row.origen }}</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <h2 id="tabla-sesiones-title">Sesiones Activas y Recientes</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-sesiones-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Operador</th>
+              <th scope="col">Rol</th>
+              <th scope="col">Estado</th>
+              <th scope="col" class="num">Creada (Unix)</th>
+              <th scope="col" class="num">Expira (Unix)</th>
+              <th scope="col">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for s in sesiones %}
+              <tr>
+                <td class="num">#{{ s.sesion_id }}</td>
+                <td>
+                  <strong>{{ s.username }}</strong>
+                  {% if s.es_actual %}
+                    <span class="badge badge--cobalt">Actual</span>
+                  {% endif %}
+                </td>
+                <td><span class="badge">{{ s.rol }}</span></td>
+                <td>
+                  {% if s.estado == "ACTIVA" %}
+                    {{ badge(s.estado, "emerald") }}
+                  {% elif s.estado == "REVOCADA" %}
+                    {{ badge(s.estado, "coral") }}
+                  {% else %}
+                    {{ badge(s.estado, "amber") }}
+                  {% endif %}
+                </td>
+                <td class="num">{{ s.creado_ts }}</td>
+                <td class="num">{{ s.expira_ts }}</td>
+                <td>
+                  {% if s.estado == "ACTIVA" and not s.es_actual %}
+                    <button
+                      type="button"
+                      class="btn btn--sm btn-danger"
+                      data-modal-open="dlg-revocar-sesion"
+                      data-action-url="/admin/sistema/sesiones/{{ s.sesion_id }}/revocar"
+                      data-target-label="Sesión #{{ s.sesion_id }} ({{ s.username }})">
+                      Revocar sesión
+                    </button>
+                  {% elif s.es_actual %}
+                    <span class="text-muted">Sesión propia protegida</span>
+                  {% else %}
+                    <span class="text-muted">-</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="7" class="empty-state">No hay sesiones registradas.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <h2 id="tabla-auditoria-title">Auditoría Administrativa Reciente</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-auditoria-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Administrador</th>
+              <th scope="col">Acción</th>
+              <th scope="col">Objetivo</th>
+              <th scope="col">Detalle</th>
+              <th scope="col" class="num">Timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in auditoria %}
+              <tr>
+                <td class="num">#{{ a.id }}</td>
+                <td>{{ a.username }}</td>
+                <td><span class="badge badge--amber">{{ a.accion }}</span></td>
+                <td class="mono num">{{ a.objetivo_tipo }} #{{ a.objetivo_id }}</td>
+                <td>{{ a.detalle if a.detalle else "-" }}</td>
+                <td class="num">{{ a.creado_ts }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="6" class="empty-state">Sin eventos de auditoría registrados.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg-revocar-sesion" class="modal" aria-labelledby="dlg-revocar-sesion-title">
+  <form method="post" action="/admin/sistema/sesiones/0/revocar" hx-post="/admin/sistema/sesiones/0/revocar" hx-target="#sistema-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-revocar-sesion-title">Confirmar revocación de sesión</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <p>Vas a revocar la sesión activa: <strong data-modal-target-label>sesión seleccionada</strong>.</p>
+      <div class="field">
+        <label for="revocar-pin-supervisor">PIN Supervisor (Argon2id)</label>
+        <input id="revocar-pin-supervisor" name="pin_supervisor" type="password" inputmode="numeric" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="revocar-detalle">Motivo (opcional)</label>
+        <input id="revocar-detalle" name="detalle" type="text" maxlength="120" placeholder="Ej: Cambio de turno">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-revocar-sesion">Cancelar</button>
+      <button type="submit" class="btn btn-danger" hx-disabled-elt="this">Confirmar revocación</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

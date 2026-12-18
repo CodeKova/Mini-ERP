@@ -26,6 +26,9 @@
               <span class="mono" style="font-weight:700; font-size:0.82rem;">{{ rol | upper }} / {{ active_nav | default("inicio") | upper }}</span>
             </div>
             <div class="topbar-group">
+              <button type="button" id="btn-health-pop" class="btn btn--sm" popovertarget="pop-health" hx-get="/health" hx-target="#pop-health-body" hx-trigger="click">
+                Estado /health
+              </button>
               <button type="button" id="btn-shortcuts-pop" class="btn btn--sm" popovertarget="pop-shortcuts">
                 Atajos <kbd>?</kbd>
               </button>
@@ -35,6 +38,10 @@
             </div>
           </div>
         </header>
+        <div id="pop-health" class="no-print" popover>
+          <p class="panel-title" style="margin-bottom:0.35rem;">Salud del sistema (<code>/health</code>)</p>
+          <div id="pop-health-body" class="mono" style="font-size:0.78rem;" aria-live="polite">Consultá el estado haciendo clic en Estado /health.</div>
+        </div>
         <div id="pop-shortcuts" class="no-print" popover>
           <p class="panel-title" style="margin-bottom:0.5rem;">Atajos de teclado</p>
           <ul class="form-grid" style="gap:0.35rem; font-size:0.78rem;">
