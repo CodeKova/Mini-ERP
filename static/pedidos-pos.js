@@ -218,6 +218,94 @@
 
     const posForm = document.getElementById("pos-nuevo-pedido-form");
     if (posForm) {
+      const fb = document.getElementById("pos-feedback");
+      const errAlert = document.getElementById("pos-error-alert");
+      const postCobroCard = document.getElementById("pos-post-cobro-card");
+      const postCobroResumen = document.getElementById("pos-post-cobro-resumen");
+
+      function showPosError(msg) {
+        if (errAlert) {
+          errAlert.textContent = msg;
+          errAlert.hidden = false;
+        } else if (fb) {
+          fb.textContent = msg;
+        }
+      }
+
+      function showPosOk(msg) {
+        if (errAlert) {
+          errAlert.hidden = true;
+          errAlert.textContent = "";
+        }
+        if (fb) fb.textContent = msg;
+      }
+
+      function readSelectedRadio() {
+        const checked = document.querySelector('input[name="pos_medio_pago"]:checked');
+        if (!checked) {
+          return {
+            id: 0,
+            codigo: "EFECTIVO",
+            tipo_base: "EFECTIVO",
+            recargo_bp: 0,
+            costo_fijo_centavos: 0,
+            cuotas: null,
+            requiere_cliente: false,
+            requiere_cuenta: false,
+          };
+        }
+        return {
+          id: Number.parseInt(checked.value, 10) || 0,
+          codigo: checked.dataset.codigo || "EFECTIVO",
+          tipo_base: checked.dataset.tipoBase || "EFECTIVO",
+          recargo_bp: Number.parseInt(checked.dataset.recargoBp || "0", 10) || 0,
+          costo_fijo_centavos:
+            Number.parseInt(checked.dataset.costoFijoCentavos || "0", 10) || 0,
+          cuotas: checked.dataset.cuotas
+            ? Number.parseInt(checked.dataset.cuotas, 10)
+            : null,
+          requiere_cliente: checked.dataset.requiereCliente === "1",
+          requiere_cuenta: checked.dataset.requiereCuenta === "1",
+        };
+      }
+
+      const combinarBtn = document.getElementById("pos-combinar-pago-btn");
+      const combinadosBox = document.getElementById("pos-pagos-combinados");
+      if (combinarBtn && combinadosBox) {
+        combinarBtn.addEventListener("click", () => {
+          if (!combinadosBox.hidden) {
+            combinadosBox.hidden = true;
+            combinadosBox.innerHTML = "";
+            combinarBtn.textContent = "+ Combinar otro medio de pago";
+            return;
+          }
+          const radios = Array.from(
+            document.querySelectorAll('input[name="pos_medio_pago"]')
+          );
+          const optionsHtml = radios
+            .map((r) => {
+              const nameEl = r.closest("label")?.querySelector(".pos-medio-nombre");
+              const label = nameEl ? nameEl.textContent : r.dataset.codigo || "Medio";
+              return `<option value="${r.value}" data-tipo-base="${r.dataset.tipoBase || "EFECTIVO"}" data-cuotas="${r.dataset.cuotas || ""}">${label}</option>`;
+            })
+            .join("");
+          combinadosBox.innerHTML = `
+            <div class="pos-combinado-row">
+              <div class="field">
+                <label for="pos-segundo-medio">Segundo medio</label>
+                <select id="pos-segundo-medio">${optionsHtml}</select>
+              </div>
+              <div class="field">
+                <label for="pos-segundo-monto">Monto ($)</label>
+                <input id="pos-segundo-monto" class="num" type="text" inputmode="decimal" placeholder="0,00">
+              </div>
+            </div>
+          `;
+          combinadosBox.hidden = false;
+          combinarBtn.textContent = "Quitar segundo medio";
+        });
+      }
+
       posForm.addEventListener("submit", async (ev) => {
         ev.preventDefault();
         const submitBtn = posForm.querySelector('button[type="submit"]');
@@ -230,34 +318,177 @@
               ? window.ErpBusquedaHid.getActiveCart()
               : null;
           const cartItems = cartApi ? cartApi.getItems() : [];
-          let itemsPayload;
-          if (cartItems.length > 0) {
-            itemsPayload = cartItems.map((it) => ({
-              producto_id: it.producto_id,
-              cantidad_mili: it.cantidad_mili,
-              descuento_bp: it.descuento_bp || 0,
-            }));
-          } else {
-            const fd = new FormData(posForm);
-            const producto_id = Number(fd.get("producto_id"));
-            const cantidad_mili = Number(fd.get("cantidad_mili"));
-            const descuento_bp = Number(fd.get("descuento_bp") || 0);
-            itemsPayload = [{ producto_id, cantidad_mili, descuento_bp }];
+          if (cartItems.length === 0) {
+            showPosError("Agregá al menos un producto al carrito antes de enviar a cola.");
+            return;
           }
+          const itemsPayload = cartItems.map((it) => ({
+            producto_id: it.producto_id,
+            cantidad_mili: it.cantidad_mili,
+            descuento_bp: it.descuento_bp || 0,
+          }));
           const r = await fetch("/pos/pedidos", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ items: itemsPayload }),
           });
-          const fb = document.getElementById("pos-feedback");
-          if (r.ok && cartApi) {
-            cartApi.clear();
+          if (r.ok) {
+            if (cartApi) cartApi.clear();
+            window.dispatchEvent(new CustomEvent("erp:pos-cart-updated"));
+            showPosOk("Pedido POS enviado a Caja.");
+          } else {
+            showPosError(await r.text());
           }
-          if (fb) fb.textContent = r.ok ? "Pedido POS enviado a Caja." : await r.text();
         } finally {
           if (submitBtn) submitBtn.disabled = false;
         }
       });
+
+      const cobrarDirectoBtn = document.getElementById("pos-cobrar-directo-btn");
+      if (cobrarDirectoBtn) {
+        cobrarDirectoBtn.addEventListener("click", async () => {
+          if (cobrarDirectoBtn.disabled) return;
+          const panel = document.querySelector(".panel[data-turno-estado]");
+          if (!panel || panel.dataset.turnoEstado !== "ABIERTO") {
+            showPosError("Necesitás abrir un Turno de Caja (F8) para cobrar directo.");
+            return;
+          }
+
+          const hidApi = window.ErpBusquedaHid;
+          const cartApi =
+            hidApi && typeof hidApi.getActiveCart === "function"
+              ? hidApi.getActiveCart()
+              : null;
+          const cartItems = cartApi ? cartApi.getItems() : [];
+          if (cartItems.length === 0) {
+            showPosError("Agregá al menos un producto antes de cobrar.");
+            return;
+          }
+
+          const medio = readSelectedRadio();
+          const descuentoBp = cartApi ? cartApi.getDiscountBp() : 0;
+          const totales = hidApi.calcularTotalesCarrito(cartItems, descuentoBp, medio);
+          if (totales.total_a_cobrar_centavos <= 0 || totales.subtotal_neto_centavos <= 0) {
+            showPosError("El total de la venta debe ser mayor a cero.");
+            return;
+          }
+
+          const clienteSelect = document.getElementById("pos-cliente-id");
+          const clienteIdVal = clienteSelect && clienteSelect.value
+            ? Number.parseInt(clienteSelect.value, 10)
+            : null;
+          if (medio.requiere_cliente && !clienteIdVal) {
+            showPosError("Seleccioná un cliente para cobrar en Cuenta Corriente.");
+            return;
+          }
+
+          const pagos = [];
+          const segundoSelect = document.getElementById("pos-segundo-medio");
+          const segundoMontoInput = document.getElementById("pos-segundo-monto");
+          let montoPrincipalBase = totales.subtotal_neto_centavos;
+
+          if (
+            combinadosBox &&
+            !combinadosBox.hidden &&
+            segundoSelect &&
+            segundoMontoInput
+          ) {
+            const montoSeg = hidApi.parsePesosToCentavos(segundoMontoInput.value) || 0;
+            if (montoSeg > 0) {
+              if (montoSeg >= totales.subtotal_neto_centavos) {
+                showPosError("El segundo medio debe ser menor al total neto.");
+                return;
+              }
+              montoPrincipalBase = totales.subtotal_neto_centavos - montoSeg;
+              const segOpt = segundoSelect.options[segundoSelect.selectedIndex];
+              const segId = Number.parseInt(segundoSelect.value, 10) || 0;
+              pagos.push({
+                medio: segOpt ? segOpt.dataset.tipoBase || "EFECTIVO" : "EFECTIVO",
+                medio_pago_id: segId > 0 ? segId : null,
+                monto_centavos: montoSeg,
+                cuotas: segOpt && segOpt.dataset.cuotas
+                  ? Number.parseInt(segOpt.dataset.cuotas, 10)
+                  : null,
+              });
+            }
+          }
+
+          pagos.unshift({
+            medio: medio.tipo_base,
+            medio_pago_id: medio.id > 0 ? medio.id : null,
+            monto_centavos: montoPrincipalBase,
+            cuotas: medio.cuotas,
+          });
+
+          const idempotencyKey =
+            window.crypto && typeof window.crypto.randomUUID === "function"
+              ? window.crypto.randomUUID()
+              : "pos-venta-" + Date.now();
+
+          cobrarDirectoBtn.disabled = true;
+          try {
+            const resp = await fetch("/caja/ventas", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                idempotency_key: idempotencyKey,
+                cliente_id: clienteIdVal,
+                descuento_total_bp: descuentoBp,
+                items: cartItems.map((it) => ({
+                  producto_id: it.producto_id,
+                  cantidad_mili: it.cantidad_mili,
+                  descuento_bp: it.descuento_bp || 0,
+                })),
+                pagos,
+              }),
+            });
+
+            if (!resp.ok) {
+              const errMsg = await resp.text();
+              showPosError(errMsg || "No se pudo confirmar el cobro.");
+              return;
+            }
+
+            const venta = await resp.json();
+            const pagaConInput = document.getElementById("pos-paga-con");
+            const pagaCent = pagaConInput
+              ? hidApi.parsePesosToCentavos(pagaConInput.value) || 0
+              : 0;
+            const vueltoCent =
+              medio.tipo_base === "EFECTIVO"
+                ? hidApi.calcularVueltoCentavos(pagaCent, venta.total_centavos)
+                : 0;
+
+            if (cartApi) cartApi.clear();
+            const descInput = document.getElementById("pos-descuento-pct");
+            if (descInput) descInput.value = "0";
+            if (pagaConInput) pagaConInput.value = "";
+            if (combinadosBox) {
+              combinadosBox.hidden = true;
+              combinadosBox.innerHTML = "";
+            }
+            if (combinarBtn) combinarBtn.textContent = "+ Combinar otro medio de pago";
+            window.dispatchEvent(new CustomEvent("erp:pos-cart-updated"));
+
+            const totalTxt = hidApi.formatCentavosArs(venta.total_centavos);
+            const vueltoTxt = hidApi.formatCentavosArs(vueltoCent);
+            if (postCobroCard && postCobroResumen) {
+              postCobroResumen.textContent =
+                vueltoCent > 0
+                  ? `Venta #${venta.venta_id} confirmada por ${totalTxt}. Vuelto: ${vueltoTxt}.`
+                  : `Venta #${venta.venta_id} confirmada por ${totalTxt}.`;
+              postCobroCard.hidden = false;
+            }
+            showPosOk(`Cobro confirmado: Venta #${venta.venta_id} (${totalTxt}).`);
+            const searchInput = document.getElementById("erp-busqueda-input");
+            if (searchInput) searchInput.focus();
+          } catch (_) {
+            showPosError("Error de conexión al confirmar cobro.");
+          } finally {
+            cobrarDirectoBtn.disabled = false;
+          }
+        });
+      }
     }
   });
 })();

@@ -11,6 +11,7 @@
   const DEFAULT_MAX_INTERVAL_MS = 65;
   const DEFAULT_MIN_LENGTH = 4;
   const STORAGE_KEY = "erp_hid_max_interval_ms";
+  const CART_STORAGE_KEY = "erp_pos_cart_v1";
 
   function resolveMaxIntervalMs(configMs, storage) {
     if (storage && typeof storage.getItem === "function") {
@@ -31,6 +32,120 @@
       return cfg;
     }
     return DEFAULT_MAX_INTERVAL_MS;
+  }
+
+  function parseDecimalToScaledInt(raw, decimals) {
+    if (raw === null || raw === undefined) return null;
+    let s = String(raw).trim();
+    if (!s) return null;
+    s = s.replace(/\s+/g, "").replace(/\$/g, "");
+    if (!s) return null;
+    let negative = false;
+    if (s.startsWith("-")) {
+      negative = true;
+      s = s.slice(1);
+    } else if (s.startsWith("+")) {
+      s = s.slice(1);
+    }
+    if (!/^[0-9.,]+$/.test(s)) return null;
+
+    const lastComma = s.lastIndexOf(",");
+    const lastDot = s.lastIndexOf(".");
+    let intPart = s;
+    let fracPart = "";
+    const sepIdx = Math.max(lastComma, lastDot);
+    if (sepIdx >= 0) {
+      const after = s.slice(sepIdx + 1);
+      const before = s.slice(0, sepIdx);
+      const hasOnlySep = (lastComma === -1 || lastDot === -1) && after.length <= decimals;
+      const hasBothSep = lastComma >= 0 && lastDot >= 0;
+      if (hasBothSep || hasOnlySep || after.length !== 3) {
+        intPart = before.replace(/[.,]/g, "");
+        fracPart = after.replace(/[.,]/g, "");
+      } else {
+        intPart = s.replace(/[.,]/g, "");
+      }
+    } else {
+      intPart = s.replace(/[.,]/g, "");
+    }
+
+    if (!intPart && !fracPart) return null;
+    const intVal = intPart ? Number.parseInt(intPart, 10) : 0;
+    if (!Number.isFinite(intVal)) return null;
+    const paddedFrac = (fracPart + "0".repeat(decimals)).slice(0, decimals);
+    const fracVal = decimals > 0 ? Number.parseInt(paddedFrac || "0", 10) : 0;
+    const scale = Math.pow(10, decimals);
+    const total = intVal * scale + fracVal;
+    return negative ? -total : total;
+  }
+
+  function parsePesosToCentavos(raw) {
+    return parseDecimalToScaledInt(raw, 2);
+  }
+
+  function parsePorcentajeToBp(raw) {
+    return parseDecimalToScaledInt(raw, 2);
+  }
+
+  function formatCentavosArs(centavos) {
+    if (
+      typeof window !== "undefined" &&
+      window.ErpUi &&
+      typeof window.ErpUi.formatCentavosArs === "function"
+    ) {
+      return window.ErpUi.formatCentavosArs(centavos);
+    }
+    const n = Math.trunc(Number(centavos || 0));
+    const sign = n < 0 ? "-" : "";
+    const abs = Math.abs(n);
+    const pesos = Math.trunc(abs / 100);
+    const dec = String(abs % 100).padStart(2, "0");
+    const pesosFmt = String(pesos).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return `${sign}$ ${pesosFmt},${dec}`;
+  }
+
+  function calcularSubtotalItemCentavos(item) {
+    const precio = Math.trunc(Number(item.precio_venta_centavos || 0));
+    const qty = Math.trunc(Number(item.cantidad_mili || 0));
+    if (precio <= 0 || qty <= 0) return 0;
+    const bruto = Math.round((precio * qty) / 1000);
+    const descBp = Math.trunc(Number(item.descuento_bp || 0));
+    if (descBp <= 0) return bruto;
+    const desc = Math.round((bruto * descBp) / 10000);
+    return Math.max(0, bruto - desc);
+  }
+
+  function calcularTotalesCarrito(items, descuentoGlobalBp, medioPago) {
+    let subtotalBruto = 0;
+    for (const it of items) {
+      subtotalBruto += calcularSubtotalItemCentavos(it);
+    }
+    const descBp = Math.max(0, Math.min(10000, Math.trunc(Number(descuentoGlobalBp || 0))));
+    const descuentoCentavos = Math.round((subtotalBruto * descBp) / 10000);
+    const subtotalNeto = Math.max(0, subtotalBruto - descuentoCentavos);
+
+    let recargoCentavos = 0;
+    if (subtotalNeto > 0 && medioPago) {
+      const recBp = Math.trunc(Number(medioPago.recargo_bp || 0));
+      const fijo = Math.trunc(Number(medioPago.costo_fijo_centavos || 0));
+      recargoCentavos = Math.round((subtotalNeto * recBp) / 10000) + fijo;
+    }
+    const totalACobrar = Math.max(0, subtotalNeto + recargoCentavos);
+
+    return {
+      subtotal_bruto_centavos: subtotalBruto,
+      descuento_centavos: descuentoCentavos,
+      subtotal_neto_centavos: subtotalNeto,
+      recargo_centavos: recargoCentavos,
+      total_a_cobrar_centavos: totalACobrar,
+    };
+  }
+
+  function calcularVueltoCentavos(pagaConCentavos, totalACobrarCentavos) {
+    const paga = Math.trunc(Number(pagaConCentavos || 0));
+    const total = Math.trunc(Number(totalACobrarCentavos || 0));
+    if (paga <= 0 || total <= 0) return 0;
+    return Math.max(0, paga - total);
   }
 
   function createHidStateMachine(options = {}) {
@@ -120,51 +235,137 @@
 
   function createCartState() {
     const items = [];
+    let descuentoBp = 0;
 
     function addOrIncrement(producto) {
+      const precio = Math.trunc(Number(producto && producto.precio_venta_centavos));
+      if (!Number.isInteger(precio) || precio <= 0) {
+        return { rejectedZeroPrice: true, focusQty: false, item: null };
+      }
+
       const id = Number(producto.id);
       const permiteFraccion = Boolean(producto.permite_fraccion);
       const existing = items.find((i) => i.producto_id === id);
 
       if (existing && !permiteFraccion) {
         existing.cantidad_mili += 1000;
-        return { focusQty: false, item: existing };
+        return { rejectedZeroPrice: false, focusQty: false, item: existing };
       }
 
       if (existing && permiteFraccion) {
-        return { focusQty: true, item: existing };
+        return { rejectedZeroPrice: false, focusQty: true, item: existing };
       }
 
       const item = {
         producto_id: id,
         nombre: String(producto.nombre || ""),
-        precio_venta_centavos: Number(producto.precio_venta_centavos || 0),
+        precio_venta_centavos: precio,
         permite_fraccion: permiteFraccion,
         cantidad_mili: 1000,
         descuento_bp: 0,
       };
       items.push(item);
-      return { focusQty: permiteFraccion, item };
+      return { rejectedZeroPrice: false, focusQty: permiteFraccion, item };
     }
 
     function updateQuantity(productoId, cantidadMili) {
       const target = items.find((i) => i.producto_id === Number(productoId));
       if (!target) return false;
-      const qty = Number(cantidadMili);
+      const qty = Math.trunc(Number(cantidadMili));
       if (!Number.isInteger(qty) || qty <= 0) return false;
+      if (!target.permite_fraccion && qty % 1000 !== 0) return false;
       target.cantidad_mili = qty;
       return true;
     }
 
+    function incrementBy(productoId, deltaMili) {
+      const target = items.find((i) => i.producto_id === Number(productoId));
+      if (!target) return false;
+      const minQty = target.permite_fraccion ? 1 : 1000;
+      const step = Math.trunc(Number(deltaMili || 0));
+      let next = target.cantidad_mili + step;
+      if (next < minQty) next = minQty;
+      if (!target.permite_fraccion) {
+        next = Math.max(1000, Math.round(next / 1000) * 1000);
+      }
+      target.cantidad_mili = next;
+      return true;
+    }
+
+    function removeItem(productoId) {
+      const idx = items.findIndex((i) => i.producto_id === Number(productoId));
+      if (idx < 0) return false;
+      items.splice(idx, 1);
+      return true;
+    }
+
+    function setDiscountBp(bp) {
+      const val = Math.trunc(Number(bp || 0));
+      if (!Number.isInteger(val) || val < 0 || val > 10000) return false;
+      descuentoBp = val;
+      return true;
+    }
+
+    function getDiscountBp() {
+      return descuentoBp;
+    }
+
     function clear() {
       items.length = 0;
+      descuentoBp = 0;
     }
 
     function getItems() {
       return items.map((i) => ({ ...i }));
     }
 
-    return { addOrIncrement, updateQuantity, clear, getItems };
+    function serialize() {
+      return JSON.stringify({ items, descuento_bp: descuentoBp });
+    }
+
+    function hydrate(raw) {
+      if (!raw) return false;
+      try {
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (!parsed || !Array.isArray(parsed.items)) return false;
+        const valid = [];
+        for (const it of parsed.items) {
+          const id = Math.trunc(Number(it.producto_id));
+          const precio = Math.trunc(Number(it.precio_venta_centavos));
+          const qty = Math.trunc(Number(it.cantidad_mili));
+          if (id > 0 && precio > 0 && qty > 0) {
+            valid.push({
+              producto_id: id,
+              nombre: String(it.nombre || ""),
+              precio_venta_centavos: precio,
+              permite_fraccion: Boolean(it.permite_fraccion),
+              cantidad_mili: qty,
+              descuento_bp: Math.trunc(Number(it.descuento_bp || 0)),
+            });
+          }
+        }
+        items.length = 0;
+        items.push(...valid);
+        const desc = Math.trunc(Number(parsed.descuento_bp || 0));
+        descuentoBp = desc >= 0 && desc <= 10000 ? desc : 0;
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    return {
+      addOrIncrement,
+      updateQuantity,
+      incrementBy,
+      removeItem,
+      setDiscountBp,
+      getDiscountBp,
+      clear,
+      getItems,
+      serialize,
+      hydrate,
+    };
   }
 
   let activeCart = null;
@@ -185,10 +386,13 @@
       const resultsBox = document.getElementById("erp-busqueda-resultados");
       const prodIdInput = document.getElementById("pos-producto-id");
       const qtyInput = document.getElementById("pos-cantidad-mili");
-      const cartList = document.getElementById("pos-carrito-lista");
+      const cartTbody = document.getElementById("pos-carrito-tbody");
+      const descuentoInput = document.getElementById("pos-descuento-pct");
+      const pagaConInput = document.getElementById("pos-paga-con");
       const feedback =
         document.getElementById("pos-feedback") ||
         document.getElementById("caja-feedback");
+      const errorAlert = document.getElementById("pos-error-alert");
 
       const maxIntervalMs = resolveMaxIntervalMs(
         root.dataset.hidMaxIntervalMs,
@@ -198,48 +402,278 @@
       const cart = getActiveCart();
       let selectedIndex = -1;
 
+      try {
+        if (typeof window !== "undefined" && window.sessionStorage) {
+          const saved = window.sessionStorage.getItem(CART_STORAGE_KEY);
+          if (saved) cart.hydrate(saved);
+        }
+      } catch (_) {
+        // Ignorar errores de sessionStorage
+      }
+
+      function persistCart() {
+        try {
+          if (typeof window !== "undefined" && window.sessionStorage) {
+            window.sessionStorage.setItem(CART_STORAGE_KEY, cart.serialize());
+          }
+        } catch (_) {
+          // Ignorar errores de sessionStorage
+        }
+      }
+
       function announce(msg) {
+        if (errorAlert) {
+          errorAlert.hidden = true;
+          errorAlert.textContent = "";
+        }
         if (feedback) feedback.textContent = msg;
       }
 
-      function renderCart() {
-        if (!cartList) return;
-        const items = cart.getItems();
-        cartList.innerHTML = "";
-        if (items.length === 0) {
-          const li = document.createElement("li");
-          li.className = "empty-state";
-          li.textContent = "Sin ítems escaneados todavía.";
-          cartList.appendChild(li);
-          return;
-        }
-        for (const it of items) {
-          const li = document.createElement("li");
-          const cantTxt = it.permite_fraccion
-            ? `${it.cantidad_mili} g`
-            : `${Math.trunc(Number(it.cantidad_mili || 0) / 1000)} UN`;
-          const precioTxt =
-            window.ErpUi && typeof window.ErpUi.formatCentavosArs === "function"
-              ? window.ErpUi.formatCentavosArs(it.precio_venta_centavos)
-              : `$ ${(Number(it.precio_venta_centavos || 0) / 100).toFixed(2).replace(".", ",")}`;
-          li.textContent = `#${it.producto_id} ${it.nombre} — ${cantTxt} (${precioTxt})`;
-          cartList.appendChild(li);
+      function announceAlert(msg) {
+        if (errorAlert) {
+          errorAlert.textContent = msg;
+          errorAlert.hidden = false;
+        } else if (feedback) {
+          feedback.textContent = msg;
         }
       }
 
+      function getSelectedMedioPago() {
+        const checked = document.querySelector('input[name="pos_medio_pago"]:checked');
+        if (!checked) return null;
+        return {
+          id: Number.parseInt(checked.value, 10) || 0,
+          codigo: checked.dataset.codigo || "EFECTIVO",
+          tipo_base: checked.dataset.tipoBase || "EFECTIVO",
+          recargo_bp: Number.parseInt(checked.dataset.recargoBp || "0", 10) || 0,
+          costo_fijo_centavos:
+            Number.parseInt(checked.dataset.costoFijoCentavos || "0", 10) || 0,
+          cuotas: checked.dataset.cuotas
+            ? Number.parseInt(checked.dataset.cuotas, 10)
+            : null,
+          requiere_cliente: checked.dataset.requiereCliente === "1",
+          requiere_cuenta: checked.dataset.requiereCuenta === "1",
+        };
+      }
+
+      function updatePaymentUiAndTotals() {
+        const items = cart.getItems();
+        const medio = getSelectedMedioPago();
+        const totales = calcularTotalesCarrito(items, cart.getDiscountBp(), medio);
+
+        const subEl = document.getElementById("pos-subtotal-bruto");
+        const recEl = document.getElementById("pos-recargo-monto");
+        const totEl = document.getElementById("pos-total-cobrar");
+        if (subEl) subEl.textContent = formatCentavosArs(totales.subtotal_bruto_centavos);
+        if (recEl) recEl.textContent = formatCentavosArs(totales.recargo_centavos);
+        if (totEl) totEl.textContent = formatCentavosArs(totales.total_a_cobrar_centavos);
+
+        const clienteWrap = document.getElementById("pos-cliente-wrap");
+        if (clienteWrap && medio) {
+          clienteWrap.hidden = !medio.requiere_cliente;
+        }
+
+        const efectivoWrap = document.getElementById("pos-efectivo-wrap");
+        const isEfectivo = !medio || medio.tipo_base === "EFECTIVO";
+        if (efectivoWrap) {
+          efectivoWrap.hidden = !isEfectivo;
+        }
+
+        const vueltoEl = document.getElementById("pos-vuelto-preview");
+        if (vueltoEl && pagaConInput) {
+          const pagaCent = parsePesosToCentavos(pagaConInput.value);
+          const vuelto = calcularVueltoCentavos(
+            pagaCent || 0,
+            totales.total_a_cobrar_centavos
+          );
+          vueltoEl.textContent = formatCentavosArs(vuelto);
+        }
+
+        const panel = document.querySelector(".panel[data-turno-estado]");
+        const turnoAbierto = panel && panel.dataset.turnoEstado === "ABIERTO";
+        const cobrarBtn = document.getElementById("pos-cobrar-directo-btn");
+        if (cobrarBtn) {
+          const shouldDisable = !turnoAbierto || items.length === 0 || totales.total_a_cobrar_centavos <= 0;
+          cobrarBtn.disabled = shouldDisable;
+          cobrarBtn.setAttribute("aria-disabled", shouldDisable ? "true" : "false");
+        }
+      }
+
+      function renderCart() {
+        if (!cartTbody) return;
+        const items = cart.getItems();
+        cartTbody.innerHTML = "";
+        if (items.length === 0) {
+          const tr = document.createElement("tr");
+          tr.className = "empty-row";
+          const td = document.createElement("td");
+          td.colSpan = 5;
+          td.className = "empty-state";
+          td.textContent = "Sin ítems escaneados todavía.";
+          tr.appendChild(td);
+          cartTbody.appendChild(tr);
+          updatePaymentUiAndTotals();
+          return;
+        }
+
+        for (const it of items) {
+          const tr = document.createElement("tr");
+          tr.dataset.productoId = String(it.producto_id);
+
+          const tdNombre = document.createElement("td");
+          tdNombre.textContent = it.nombre;
+
+          const tdQty = document.createElement("td");
+          const ctrl = document.createElement("div");
+          ctrl.className = "pos-qty-control";
+
+          const btnMinus = document.createElement("button");
+          btnMinus.type = "button";
+          btnMinus.className = "btn btn--sm btn-ghost";
+          btnMinus.textContent = "−";
+          btnMinus.setAttribute("aria-label", `Restar cantidad de ${it.nombre}`);
+          btnMinus.dataset.cartAction = "dec";
+          btnMinus.dataset.productoId = String(it.producto_id);
+
+          const qtyInputCell = document.createElement("input");
+          qtyInputCell.type = "number";
+          qtyInputCell.className = "num pos-qty-input";
+          qtyInputCell.min = "1";
+          qtyInputCell.step = it.permite_fraccion ? "1" : "1";
+          qtyInputCell.value = it.permite_fraccion
+            ? String(it.cantidad_mili)
+            : String(Math.trunc(it.cantidad_mili / 1000));
+          qtyInputCell.setAttribute("aria-label", `Cantidad de ${it.nombre}`);
+          qtyInputCell.dataset.cartQtyInput = String(it.producto_id);
+
+          const unitSpan = document.createElement("span");
+          unitSpan.className = "text-muted";
+          unitSpan.textContent = it.permite_fraccion ? "g" : "UN";
+
+          const btnPlus = document.createElement("button");
+          btnPlus.type = "button";
+          btnPlus.className = "btn btn--sm btn-ghost";
+          btnPlus.textContent = "+";
+          btnPlus.setAttribute("aria-label", `Sumar cantidad de ${it.nombre}`);
+          btnPlus.dataset.cartAction = "inc";
+          btnPlus.dataset.productoId = String(it.producto_id);
+
+          ctrl.append(btnMinus, qtyInputCell, unitSpan, btnPlus);
+          tdQty.appendChild(ctrl);
+
+          const tdPrecio = document.createElement("td");
+          tdPrecio.className = "num mono";
+          tdPrecio.textContent = formatCentavosArs(it.precio_venta_centavos);
+
+          const tdSub = document.createElement("td");
+          tdSub.className = "num mono";
+          tdSub.textContent = formatCentavosArs(calcularSubtotalItemCentavos(it));
+
+          const tdRemove = document.createElement("td");
+          const btnDel = document.createElement("button");
+          btnDel.type = "button";
+          btnDel.className = "btn btn--sm btn-ghost";
+          btnDel.textContent = "×";
+          btnDel.setAttribute("aria-label", `Quitar ${it.nombre} del carrito`);
+          btnDel.dataset.cartAction = "remove";
+          btnDel.dataset.productoId = String(it.producto_id);
+          tdRemove.appendChild(btnDel);
+
+          tr.append(tdNombre, tdQty, tdPrecio, tdSub, tdRemove);
+          cartTbody.appendChild(tr);
+        }
+
+        updatePaymentUiAndTotals();
+      }
+
+      if (cartTbody) {
+        cartTbody.addEventListener("click", (ev) => {
+          const btn = ev.target.closest("button[data-cart-action]");
+          if (!btn) return;
+          const id = Number.parseInt(btn.dataset.productoId || "0", 10);
+          const action = btn.dataset.cartAction;
+          const it = cart.getItems().find((x) => x.producto_id === id);
+          if (!it) return;
+          const step = it.permite_fraccion ? 100 : 1000;
+          if (action === "inc") {
+            cart.incrementBy(id, step);
+          } else if (action === "dec") {
+            cart.incrementBy(id, -step);
+          } else if (action === "remove") {
+            cart.removeItem(id);
+          }
+          persistCart();
+          renderCart();
+        });
+
+        cartTbody.addEventListener("change", (ev) => {
+          const input = ev.target.closest("input[data-cart-qty-input]");
+          if (!input) return;
+          const id = Number.parseInt(input.dataset.cartQtyInput || "0", 10);
+          const it = cart.getItems().find((x) => x.producto_id === id);
+          if (!it) return;
+          const parsed = Number.parseInt(input.value, 10);
+          if (!Number.isInteger(parsed) || parsed <= 0) {
+            renderCart();
+            return;
+          }
+          const newMili = it.permite_fraccion ? parsed : parsed * 1000;
+          cart.updateQuantity(id, newMili);
+          persistCart();
+          renderCart();
+        });
+      }
+
+      if (descuentoInput) {
+        descuentoInput.addEventListener("input", () => {
+          const bp = parsePorcentajeToBp(descuentoInput.value);
+          cart.setDiscountBp(bp !== null && bp >= 0 && bp <= 10000 ? bp : 0);
+          persistCart();
+          updatePaymentUiAndTotals();
+        });
+      }
+
+      if (pagaConInput) {
+        pagaConInput.addEventListener("input", updatePaymentUiAndTotals);
+      }
+
+      document.querySelectorAll('input[name="pos_medio_pago"]').forEach((radio) => {
+        radio.addEventListener("change", updatePaymentUiAndTotals);
+      });
+
+      window.addEventListener("erp:pos-cart-updated", () => {
+        persistCart();
+        renderCart();
+      });
+
+      renderCart();
+
       function selectProduct(producto) {
         const res = cart.addOrIncrement(producto);
+        if (res.rejectedZeroPrice) {
+          announceAlert(
+            "Producto sin precio cargado — asignar precio en Catálogo antes de vender"
+          );
+          if (searchInput) searchInput.focus();
+          return;
+        }
+        persistCart();
         if (prodIdInput) prodIdInput.value = String(res.item.producto_id);
         if (qtyInput) qtyInput.value = String(res.item.cantidad_mili);
         renderCart();
-        if (res.focusQty && qtyInput) {
-          qtyInput.focus();
-          if (typeof qtyInput.select === "function") qtyInput.select();
+        if (res.focusQty && cartTbody) {
+          const rowQty = cartTbody.querySelector(
+            `input[data-cart-qty-input="${res.item.producto_id}"]`
+          );
+          if (rowQty) {
+            rowQty.focus();
+            if (typeof rowQty.select === "function") rowQty.select();
+          }
         } else if (searchInput) {
           searchInput.value = "";
           searchInput.focus();
         }
-        announce(`Seleccionado: ${res.item.nombre}`);
+        announce(`Agregado: ${res.item.nombre}`);
       }
 
       async function lookupExactCode(code) {
@@ -248,18 +682,18 @@
             `/pos/productos/codigo/${encodeURIComponent(code)}`
           );
           if (resp.status === 404) {
-            announce(`Código '${code}' no encontrado o producto inactivo.`);
+            announceAlert(`Código '${code}' no encontrado o producto inactivo.`);
             if (searchInput) searchInput.focus();
             return;
           }
           if (!resp.ok) {
-            announce("Error al consultar código.");
+            announceAlert("Error al consultar código.");
             return;
           }
           const producto = await resp.json();
           selectProduct(producto);
         } catch (_) {
-          announce("Sin conexión al consultar código.");
+          announceAlert("Sin conexión al consultar código.");
         }
       }
 
@@ -305,6 +739,9 @@
       if (clearBtn) {
         clearBtn.addEventListener("click", () => {
           cart.clear();
+          if (descuentoInput) descuentoInput.value = "0";
+          if (pagaConInput) pagaConInput.value = "";
+          persistCart();
           renderCart();
           announce("Carrito limpiado.");
           if (searchInput) searchInput.focus();
@@ -402,7 +839,14 @@
     DEFAULT_MAX_INTERVAL_MS,
     DEFAULT_MIN_LENGTH,
     STORAGE_KEY,
+    CART_STORAGE_KEY,
     resolveMaxIntervalMs,
+    parsePesosToCentavos,
+    parsePorcentajeToBp,
+    formatCentavosArs,
+    calcularSubtotalItemCentavos,
+    calcularTotalesCarrito,
+    calcularVueltoCentavos,
     createHidStateMachine,
     createCartState,
     getActiveCart,

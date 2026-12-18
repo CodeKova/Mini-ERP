@@ -286,6 +286,9 @@ pub(crate) fn ejecutar_venta_en_conn(
         }
 
         let precio_unit = item.precio_unitario_congelado.unwrap_or(precio_catalogo);
+        if precio_unit <= 0 {
+            return Err(VentaError::ProductoSinPrecio(item.producto_id));
+        }
         let bruto =
             calcular_importe_neto(MiliUnidades(item.cantidad_mili), Centavos(precio_unit))?;
         let subtotal = aplicar_descuento_bp(bruto, BasisPoints(item.descuento_bp))?;
@@ -311,6 +314,9 @@ pub(crate) fn ejecutar_venta_en_conn(
     }
 
     let total_neto = aplicar_descuento_bp(total_items_neto, BasisPoints(descuento_total_bp))?;
+    if total_neto.0 <= 0 {
+        return Err(VentaError::TotalVentaInvalido);
+    }
 
     let tope_rol_bp = config.tope_para_rol(actor_role);
     let mut autorizado_por_id: Option<i64> = if max_descuento_bp > tope_rol_bp {
@@ -1426,5 +1432,83 @@ mod tests {
             .unwrap();
         assert_eq!(saldo, 15_000);
         assert_eq!(comp_tipo, "VENTA_CC_BOLETA");
+    }
+
+    #[tokio::test]
+    async fn rechaza_venta_con_producto_precio_cero_o_total_cero() {
+        let (_dir, db, caja_id, admin_id, prod_id, _prod_frac_id, _cuenta_id) =
+            setup_escenario().await;
+
+        let prod_cero_id: i64 = db
+            .writer()
+            .execute(|conn| {
+                conn.execute(
+                    "INSERT INTO productos (nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+                     VALUES ('SinPrecio', 'sinprecio', 'UN', 0, 5000, 0, 0, 0, 0, 1, 1000)",
+                    [],
+                )?;
+                Ok(conn.last_insert_rowid())
+            })
+            .await
+            .unwrap();
+
+        let err_cero = registrar_venta(
+            &db,
+            caja_id,
+            Role::Caja,
+            NuevaVentaInput {
+                idempotency_key: "venta-prod-cero-1".into(),
+                cliente_id: None,
+                descuento_total_bp: 0,
+                items: vec![ItemVentaInput {
+                    producto_id: prod_cero_id,
+                    cantidad_mili: 1000,
+                    descuento_bp: 0,
+                }],
+                pagos: vec![PagoVentaInput {
+                    medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
+                    monto_centavos: 1,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    referencia_corta: None,
+                    estado_transferencia: None,
+                }],
+                supervisor_auth: None,
+            },
+        )
+        .await;
+        assert!(matches!(err_cero, Err(VentaError::ProductoSinPrecio(id)) if id == prod_cero_id));
+
+        abrir_turno(&db, admin_id, 10_000).await.unwrap();
+        let err_total_cero = registrar_venta(
+            &db,
+            admin_id,
+            Role::Admin,
+            NuevaVentaInput {
+                idempotency_key: "venta-total-cero-1".into(),
+                cliente_id: None,
+                descuento_total_bp: 10_000,
+                items: vec![ItemVentaInput {
+                    producto_id: prod_id,
+                    cantidad_mili: 1000,
+                    descuento_bp: 0,
+                }],
+                pagos: vec![PagoVentaInput {
+                    medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
+                    monto_centavos: 1,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    referencia_corta: None,
+                    estado_transferencia: None,
+                }],
+                supervisor_auth: None,
+            },
+        )
+        .await;
+        assert!(matches!(err_total_cero, Err(VentaError::TotalVentaInvalido)));
     }
 }

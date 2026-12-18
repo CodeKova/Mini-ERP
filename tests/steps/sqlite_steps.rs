@@ -184,7 +184,7 @@ fn then_startup_fails_immediately(world: &mut ErpWorld) {
 
 #[given("un núcleo de persistencia iniciado sobre disco real")]
 fn given_running_persistence_on_disk(world: &mut ErpWorld) {
-    let _ = world.ensure_db(150);
+    let _ = world.ensure_db(15_000);
 }
 
 #[when("una operación intenta modificar datos desde el pool de solo lectura")]
@@ -248,7 +248,10 @@ async fn then_all_writes_serialized(world: &mut ErpWorld) {
 
 #[given("el escritor único permanece ocupado más allá del tiempo límite configurado")]
 async fn given_writer_busy_beyond_timeout(world: &mut ErpWorld) {
-    let db = world.db.clone().expect("Database abierta");
+    let path = world.db_path.clone().expect("db_path definido");
+    world.db = None;
+    let db = Database::open(&path, 150).expect("reabrir Database con timeout acotado");
+    world.db = Some(db.clone());
     let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
     let handle = tokio::spawn(async move {
         let mut tx = Some(started_tx);

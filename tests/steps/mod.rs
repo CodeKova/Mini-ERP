@@ -11,6 +11,7 @@ pub mod devoluciones_steps;
 pub mod medios_pago_steps;
 pub mod money_steps;
 pub mod pedidos_steps;
+pub mod pos_mostrador_steps;
 pub mod remarcador_csv_steps;
 pub mod sqlite_steps;
 pub mod ux_reactividad_steps;

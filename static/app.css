@@ -1008,6 +1008,7 @@
     &::backdrop {
       overflow: hidden;
       overscroll-behavior: contain;
+      overflow: hidden;
       background-color: oklch(10% 0.02 252 / 0);
       backdrop-filter: blur(2.5px);
       transition:
@@ -1221,6 +1222,23 @@
   .nav-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
   .pos-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 1rem; align-items: start; }
   .pos-split-secondary { display: flex; flex-direction: column; gap: 0.85rem; }
+  .table-scroll { overflow-x: auto; }
+  .pos-cart-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .pos-cart-table th, .pos-cart-table td { padding: 0.5rem 0.45rem; border-bottom: 1px solid var(--border-subtle); text-align: left; vertical-align: middle; }
+  .pos-cart-table th.num, .pos-cart-table td.num { text-align: right; }
+  .pos-qty-control { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .pos-qty-input { width: 4.5rem; text-align: right; }
+  .pos-medios-fieldset { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 0.65rem 0.75rem; margin: 0; }
+  .pos-medios-fieldset legend { font-size: 0.82rem; font-weight: 600; padding: 0 0.35rem; color: var(--ink-secondary); }
+  .pos-medios-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.45rem; }
+  .pos-medio-option { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.5rem 0.6rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); cursor: pointer; }
+  .pos-medio-option:has(input:checked) { border-color: var(--cobalt); background: var(--cobalt-soft); }
+  .pos-medio-option input[type="radio"] { margin-right: 0.35rem; accent-color: var(--cobalt); }
+  .pos-medio-nombre { font-weight: 600; font-size: 0.86rem; }
+  .pos-medio-costo { font-size: 0.75rem; }
+  .pos-totals { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.65rem 0; border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+  .pos-total-grand { font-size: 1.15rem; font-weight: 700; color: var(--ink-primary); }
+  .pos-combinado-row { display: grid; grid-template-columns: 1fr 120px auto; gap: 0.45rem; align-items: end; margin-top: 0.45rem; }
   .search-results { display: flex; flex-direction: column; gap: 0.35rem; }
   .search-item { padding: 0.5rem 0.65rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); }
   .search-item.is-selected { border-color: var(--cobalt); background: var(--cobalt-soft); }

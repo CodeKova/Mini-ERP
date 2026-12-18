@@ -204,6 +204,8 @@ impl TemplateEngine {
         rol: &str,
         turno: Option<&crate::domain::caja::TurnoCajaResumen>,
         hid_max_interval_ms: u64,
+        medios_pago: &[crate::domain::medios_pago::MedioPagoConfig],
+        clientes: &[crate::domain::cc::ClienteResumen],
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("pos/panel.html")?
@@ -212,7 +214,9 @@ impl TemplateEngine {
                 rol => rol,
                 active_nav => "pos",
                 turno => turno,
-                hid_max_interval_ms => hid_max_interval_ms
+                hid_max_interval_ms => hid_max_interval_ms,
+                medios_pago => medios_pago,
+                clientes => clientes
             ))
     }
 
@@ -498,7 +502,9 @@ mod tests {
     fn app_shell_filtra_navegacion_por_rol_y_expone_logout() {
         let engine = TemplateEngine::new().unwrap();
 
-        let pos_html = engine.render_pos_panel("vend1", "VENDEDOR", None, 50).unwrap();
+        let pos_html = engine
+            .render_pos_panel("vend1", "VENDEDOR", None, 50, &[], &[])
+            .unwrap();
         assert!(pos_html.contains("app-shell"));
         assert!(pos_html.contains("/pos/panel"));
         assert!(pos_html.contains("Cerrar sesión"));

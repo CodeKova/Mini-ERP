@@ -117,6 +117,8 @@ fn venta_error_to_response(err: VentaError) -> Response {
         VentaError::IdempotencyKeyVacio
         | VentaError::VentaVacia
         | VentaError::ProductoInvalido(_)
+        | VentaError::ProductoSinPrecio(_)
+        | VentaError::TotalVentaInvalido
         | VentaError::CantidadInvalida { .. }
         | VentaError::ClienteRequeridoParaCuentaCorriente
         | VentaError::ClienteInvalido(_)
@@ -364,7 +366,7 @@ mod tests {
     use crate::web::routes::{build_router, AppState};
     use crate::web::templates::TemplateEngine;
 
-    async fn setup_app() -> (TempDir, axum::Router, String, String) {
+    async fn setup_app_with_db() -> (TempDir, Database, axum::Router, String, String) {
         let dir = TempDir::new().unwrap();
         let db = Database::open(dir.path().join("web_caja.db"), 5000).unwrap();
 
@@ -390,11 +392,16 @@ mod tests {
         let (_, admin_tok) = authenticate_user(&db, "admin", "pass123", 24).await.unwrap();
 
         let state = AppState::new(
-            db,
+            db.clone(),
             Config::from_env().unwrap(),
             TemplateEngine::new().unwrap(),
         );
-        (dir, build_router(state), caja_tok, admin_tok)
+        (dir, db, build_router(state), caja_tok, admin_tok)
+    }
+
+    async fn setup_app() -> (TempDir, axum::Router, String, String) {
+        let (dir, _db, app, caja_tok, admin_tok) = setup_app_with_db().await;
+        (dir, app, caja_tok, admin_tok)
     }
 
     #[tokio::test]
@@ -654,5 +661,54 @@ mod tests {
             resp_close.headers().get("HX-Trigger").unwrap(),
             "erp:close-dialog"
         );
+    }
+
+    #[tokio::test]
+    async fn endpoint_ventas_rechaza_422_producto_precio_cero_y_total_cero() {
+        let (_dir, db, app, caja_tok, _admin_tok) = setup_app_with_db().await;
+
+        let resp_turno = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(r#"{"fondo_inicial_centavos":10000}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_turno.status(), StatusCode::CREATED);
+
+        let prod0_id: i64 = db
+            .writer()
+            .execute(|conn| {
+                conn.execute(
+                    "INSERT INTO productos (nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+                     VALUES ('Sin Precio HTTP', 'sin precio http', 'UN', 0, 5000, 0, 0, 0, 0, 1, 1000)",
+                    [],
+                )?;
+                Ok(conn.last_insert_rowid())
+            })
+            .await
+            .unwrap();
+
+        let resp_422 = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/ventas")
+                    .header("content-type", "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        r#"{{"idempotency_key":"http-cero-1","descuento_total_bp":0,"items":[{{"producto_id":{prod0_id},"cantidad_mili":1000,"descuento_bp":0}}],"pagos":[{{"medio":"EFECTIVO","monto_centavos":100}}]}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_422.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
