@@ -3,6 +3,20 @@
 Todos los cambios notables de **`erp-mini`** (Mini-ERP) se documentan en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.1.0] - 2026-12-18
+
+Incorpora la API HTTP JSON de ingesta estructurada de maestros, la gestión administrativa de API tokens revocables y el servidor MCP (*Model Context Protocol*) embebido para carga agéntica de datasets con flujo *human-in-the-loop*.
+
+### Incrementos Incluidos
+
+- **`api-ingesta-datos`:** API HTTP JSON de ingesta de maestros (`POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`) con modos `crear_solo` y `upsert`, soporte `dry-run`, idempotencia auditable, validación monetaria/stock entera estricta y gestión administrativa de API tokens revocables (`/admin/tokens` y CLI `erp-mini token`).
+- **`mcp-carga-agentica-datasets`:** Servidor MCP (*Model Context Protocol*) Streamable HTTP embebido (`POST /mcp`, JSON-RPC 2.0) en `erp-mini serve` para carga agéntica de datasets heterogéneos con 5 herramientas (`ingesta_esquema`, `catalogo_consultar`, `ingesta_simular`, `ingesta_confirmar`, `ingesta_consultar_lote`), política *human-in-the-loop* obligatoria en dos pasos (`confirmation_token` efímero de un solo uso ligado a autor y `payload_hash`, TTL configurable vía `ERP_MCP_CONFIRM_TTL_SECS`), cálculo exacto de variaciones de precio en `Basis Points` (`MidpointAwayFromZero`) y preservación estricta de `INV-DB-02` e `INV-SEC-01`.
+
+### CLI y Configuración
+
+- **Nuevo subcomando CLI:** `erp-mini token` (gestión de API tokens desde línea de comandos).
+- **Nueva variable de entorno:** `ERP_MCP_CONFIRM_TTL_SECS` (TTL en segundos de `confirmation_token`, por defecto `900`).
+
 ## [1.0.0] - 2026-12-16
 
 Primera versión estable lista para operación local offline-first sobre red LAN, construida con **Rust + Axum + MiniJinja + HTMX + Isla JS Vanilla + SQLite ≥ 3.51.3**.
