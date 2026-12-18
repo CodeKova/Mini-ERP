@@ -36,11 +36,11 @@
         <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}><span class="sb-text">Caja</span></a>
         <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}><span class="sb-text">Mostrador POS</span></a>
       {% else %}
-        <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}><span class="sb-text">Caja</span></a>
-        <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}><span class="sb-text">Mostrador POS</span></a>
-        <a href="/caja/clientes" class="shell-nav-link"{% if current == "clientes" %} aria-current="page"{% endif %}><span class="sb-text">Clientes</span></a>
-        <a href="/caja/cuentas-corrientes" class="shell-nav-link"{% if current == "cuentas_corrientes" %} aria-current="page"{% endif %}><span class="sb-text">Cuentas Corrientes</span></a>
-        <a href="/caja/devoluciones" class="shell-nav-link"{% if current == "devoluciones" %} aria-current="page"{% endif %}><span class="sb-text">Devoluciones</span></a>
+        <a href="/caja/panel" class="shell-nav-link" data-shortcut-alt="1"{% if current == "caja" %} aria-current="page"{% endif %}><span class="sb-text">Caja</span> <kbd class="sb-text">Alt+1</kbd></a>
+        <a href="/pos/panel" class="shell-nav-link" data-shortcut-alt="2"{% if current == "pos" %} aria-current="page"{% endif %}><span class="sb-text">Mostrador POS</span> <kbd class="sb-text">Alt+2</kbd></a>
+        <a href="/caja/clientes" class="shell-nav-link" data-shortcut-alt="3"{% if current == "clientes" %} aria-current="page"{% endif %}><span class="sb-text">Clientes</span> <kbd class="sb-text">Alt+3</kbd></a>
+        <a href="/caja/cuentas-corrientes" class="shell-nav-link" data-shortcut-alt="4"{% if current == "cuentas_corrientes" %} aria-current="page"{% endif %}><span class="sb-text">Cuentas Corrientes</span> <kbd class="sb-text">Alt+4</kbd></a>
+        <a href="/caja/devoluciones" class="shell-nav-link" data-shortcut-alt="5"{% if current == "devoluciones" %} aria-current="page"{% endif %}><span class="sb-text">Devoluciones</span> <kbd class="sb-text">Alt+5</kbd></a>
       {% endif %}
     </nav>
   </div>

@@ -65,3 +65,28 @@
     </div>
   </dialog>
 {% endmacro %}
+
+{% macro doc_interno_dialog(operador="CAJA") %}
+  <dialog id="dlg-doc" aria-labelledby="dlg-doc-title" data-print-format="80mm">
+    <div class="dlg-head no-print">
+      <h2 id="dlg-doc-title">Documento Interno</h2>
+      <button type="button" class="btn btn--sm btn-ghost" data-close-dlg="dlg-doc" aria-label="Cerrar">✕</button>
+    </div>
+    <div id="dlg-doc-body" class="dlg-body doc-ticket">
+      <div class="doc-legal-legend">DOCUMENTO INTERNO — NO VÁLIDO COMO FACTURA</div>
+      <div class="row-between">
+        <span>Operador:</span>
+        <strong class="mono">{{ operador }}</strong>
+      </div>
+      <div id="dlg-doc-detalle" class="mono">Comprobante operativo listo para impresión (80mm / A4).</div>
+    </div>
+    <div class="modal-actions no-print">
+      <select id="doc-print-format" aria-label="Formato de impresión">
+        <option value="80mm">Ticket 80mm</option>
+        <option value="A4">Hoja A4</option>
+      </select>
+      <button type="button" class="btn btn-ghost" data-close-dlg="dlg-doc">Cerrar</button>
+      <button type="button" class="btn btn-primary" data-print-trigger>Imprimir</button>
+    </div>
+  </dialog>
+{% endmacro %}

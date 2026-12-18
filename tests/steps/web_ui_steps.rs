@@ -108,6 +108,7 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
         "Compras y Precios" => "/admin/compras",
         "Mostrador POS" => "/pos/panel",
         "Panel de Caja" => "/caja/panel",
+        "Cuentas Corrientes" => "/caja/cuentas-corrientes",
         "Devoluciones y Cambios" => "/caja/devoluciones",
         "Remarcador Masivo" => "/admin/remarcador",
         "Puente CSV" => "/admin/csv",
@@ -654,4 +655,355 @@ fn then_login_includes_standard_autocomplete(world: &mut ErpWorld) {
 fn then_login_prevents_double_submit(world: &mut ErpWorld) {
     let html = world.last_html.as_deref().expect("last_html");
     assert!(html.contains(r#"hx-disabled-elt="find button[type='submit']""#));
+}
+
+#[then("la respuesta HTML incluye el App Shell Blueprint de caja con navegación por atajos")]
+fn then_caja_blueprint_shell_with_shortcuts(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("app-shell"));
+    for i in 1..=5 {
+        assert!(
+            html.contains(&format!(r#"data-shortcut-alt="{i}""#)),
+            "Falta data-shortcut-alt={i}"
+        );
+        assert!(
+            html.contains(&format!("Alt+{i}")),
+            "Falta etiqueta Alt+{i}"
+        );
+    }
+    for href in [
+        "/caja/panel",
+        "/pos/panel",
+        "/caja/clientes",
+        "/caja/cuentas-corrientes",
+        "/caja/devoluciones",
+    ] {
+        assert!(html.contains(href), "Falta ruta {href}");
+    }
+}
+
+#[then("la vista omite costos de compra")]
+fn then_view_omits_costs(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(!html.contains("costo_neto"));
+    assert!(!html.contains("costo_aterrizado"));
+    assert!(!html.contains("Costo de compra"));
+}
+
+#[then("la vista omite márgenes de ganancia")]
+fn then_view_omits_margins(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(!html.contains("ganancia_objetivo"));
+    assert!(!html.contains("margen_bruto"));
+    assert!(!html.contains("desvio_margen"));
+}
+
+#[then("la vista expone el contrato unificado de atajos Blueprint para caja")]
+fn then_view_exposes_blueprint_shortcuts_contract(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/static/ui-shortcuts.js"));
+    assert!(html.contains("data-shortcut-f2"));
+    assert!(html.contains("data-shortcut-f4"));
+    assert!(html.contains("data-shortcut-f6"));
+    assert!(html.contains("data-shortcut-f8"));
+    assert!(html.contains("data-shortcut-f9"));
+    assert!(html.contains(r#"popovertarget="pop-shortcuts""#));
+}
+
+#[then("el controlador de atajos descarta ráfagas más rápidas que el umbral USB HID")]
+fn then_shortcuts_controller_filters_hid_bursts(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"data-hid-max-interval-ms="65""#));
+    let js = std::fs::read_to_string("static/ui-shortcuts.js").expect("leer ui-shortcuts.js");
+    assert!(js.contains("DEFAULT_HID_BURST_MS = 65"));
+    assert!(js.contains("isBurst"));
+}
+
+#[then("la acción de confirmar cobro permanece deshabilitada con acceso directo a abrir Turno de Caja")]
+fn then_confirm_cobro_disabled_with_turno_cta(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"data-turno-estado="CERRADO""#));
+    assert!(html.contains(r#"id="pos-cobrar-directo-btn""#));
+    assert!(html.contains("disabled"));
+    assert!(html.contains(r#"href="/caja/panel""#));
+    assert!(html.contains("data-shortcut-f8"));
+}
+
+#[then("mantiene habilitado el buscador rápido")]
+fn then_quick_search_remains_enabled(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="erp-busqueda-input""#));
+    assert!(html.contains("data-shortcut-f2"));
+}
+
+#[then("mantiene habilitado el despacho de Pedido POS hacia la cola")]
+fn then_pos_dispatch_remains_enabled(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="pos-submit-btn""#));
+    assert!(html.contains("data-shortcut-f6"));
+}
+
+async fn ensure_producto_para_caja(world: &mut ErpWorld) -> i64 {
+    if let Some(pid) = world.producto_id {
+        return pid;
+    }
+    let db = world.db.as_ref().expect("db");
+    let pid: i64 = db
+        .writer()
+        .execute(|conn| {
+            conn.execute(
+                "INSERT INTO productos (nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+                 VALUES ('Pinza Universal', 'pinza universal', 'UN', 0, 10000, 0, 5000, 2000, 10000, 1, 1700000000)",
+                [],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .expect("crear producto");
+    world.producto_id = Some(pid);
+    pid
+}
+
+#[when("intenta cobrar una venta en efectivo desde la terminal de caja")]
+async fn when_attempts_cash_sale_without_turno(world: &mut ErpWorld) {
+    let pid = ensure_producto_para_caja(world).await;
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    world.closed_op_statuses.clear();
+    let (st, _) = world
+        .post_json(
+            "/caja/ventas",
+            &cookie,
+            serde_json::json!({
+                "idempotency_key": "bdd-bp-venta-sin-turno",
+                "descuento_total_bp": 0,
+                "items": [{ "producto_id": pid, "cantidad_mili": 1000, "descuento_bp": 0 }],
+                "pagos": [{ "medio": "EFECTIVO", "monto_centavos": 10000 }]
+            }),
+        )
+        .await;
+    world.closed_op_statuses.push(st);
+}
+
+#[when("intenta registrar una Devolución en efectivo sin Turno de Caja abierto")]
+async fn when_attempts_cash_return_without_turno(world: &mut ErpWorld) {
+    let pid = ensure_producto_para_caja(world).await;
+    let db = world.db.as_ref().expect("db").clone();
+    let _ = create_user(&db, "sup_bp", "SupPass#1", Some("4321"), Role::Admin).await;
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let (st, _) = world
+        .post_json(
+            "/caja/devoluciones",
+            &cookie,
+            serde_json::json!({
+                "idempotency_key": "bdd-bp-dev-sin-turno",
+                "destino_monetario": "EFECTIVO_CAJA",
+                "motivo": "Sin turno abierto",
+                "items": [{ "producto_id": pid, "cantidad_mili": 1000 }],
+                "supervisor_auth": { "username": "sup_bp", "pin": "4321" }
+            }),
+        )
+        .await;
+    world.closed_op_statuses.push(st);
+}
+
+#[when("intenta revertir en efectivo un movimiento de Cuenta Corriente sin Turno de Caja abierto")]
+async fn when_attempts_cash_cc_reversion_without_turno(world: &mut ErpWorld) {
+    let pid = ensure_producto_para_caja(world).await;
+    let db = world.db.as_ref().expect("db").clone();
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let admin_id = create_user(&db, "sup_cc_bp", "SupPass#1", Some("4321"), Role::Admin)
+        .await
+        .expect("crear admin");
+
+    let turno = erp_mini::db::caja_repo::abrir_turno(&db, admin_id, 10_000)
+        .await
+        .expect("abrir turno temp");
+    let cliente = erp_mini::db::cc_repo::crear_cliente(
+        &db,
+        erp_mini::domain::cc::NuevoClienteInput {
+            nombre: "Cliente BP".to_string(),
+            documento: Some("30999888".to_string()),
+            telefono: None,
+            limite_credito_centavos: 100_000,
+        },
+    )
+    .await
+    .expect("crear cliente");
+    let venta = erp_mini::db::ventas_repo::registrar_venta(
+        &db,
+        admin_id,
+        Role::Admin,
+        erp_mini::domain::ventas::NuevaVentaInput {
+            idempotency_key: "bdd-bp-cc-venta".to_string(),
+            cliente_id: Some(cliente.id),
+            descuento_total_bp: 0,
+            items: vec![erp_mini::domain::ventas::ItemVentaInput {
+                producto_id: pid,
+                cantidad_mili: 1000,
+                descuento_bp: 0,
+            }],
+            pagos: vec![erp_mini::domain::ventas::PagoVentaInput {
+                medio: erp_mini::domain::ventas::MedioPago::CuentaCorriente,
+                monto_centavos: 10_000,
+                cuotas: None,
+                nombre_tarjeta: None,
+                cuenta_destino_id: None,
+                estado_transferencia: None,
+                referencia_corta: None,
+            }],
+            supervisor_auth: None,
+        },
+    )
+    .await
+    .expect("venta cc");
+    let boleta_id = venta.boleta_cc_id.expect("boleta_cc_id");
+    let cobro = erp_mini::db::cc_repo::registrar_cobro_cc(
+        &db,
+        admin_id,
+        erp_mini::domain::cc::NuevoCobroCcInput {
+            idempotency_key: "bdd-bp-cc-cobro".to_string(),
+            boleta_id,
+            medio: erp_mini::domain::cc::MedioCobroCc::Efectivo,
+            monto_centavos: 5_000,
+            nombre_tarjeta: None,
+            cuenta_destino_id: None,
+            estado_transferencia: None,
+            referencia_corta: None,
+        },
+    )
+    .await
+    .expect("cobro cc");
+    erp_mini::db::caja_repo::cerrar_turno_ciego(
+        &db,
+        turno.id,
+        admin_id,
+        Role::Admin,
+        15_000,
+    )
+    .await
+    .expect("cerrar turno temp");
+
+    let (st, _) = world
+        .post_json(
+            &format!("/caja/cuentas-corrientes/movimientos/{}/revertir", cobro.movimiento_id),
+            &cookie,
+            serde_json::json!({
+                "idempotency_key": "bdd-bp-cc-rev-sin-turno",
+                "motivo": "Reversión sin turno",
+                "impactar_caja": true,
+                "supervisor_auth": { "username": "sup_cc_bp", "pin": "4321" }
+            }),
+        )
+        .await;
+    world.closed_op_statuses.push(st);
+}
+
+#[then("todas las operaciones en efectivo sin turno son rechazadas por conflicto de turno requerido")]
+fn then_all_cash_ops_without_turno_conflict(world: &mut ErpWorld) {
+    assert_eq!(world.closed_op_statuses.len(), 3);
+    for st in &world.closed_op_statuses {
+        assert_eq!(*st, StatusCode::CONFLICT, "Se esperaba 409 Conflict, fue {st}");
+    }
+}
+
+#[given("existe un Pedido POS tomado por otra terminal dentro de los últimos 600 segundos")]
+async fn given_pos_order_locked_by_other_terminal(world: &mut ErpWorld) {
+    let pid = ensure_producto_para_caja(world).await;
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let (st_create, val_create) = world
+        .post_json(
+            "/pos/pedidos",
+            &cookie,
+            serde_json::json!({
+                "items": [{ "producto_id": pid, "cantidad_mili": 1000, "descuento_bp": 0 }]
+            }),
+        )
+        .await;
+    assert_eq!(st_create, StatusCode::CREATED);
+    let pedido_id = val_create["pedido"]["id"].as_i64().expect("pedido.id");
+    world.pedido_id = Some(pedido_id);
+
+    let (st_take, _) = world
+        .post_json(
+            &format!("/caja/pedidos/{pedido_id}/tomar"),
+            &cookie,
+            serde_json::json!({ "terminal_lock_id": "term-A" }),
+        )
+        .await;
+    assert_eq!(st_take, StatusCode::OK);
+}
+
+#[when("otra terminal intenta tomar el mismo Pedido POS")]
+async fn when_another_terminal_attempts_take(world: &mut ErpWorld) {
+    let pedido_id = world.pedido_id.expect("pedido_id");
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let (st, _) = world
+        .post_json(
+            &format!("/caja/pedidos/{pedido_id}/tomar"),
+            &cookie,
+            serde_json::json!({ "terminal_lock_id": "term-B" }),
+        )
+        .await;
+    world.last_http_status = Some(st);
+}
+
+#[then("la toma simultánea es rechazada por bloqueo vigente de otra terminal")]
+fn then_simultaneous_take_rejected_conflict(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CONFLICT));
+}
+
+#[then("la vista conecta el stream SSE de pedidos controlado por visibilidad de página")]
+fn then_view_connects_visibility_controlled_sse(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("/static/pedidos-pos.js"));
+    assert!(html.contains("caja-pedidos-cola"));
+    let js = std::fs::read_to_string("static/pedidos-pos.js").expect("leer pedidos-pos.js");
+    assert!(js.contains("/caja/pedidos/stream"));
+    assert!(js.contains("visibilitychange"));
+    assert!(js.contains("document.hidden"));
+}
+
+#[then("prepara la acción de retoma para bloqueos vencidos")]
+fn then_prepares_retake_for_expired_locks(_world: &mut ErpWorld) {
+    let js = std::fs::read_to_string("static/pedidos-pos.js").expect("leer pedidos-pos.js");
+    assert!(js.contains("data-lock-vencido"));
+    assert!(js.contains("600"));
+    assert!(js.contains("liberar-y-retomar"));
+    let css = std::fs::read_to_string("static/app.css").expect("leer app.css");
+    assert!(css.contains(r#":has([data-lock-vencido="true"])"#));
+}
+
+#[then("los diálogos operativos usan elemento dialog nativo sin atributos ARIA redundantes")]
+fn then_dialogs_use_native_element_without_redundant_aria(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("<dialog"));
+    assert!(!html.contains(r#"role="dialog""#));
+    assert!(!html.contains("aria-modal"));
+}
+
+#[then("el diálogo de Arqueo Ciego permite conteo físico sin exhibir el saldo teórico")]
+fn then_blind_close_dialog_allows_count_without_theoretical(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("modal-arqueo-ciego"));
+    assert!(html.contains("conteo_fisico_pesos"));
+    assert!(html.contains("data-bill-denom"));
+    assert!(!html.contains("saldo_teorico"));
+}
+
+#[then("incluye el diálogo imprimible de Documento Interno con leyenda legal obligatoria")]
+fn then_includes_printable_internal_doc_dialog(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<dialog id="dlg-doc""#));
+    assert!(html.contains("DOCUMENTO INTERNO — NO VÁLIDO COMO FACTURA"));
+    assert!(html.contains("data-print-trigger"));
+}
+
+#[then("la hoja de estilos principal define reglas de impresión limpia para comprobantes")]
+fn then_main_css_defines_clean_print_rules(_world: &mut ErpWorld) {
+    let css = std::fs::read_to_string("static/app.css").expect("leer app.css");
+    assert!(css.contains("@media print"));
+    assert!(css.contains("#dlg-doc"));
+    assert!(css.contains(".no-print"));
+    assert!(css.contains("80mm"));
+    assert!(css.contains("overscroll-behavior: contain"));
 }

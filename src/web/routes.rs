@@ -344,9 +344,14 @@ async fn pos_panel_handler(
     State(state): State<AppState>,
     RequirePos(user): RequirePos,
 ) -> Response {
+    let turno = crate::db::caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id)
+        .await
+        .ok()
+        .flatten();
     match state.templates.render_pos_panel(
         &user.username,
         user.rol.as_str(),
+        turno.as_ref(),
         state.config.hid_max_interval_ms,
     ) {
         Ok(html) => Html(html).into_response(),

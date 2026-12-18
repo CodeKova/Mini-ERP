@@ -44,7 +44,8 @@ fn cc_error_to_response(err: CcError) -> Response {
         CcError::IdempotencyConflict
         | CcError::BoletaCancelada(_)
         | CcError::DobleReversion(_)
-        | CcError::DocumentoDuplicado(_) => {
+        | CcError::DocumentoDuplicado(_)
+        | CcError::SinTurnoAbierto => {
             (StatusCode::CONFLICT, err.to_string()).into_response()
         }
         CcError::AutorizacionSupervisorRequerida | CcError::PinSupervisorInvalido => {
@@ -53,7 +54,6 @@ fn cc_error_to_response(err: CcError) -> Response {
         CcError::IdempotencyKeyVacio
         | CcError::DatosInvalidos(_)
         | CcError::MontoSuperaSaldo { .. }
-        | CcError::SinTurnoAbierto
         | CcError::CuentaTransferenciaInvalida(_)
         | CcError::MovimientoNoRevertible
         | CcError::ImpactoCajaSoloEfectivo

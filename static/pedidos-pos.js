@@ -3,6 +3,7 @@
 
   const LOCK_STORAGE_KEY = "erp_terminal_lock_id";
   const HEARTBEAT_INTERVAL_MS = 60000;
+  const LOCK_TTL_SECS = 600;
 
   function getTerminalLockId() {
     let id = window.sessionStorage.getItem(LOCK_STORAGE_KEY);
@@ -67,12 +68,30 @@
         row.className = "pedido-row";
         row.dataset.pedidoId = String(p.id);
         const esMio = p.estado === "EN_PROCESO" && p.terminal_lock_id === terminalLockId;
+        const nowSecs = Math.floor(Date.now() / 1000);
+        const lockVencido =
+          p.estado === "EN_PROCESO" &&
+          !esMio &&
+          p.locked_at !== null &&
+          p.locked_at !== undefined &&
+          nowSecs - Number(p.locked_at) >= LOCK_TTL_SECS;
+        if (esMio) {
+          row.setAttribute("data-lock-propio", "true");
+        }
+        if (lockVencido) {
+          row.setAttribute("data-lock-vencido", "true");
+        }
         const totalTxt =
           window.ErpUi && typeof window.ErpUi.formatCentavosArs === "function"
             ? window.ErpUi.formatCentavosArs(p.total_centavos)
             : `${p.total_centavos} centavos`;
+        const lockBadge = lockVencido
+          ? ` <span class="badge badge-danger">Bloqueo vencido (&ge; 600 s)</span>`
+          : p.estado === "EN_PROCESO" && !esMio
+            ? ` <span class="badge badge-warning">Bloqueo vigente</span>`
+            : "";
         row.innerHTML =
-          `<span>#${p.id} — ${p.estado} — Total: <strong class="num">${totalTxt}</strong></span> ` +
+          `<span>#${p.id} — ${p.estado}${lockBadge} — Total: <strong class="num">${totalTxt}</strong></span> ` +
           (p.estado === "PENDIENTE"
             ? `<button type="button" class="btn btn-secondary" data-action="tomar" data-id="${p.id}">Tomar</button>`
             : esMio
@@ -86,20 +105,40 @@
     }
   }
 
+  function updateSseBadge(state) {
+    const label = document.getElementById("sse-status-label");
+    if (!label) return;
+    if (state === "open") {
+      label.textContent = "SSE Activo";
+      label.className = "badge badge-success";
+    } else if (state === "paused") {
+      label.textContent = "SSE Pausado";
+      label.className = "badge badge-warning";
+    } else {
+      label.textContent = "SSE Inactivo";
+      label.className = "badge";
+    }
+  }
+
   function closeStream() {
     if (eventSource !== null) {
       eventSource.close();
       eventSource = null;
     }
+    updateSseBadge(document.hidden ? "paused" : "closed");
   }
 
   function openStream() {
     if (document.hidden || !document.getElementById("caja-pedidos-cola")) return;
     closeStream();
     eventSource = new EventSource("/caja/pedidos/stream");
+    updateSseBadge("open");
     eventSource.addEventListener("pedido", () => {
       refreshCajaCola();
     });
+    eventSource.onerror = () => {
+      updateSseBadge("paused");
+    };
   }
 
   document.addEventListener("visibilitychange", () => {

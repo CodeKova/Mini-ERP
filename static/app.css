@@ -990,6 +990,8 @@
     background-color: var(--bg-surface);
     color: var(--ink-primary);
     width: min(94vw, 490px);
+    max-height: 92dvh;
+    overflow-y: auto;
     opacity: 0;
     transform: translateY(8px) scale(0.98);
     transition:
@@ -1004,6 +1006,8 @@
     }
 
     &::backdrop {
+      overflow: hidden;
+      overscroll-behavior: contain;
       background-color: oklch(10% 0.02 252 / 0);
       backdrop-filter: blur(2.5px);
       transition:
@@ -1017,6 +1021,10 @@
     }
   }
 
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
   @starting-style {
     dialog[open] {
       opacity: 0;
@@ -1024,6 +1032,159 @@
     }
     dialog[open]::backdrop {
       background-color: oklch(10% 0.02 252 / 0);
+    }
+  }
+
+  @supports not (transition-behavior: allow-discrete) {
+    dialog[open],
+    [popover]:popover-open {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Blueprint CAJA — :has() reactivo, Arqueo Ciego y Cola POS */
+  .app-shell[data-turno-estado="CERRADO"] .cobro-requires-turno,
+  .panel:has([data-turno-estado="CERRADO"]) .cobro-requires-turno {
+    opacity: 0.72;
+  }
+
+  .turno-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+  }
+
+  .turno-banner--cerrado {
+    border-color: var(--coral-border);
+    background-color: var(--coral-soft);
+  }
+
+  .turno-banner--abierto {
+    border-color: var(--emerald-border);
+    background-color: var(--emerald-soft);
+  }
+
+  .pos-cart:has([data-stock-negativo="true"]),
+  .cart-row:has([data-stock-negativo="true"]) {
+    border-color: var(--amber-border);
+    background-color: var(--amber-soft);
+  }
+
+  .pos-cart:has([data-cuadrado="true"]) .confirm-zone {
+    border-color: var(--emerald-border);
+    background-color: var(--emerald-soft);
+  }
+
+  .pos-cart:has([data-cuadrado="true"]) .btn-confirm-cobro {
+    background-color: var(--emerald);
+    border-color: var(--emerald);
+    color: var(--emerald-fg);
+  }
+
+  .pedido-row,
+  .pedido-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-surface);
+  }
+
+  .pedido-row:has([data-lock-vencido="true"]),
+  .pedido-card:has([data-lock-vencido="true"]) {
+    border-color: var(--coral-border);
+    background-color: var(--coral-soft);
+  }
+
+  .pedido-row:has([data-lock-propio="true"]),
+  .pedido-card:has([data-lock-propio="true"]) {
+    border-color: var(--cobalt-border);
+    background-color: var(--cobalt-soft);
+  }
+
+  .pay-chip:has(input:checked) {
+    border-color: var(--cobalt-border);
+    background-color: var(--cobalt-soft);
+  }
+
+  .bill-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .bill-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+  }
+
+  .bill-row input {
+    width: 68px;
+    text-align: right;
+  }
+
+  .doc-ticket {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .doc-legal-legend {
+    padding: 0.45rem 0.6rem;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+  }
+
+  @media print {
+    .sidebar,
+    .topbar,
+    .skip-link,
+    .no-print {
+      display: none !important;
+    }
+
+    body:has(#dlg-doc[open]) .app-main > *:not(#dlg-doc) {
+      display: none !important;
+    }
+
+    #dlg-doc {
+      position: static;
+      border: none;
+      width: 80mm;
+      max-width: 100%;
+      max-height: none;
+      box-shadow: none;
+      opacity: 1;
+      transform: none;
+      margin: 0;
+    }
+
+    #dlg-doc[data-print-format="A4"] {
+      width: 190mm;
     }
   }
 

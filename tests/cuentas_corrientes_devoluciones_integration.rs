@@ -423,7 +423,7 @@ async fn cuentas_corrientes_flujo_completo_ledger_reversion_y_turnos() {
 async fn devoluciones_efectivo_reduccion_cc_cambio_y_validaciones() {
     let h = setup_harness().await;
 
-    // Sin turno abierto -> reintegro en efectivo rechazado (422)
+    // Sin turno abierto -> reintegro en efectivo rechazado (409 Conflict)
     let (st_no_turno, _) = post_json(
         &h.app,
         "/caja/devoluciones",
@@ -437,7 +437,7 @@ async fn devoluciones_efectivo_reduccion_cc_cambio_y_validaciones() {
         }),
     )
     .await;
-    assert_eq!(st_no_turno, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(st_no_turno, StatusCode::CONFLICT);
 
     let turno = caja_repo::abrir_turno(&h.db, h.caja_id, 10_000)
         .await

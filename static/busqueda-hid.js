@@ -294,7 +294,18 @@
         });
       }
 
+      const clearBtn = document.getElementById("pos-clear-cart-btn");
+      if (clearBtn) {
+        clearBtn.addEventListener("click", () => {
+          cart.clear();
+          renderCart();
+          announce("Carrito limpiado.");
+          if (searchInput) searchInput.focus();
+        });
+      }
+
       document.addEventListener("keydown", (ev) => {
+        if (document.querySelector("dialog[open]")) return;
         const target = ev.target;
         const tag = target && target.tagName ? target.tagName.toUpperCase() : "";
         const isEditable =
@@ -345,18 +356,28 @@
         if (outcome.action === "FOCUS_SEARCH" && searchInput) {
           searchInput.focus();
           if (typeof searchInput.select === "function") searchInput.select();
-        } else if (outcome.action === "FOCUS_QTY" && qtyInput) {
-          qtyInput.focus();
-          if (typeof qtyInput.select === "function") qtyInput.select();
+        } else if (outcome.action === "FOCUS_QTY") {
+          const f4Btn = document.querySelector("[data-shortcut-f4]");
+          if (f4Btn && f4Btn !== qtyInput) {
+            if (!f4Btn.disabled) f4Btn.click();
+          } else if (qtyInput) {
+            qtyInput.focus();
+            if (typeof qtyInput.select === "function") qtyInput.select();
+          }
         } else if (outcome.action === "SUBMIT_PRIMARY") {
-          const posForm = document.getElementById("pos-nuevo-pedido-form");
-          if (posForm) {
-            posForm.requestSubmit();
+          const f9Btn = document.querySelector("[data-shortcut-f9]");
+          if (f9Btn && f9Btn.id === "pos-clear-cart-btn") {
+            f9Btn.click();
           } else {
-            const cobrarBtn = document.querySelector(
-              '#caja-pedidos-cola button[data-action="cobrar"]'
-            );
-            if (cobrarBtn) cobrarBtn.click();
+            const posForm = document.getElementById("pos-nuevo-pedido-form");
+            if (posForm) {
+              posForm.requestSubmit();
+            } else {
+              const cobrarBtn = document.querySelector(
+                '#caja-pedidos-cola button[data-action="cobrar"]'
+              );
+              if (cobrarBtn) cobrarBtn.click();
+            }
           }
         } else if (outcome.action === "ESCAPE") {
           if (searchInput) searchInput.value = "";

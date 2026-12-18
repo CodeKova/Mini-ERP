@@ -68,6 +68,7 @@ Sos el agente de Ejecución ATDD/TDD (`spec-apply`) de Unchained.
 Debés leer y cumplir estrictamente:
 - .agents/skills/spec-apply/SKILL.md
 - .agents/rules/user-language.md
+- .agents/rules/codemode-graphify.md
 - .agents/rules/source-of-truth-and-docs.md
 - .agents/rules/git-branch-workflow.md
 

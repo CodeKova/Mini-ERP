@@ -15,8 +15,10 @@
         <h2>Registrar Devolución</h2>
         <div class="kbd-legend" aria-label="Atajos de teclado">
           <span><kbd>F2</kbd> Venta / Boleta</span>
+          <span><kbd>F4</kbd> Confirmar Devolución</span>
           <span><kbd>F8</kbd> Agregar Ítem</span>
-          <span><kbd>F9</kbd> Confirmar Devolución</span>
+          <span><kbd>Alt+1..5</kbd> Módulos</span>
+          <span><kbd>?</kbd> Ayuda</span>
           <span><kbd>Esc</kbd> Cerrar diálogo</span>
         </div>
       </div>
@@ -64,7 +66,7 @@
           </div>
         </div>
         <div class="actions-row">
-          <button type="button" id="dev-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (F8)</button>
+          <button type="button" id="dev-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (<kbd>F8</kbd>)</button>
         </div>
 
         <div id="dev-cambio-group" hidden>
@@ -81,7 +83,7 @@
         </div>
 
         <div class="actions-row">
-          <button type="button" id="dev-open-confirm" class="btn btn-primary" data-shortcut-f9 data-modal-open="modal-confirmar-devolucion">Registrar Devolución (F9)</button>
+          <button type="button" id="dev-open-confirm" class="btn btn-primary" data-shortcut-f4 data-modal-open="modal-confirmar-devolucion">Registrar Devolución (<kbd>F4</kbd>)</button>
         </div>
       </form>
     </div>
@@ -89,10 +91,10 @@
     <div id="devolucion-feedback" class="alert" aria-live="polite"></div>
 
     <dialog id="modal-confirmar-devolucion" class="modal" aria-labelledby="modal-confirmar-devolucion-title">
-      <div class="modal-header">
+      <div class="modal-header dlg-head">
         <h2 id="modal-confirmar-devolucion-title">Confirmar Devolución</h2>
       </div>
-      <div class="modal-body">
+      <div class="modal-body dlg-body">
         <p id="modal-devolucion-resumen">¿Confirmás registrar esta Devolución? Esta operación impacta en stock y movimientos contables.</p>
       </div>
       <div class="modal-actions">

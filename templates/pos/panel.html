@@ -1,16 +1,34 @@
 {% extends "base.html" %}
+{% import "components/macros.html" as ui %}
 {% block title %}Mostrador POS — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
-  <section class="panel">
-    <header class="page-header">
+  <section class="panel" data-hid-max-interval-ms="{{ hid_max_interval_ms }}" data-turno-estado="{% if turno %}ABIERTO{% else %}CERRADO{% endif %}">
+    <header class="page-header no-print">
       <div>
         <h1>Mostrador POS</h1>
         <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
       </div>
+      <div class="actions-row">
+        {% if turno %}
+          <span class="badge badge-success">Turno #{{ turno.id }} abierto</span>
+          <a href="/caja/panel" class="btn btn-secondary" data-shortcut-f8>Turno / Arqueo (<kbd>F8</kbd>)</a>
+        {% else %}
+          <span class="badge badge-danger">Sin Turno de Caja abierto</span>
+          <a href="/caja/panel" class="btn btn-primary" data-shortcut-f8>Abrir Turno (<kbd>F8</kbd>)</a>
+        {% endif %}
+        <button type="button" class="btn btn-ghost" data-print-doc>Documento Interno</button>
+      </div>
     </header>
 
-    <div class="pos-split">
+    {% if not turno %}
+      <div id="pos-turno-banner" class="turno-banner turno-banner--cerrado no-print" role="status">
+        <span>Sin Turno de Caja abierto: el cobro directo está deshabilitado, pero podés buscar productos y enviar Pedidos POS a Caja.</span>
+        <a href="/caja/panel" class="btn btn-primary">Abrir Turno de Caja (F8)</a>
+      </div>
+    {% endif %}
+
+    <div class="pos-split no-print">
       <div class="pos-split-primary">
         <div id="erp-busqueda-root" class="card" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
           <h2>Buscador Rápido y Lector USB HID</h2>
@@ -30,15 +48,22 @@
           </div>
           <div class="kbd-legend" aria-label="Atajos de teclado">
             <span><kbd>F2</kbd> Buscar</span>
-            <span><kbd>F4</kbd> Cantidad</span>
-            <span><kbd>F9</kbd> Enviar Pedido</span>
+            <span><kbd>F4</kbd> Confirmar cobro</span>
+            <span><kbd>F6</kbd> A cola POS</span>
+            <span><kbd>F8</kbd> Turno / Arqueo</span>
+            <span><kbd>F9</kbd> Limpiar carrito</span>
+            <span><kbd>Alt+1..5</kbd> Módulos</span>
+            <span><kbd>?</kbd> Ayuda</span>
             <span><kbd>Esc</kbd> Limpiar</span>
           </div>
           <div id="erp-busqueda-resultados" aria-live="polite"></div>
         </div>
 
-        <div class="card">
-          <h2>Carrito en Memoria</h2>
+        <div class="card pos-cart">
+          <div class="row-between">
+            <h2>Carrito en Memoria</h2>
+            <button type="button" id="pos-clear-cart-btn" class="btn btn--sm btn-ghost" data-shortcut-f9>Limpiar carrito (<kbd>F9</kbd>)</button>
+          </div>
           <ul id="pos-carrito-lista" class="codigo-list" aria-live="polite">
             <li class="empty-state">Sin ítems escaneados todavía.</li>
           </ul>
@@ -46,7 +71,7 @@
       </div>
 
       <aside class="pos-split-secondary">
-        <div class="card">
+        <div class="card pos-cart">
           <h2>Resumen del Pedido POS</h2>
           <form id="pos-nuevo-pedido-form" class="form-grid">
             <div class="field">
@@ -55,18 +80,29 @@
             </div>
             <div class="field">
               <label for="pos-cantidad-mili">Cantidad (Mili-unidad)</label>
-              <input id="pos-cantidad-mili" class="num" type="number" name="cantidad_mili" min="1" value="1000" data-shortcut-f4 required>
+              <input id="pos-cantidad-mili" class="num" type="number" name="cantidad_mili" min="1" value="1000" required>
             </div>
             <div class="field">
               <label for="pos-descuento-bp">Descuento (Basis Points)</label>
               <input id="pos-descuento-bp" class="num" type="number" name="descuento_bp" min="0" max="10000" value="0">
             </div>
-            <button type="submit" id="pos-submit-btn" class="btn btn-primary" data-shortcut-f9>Enviar Pedido POS a Caja</button>
+            <div class="actions-row confirm-zone">
+              <button type="submit" id="pos-submit-btn" class="btn btn-secondary" data-shortcut-f6>Enviar Pedido POS a Caja (<kbd>F6</kbd>)</button>
+              <button
+                type="button"
+                id="pos-cobrar-directo-btn"
+                class="btn btn-primary btn-confirm-cobro cobro-requires-turno"
+                data-shortcut-f4
+                {% if not turno %}disabled aria-disabled="true" title="Requiere Turno de Caja abierto (F8)"{% endif %}
+              >Confirmar Cobro (<kbd>F4</kbd>)</button>
+            </div>
           </form>
           <div id="pos-feedback" class="alert" aria-live="polite"></div>
         </div>
       </aside>
     </div>
+
+    {{ ui.doc_interno_dialog(username) }}
 
     <script src="/static/busqueda-hid.js"></script>
     <script src="/static/pedidos-pos.js"></script>

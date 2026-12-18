@@ -3,8 +3,17 @@
 
   const THEME_STORAGE_KEY = "erp-color-scheme";
   const SIDEBAR_STORAGE_KEY = "erp-sidebar-collapsed";
-  const HID_BURST_MS = 65;
+  const DEFAULT_HID_BURST_MS = 65;
   let lastKeyTs = 0;
+
+  function getHidBurstMs() {
+    const el = document.querySelector("[data-hid-max-interval-ms]");
+    if (el) {
+      const n = Number(el.getAttribute("data-hid-max-interval-ms"));
+      if (Number.isInteger(n) && n > 0) return n;
+    }
+    return DEFAULT_HID_BURST_MS;
+  }
 
   function getSystemScheme() {
     if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
@@ -231,10 +240,32 @@
       return;
     }
 
-    const closeTrigger = ev.target.closest("[data-modal-close]");
+    const closeTrigger = ev.target.closest("[data-modal-close], [data-close-dlg]");
     if (closeTrigger) {
       ev.preventDefault();
-      closeModal(closeTrigger.getAttribute("data-modal-close"));
+      const targetId =
+        closeTrigger.getAttribute("data-modal-close") ||
+        closeTrigger.getAttribute("data-close-dlg");
+      closeModal(targetId);
+      return;
+    }
+
+    const printTrigger = ev.target.closest("[data-print-trigger]");
+    if (printTrigger) {
+      ev.preventDefault();
+      const dlg = document.getElementById("dlg-doc");
+      const fmtSel = document.getElementById("doc-print-format");
+      if (dlg && fmtSel) {
+        dlg.setAttribute("data-print-format", fmtSel.value === "A4" ? "A4" : "80mm");
+      }
+      window.print();
+      return;
+    }
+
+    const docOpenTrigger = ev.target.closest("[data-print-doc]");
+    if (docOpenTrigger) {
+      ev.preventDefault();
+      openModal("dlg-doc");
       return;
     }
 
@@ -263,12 +294,49 @@
 
   document.addEventListener("keydown", (ev) => {
     const now = performance.now();
-    const isBurst = lastKeyTs > 0 && now - lastKeyTs < HID_BURST_MS;
+    const hidBurstMs = getHidBurstMs();
+    const isBurst = lastKeyTs > 0 && now - lastKeyTs < hidBurstMs;
     lastKeyTs = now;
 
-    if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      const altMap = {
+        "1": "/caja/panel",
+        "2": "/pos/panel",
+        "3": "/caja/clientes",
+        "4": "/caja/cuentas-corrientes",
+        "5": "/caja/devoluciones",
+      };
+      const href = altMap[ev.key];
+      if (href) {
+        const link =
+          document.querySelector(`[data-shortcut-alt="${ev.key}"]`) ||
+          document.querySelector(`.shell-nav a[href="${href}"]`);
+        if (link) {
+          ev.preventDefault();
+          link.click();
+        }
+      }
+      return;
+    }
 
-    const openDialog = document.querySelector("dialog.modal[open]");
+    if (ev.ctrlKey || ev.metaKey) return;
+
+    if (window.__erpHidCapturing || isBurst) {
+      if (
+        ev.key === "F2" ||
+        ev.key === "F4" ||
+        ev.key === "F6" ||
+        ev.key === "F8" ||
+        ev.key === "F9" ||
+        ev.key === "?" ||
+        ev.key === "Escape"
+      ) {
+        ev.preventDefault();
+      }
+      return;
+    }
+
+    const openDialog = document.querySelector("dialog[open]");
     if (openDialog) {
       if (ev.key === "Escape") {
         ev.preventDefault();
@@ -277,16 +345,22 @@
       return;
     }
 
-    if (window.__erpHidCapturing || isBurst) {
-      if (ev.key === "F2" || ev.key === "F4" || ev.key === "F8" || ev.key === "F9") {
-        ev.preventDefault();
-      }
-      return;
-    }
-
     const active = document.activeElement;
     const tag = active && active.tagName ? active.tagName.toUpperCase() : "";
     const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (active && active.isContentEditable);
+
+    if (!inEditable && ev.key === "?") {
+      const pop = document.getElementById("pop-shortcuts");
+      if (pop) {
+        ev.preventDefault();
+        if (typeof pop.togglePopover === "function") {
+          pop.togglePopover();
+        } else {
+          pop.hidden = !pop.hidden;
+        }
+      }
+      return;
+    }
 
     if (!inEditable && (ev.key === "t" || ev.key === "T")) {
       ev.preventDefault();
@@ -297,6 +371,7 @@
     const map = {
       F2: "[data-shortcut-f2]",
       F4: "[data-shortcut-f4]",
+      F6: "[data-shortcut-f6]",
       F8: "[data-shortcut-f8]",
       F9: "[data-shortcut-f9]",
     };
@@ -305,11 +380,41 @@
     if (!selector) return;
 
     const target = document.querySelector(selector);
-    if (!target) return;
+    if (!target || target.disabled) return;
 
     ev.preventDefault();
     triggerShortcutTarget(target);
   });
+
+  function initBillCalculator() {
+    const inputs = document.querySelectorAll("[data-bill-denom]");
+    if (!inputs.length) return;
+    const targetInput = document.getElementById("caja-cierre-conteo");
+    const previewEl = document.getElementById("arqueo-total-preview");
+
+    function recalc() {
+      let totalCentavos = 0;
+      for (const inp of inputs) {
+        const denom = Number(inp.getAttribute("data-bill-denom") || 0);
+        const qty = Math.max(0, Math.trunc(Number(inp.value || 0)));
+        if (Number.isInteger(denom) && denom > 0 && Number.isFinite(qty)) {
+          totalCentavos += denom * qty * 100;
+        }
+      }
+      if (previewEl) {
+        previewEl.textContent = formatCentavosArs(totalCentavos);
+      }
+      if (targetInput && totalCentavos > 0) {
+        const pesos = Math.floor(totalCentavos / 100);
+        const ctvs = String(totalCentavos % 100).padStart(2, "0");
+        targetInput.value = `${pesos},${ctvs}`;
+      }
+    }
+
+    for (const inp of inputs) {
+      inp.addEventListener("input", recalc);
+    }
+  }
 
   window.addEventListener("storage", (ev) => {
     if (ev.key === THEME_STORAGE_KEY) {
@@ -318,9 +423,13 @@
   });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initShellControls, { once: true });
+    document.addEventListener("DOMContentLoaded", () => {
+      initShellControls();
+      initBillCalculator();
+    }, { once: true });
   } else {
     initShellControls();
+    initBillCalculator();
   }
 
   window.ErpUi = {

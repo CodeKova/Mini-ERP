@@ -5,11 +5,7 @@
 
 ## Active Increment
 
-1. **`ui-blueprint-terminal-cajero`** (Tier 3 — depende de `ui-blueprint-tokens-shell-y-login`)
-   - Terminal unificada `CAJA` (`/pos/panel`, `/caja/panel`, `/caja/cuentas-corrientes`, `/caja/devoluciones`) según `docs/design/blueprint-caja.html`, con contrato keyboard-first inmune a HID (`F2`, `F4`, `F6`, `F8`, `F9`, `Alt + 1..5`, `?`, `Esc`).
-   - `<dialog>` nativos (PIN, Arqueo Ciego, Anulación), `:has()` en cuadre/locks vencidos, SSE + Page Visibility y vistas HTML `@media print` (ticket 80mm / A4 vía diálogo del navegador, sin ESC/POS).
-   - Aceptación: sin Turno de Caja abierto el backend responde `409 Conflict` atómico ante cobros, devoluciones en efectivo y reversiones de CC en efectivo; toma simultánea de Pedido POS (`< 600 s`) rechazada con `409 Conflict`.
-2. **`ui-blueprint-consola-administrador`** (Tier 2 — depende de `ui-blueprint-tokens-shell-y-login`)
+1. **`ui-blueprint-consola-administrador`** (Tier 2 — depende de `ui-blueprint-tokens-shell-y-login`)
    - Consola `ADMIN` (`/admin/panel`, `/admin/alertas`, `/admin/backups`, `/admin/codigos`) según `docs/design/blueprint-admin.html`.
    - Nueva ruta `GET /admin/sistema`: monitor read-only de las 6 invariantes, variables `ERP_*` sanitizadas y revocación de sesiones activas protegida por PIN Supervisor (`Argon2id`).
    - Aceptación: acciones sensibles con confirmación explícita y auditoría; CRUD de usuarios y rotación de PIN fuera de alcance (`OQ-NEXT-01`).
@@ -62,4 +58,4 @@
 - [x] mcp-carga-agentica-datasets (archived 2026-12-17)
 - [x] rbac-solo-admin-y-caja (archived 2026-12-18)
 - [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)
-- [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)
+- [x] ui-blueprint-terminal-cajero (archived 2026-12-18)

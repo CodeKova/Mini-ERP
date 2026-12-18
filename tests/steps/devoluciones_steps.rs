@@ -599,7 +599,11 @@ async fn when_try_register_return_under_condition(world: &mut ErpWorld, condicio
 
 #[then("la Devolución es rechazada sin alterar stock, caja ni boletas")]
 async fn then_return_rejected_nothing_altered(world: &mut ErpWorld) {
-    assert_eq!(world.last_http_status, Some(StatusCode::UNPROCESSABLE_ENTITY));
+    let st = world.last_http_status.expect("last_http_status");
+    assert!(
+        st == StatusCode::UNPROCESSABLE_ENTITY || st == StatusCode::CONFLICT,
+        "status inesperado: {st}"
+    );
     let pid = world.producto_id.expect("producto_id");
     let expected_stock = world.dev_stock_antes.expect("dev_stock_antes");
     let db = world.db.as_ref().expect("db");

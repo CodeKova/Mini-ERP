@@ -24,7 +24,9 @@ fn devolucion_error_to_response(err: DevolucionError) -> Response {
         DevolucionError::VentaNoEncontrada(_) | DevolucionError::BoletaNoEncontrada(_) => {
             (StatusCode::NOT_FOUND, err.to_string()).into_response()
         }
-        DevolucionError::IdempotencyConflict | DevolucionError::BoletaCancelada(_) => {
+        DevolucionError::IdempotencyConflict
+        | DevolucionError::BoletaCancelada(_)
+        | DevolucionError::SinTurnoAbierto => {
             (StatusCode::CONFLICT, err.to_string()).into_response()
         }
         DevolucionError::AutorizacionSupervisorRequerida
@@ -35,7 +37,8 @@ fn devolucion_error_to_response(err: DevolucionError) -> Response {
         | DevolucionError::Venta(VentaError::PinSupervisorInvalido) => {
             (StatusCode::FORBIDDEN, err.to_string()).into_response()
         }
-        DevolucionError::Venta(VentaError::IdempotencyConflict) => {
+        DevolucionError::Venta(VentaError::IdempotencyConflict)
+        | DevolucionError::Venta(VentaError::SinTurnoAbierto) => {
             (StatusCode::CONFLICT, err.to_string()).into_response()
         }
         DevolucionError::IdempotencyKeyVacio
@@ -44,7 +47,6 @@ fn devolucion_error_to_response(err: DevolucionError) -> Response {
         | DevolucionError::ProductoInvalido(_)
         | DevolucionError::CantidadInvalida { .. }
         | DevolucionError::CantidadExcedeVendida { .. }
-        | DevolucionError::SinTurnoAbierto
         | DevolucionError::BoletaRequerida
         | DevolucionError::MontoSuperaSaldoBoleta { .. }
         | DevolucionError::CambioVentaRequerido
