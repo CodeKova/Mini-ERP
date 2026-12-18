@@ -5,6 +5,10 @@ const {
   createHidStateMachine,
   createCartState,
   resolveMaxIntervalMs,
+  parsePesosToCentavos,
+  parsePorcentajeToBp,
+  calcularTotalesCarrito,
+  calcularVueltoCentavos,
 } = require("../../static/busqueda-hid.js");
 
 test("ráfaga <= 65 ms de >= 4 caracteres + Enter emite SCAN_COMPLETE", () => {
@@ -120,4 +124,77 @@ test("carrito suma +1000 Mili-unidad en no fraccionados y pide foco en fracciona
   const r3 = cart.addOrIncrement(frac);
   assert.equal(r3.focusQty, true);
   assert.equal(r3.item.cantidad_mili, 1000);
+});
+
+test("carrito bloquea producto con precio_venta_centavos <= 0", () => {
+  const cart = createCartState();
+  const r0 = cart.addOrIncrement({
+    id: 10,
+    nombre: "Sin Precio",
+    precio_venta_centavos: 0,
+    permite_fraccion: false,
+  });
+  assert.equal(r0.rejectedZeroPrice, true);
+  assert.equal(cart.getItems().length, 0);
+});
+
+test("carrito editable: incrementBy, removeItem, serialize e hydrate", () => {
+  const cart = createCartState();
+  cart.addOrIncrement({
+    id: 1,
+    nombre: "Martillo",
+    precio_venta_centavos: 10000,
+    permite_fraccion: false,
+  });
+  cart.addOrIncrement({
+    id: 2,
+    nombre: "Cable",
+    precio_venta_centavos: 2000,
+    permite_fraccion: true,
+  });
+
+  assert.equal(cart.incrementBy(1, 1000), true);
+  assert.equal(cart.incrementBy(1, -5000), true);
+  assert.equal(cart.getItems()[0].cantidad_mili, 1000);
+
+  assert.equal(cart.incrementBy(2, 250), true);
+  assert.equal(cart.getItems()[1].cantidad_mili, 1250);
+
+  cart.setDiscountBp(500);
+  const raw = cart.serialize();
+  const cart2 = createCartState();
+  assert.equal(cart2.hydrate(raw), true);
+  assert.equal(cart2.getItems().length, 2);
+  assert.equal(cart2.getDiscountBp(), 500);
+
+  assert.equal(cart2.removeItem(1), true);
+  assert.equal(cart2.getItems().length, 1);
+});
+
+test("cálculo entero de pesos, porcentajes, recargos y vuelto sin parseFloat", () => {
+  assert.equal(parsePesosToCentavos("20000,50"), 2000050);
+  assert.equal(parsePesosToCentavos("1.500,25"), 150025);
+  assert.equal(parsePorcentajeToBp("10"), 1000);
+  assert.equal(parsePorcentajeToBp("5,5"), 550);
+
+  const items = [
+    {
+      producto_id: 1,
+      nombre: "Taladro",
+      precio_venta_centavos: 10000,
+      permite_fraccion: false,
+      cantidad_mili: 2000,
+      descuento_bp: 0,
+    },
+  ];
+  const totales = calcularTotalesCarrito(items, 1000, {
+    recargo_bp: 1500,
+    costo_fijo_centavos: 500,
+  });
+  assert.equal(totales.subtotal_bruto_centavos, 20000);
+  assert.equal(totales.descuento_centavos, 2000);
+  assert.equal(totales.subtotal_neto_centavos, 18000);
+  assert.equal(totales.recargo_centavos, 3200);
+  assert.equal(totales.total_a_cobrar_centavos, 21200);
+  assert.equal(calcularVueltoCentavos(25000, totales.total_a_cobrar_centavos), 3800);
 });

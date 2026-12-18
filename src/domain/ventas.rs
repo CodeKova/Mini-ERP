@@ -152,6 +152,10 @@ pub enum VentaError {
     VentaVacia,
     #[error("producto no encontrado o inactivo: {0}")]
     ProductoInvalido(i64),
+    #[error("el producto {0} no tiene precio de venta cargado")]
+    ProductoSinPrecio(i64),
+    #[error("el total de la venta debe ser mayor a cero")]
+    TotalVentaInvalido,
     #[error("cantidad inválida para producto {producto_id}: {motivo}")]
     CantidadInvalida { producto_id: i64, motivo: String },
     #[error("cliente_id es obligatorio para ventas en CUENTA_CORRIENTE")]

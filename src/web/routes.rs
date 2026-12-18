@@ -350,11 +350,23 @@ async fn pos_panel_handler(
         .await
         .ok()
         .flatten();
+    let medios_pago = crate::db::medios_pago_repo::listar_medios_pago(&state.db, true)
+        .await
+        .unwrap_or_default();
+    let clientes: Vec<crate::domain::cc::ClienteResumen> =
+        crate::db::cc_repo::listar_clientes(&state.db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.activo)
+            .collect();
     match state.templates.render_pos_panel(
         &user.username,
         user.rol.as_str(),
         turno.as_ref(),
         state.config.hid_max_interval_ms,
+        &medios_pago,
+        &clientes,
     ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
