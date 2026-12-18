@@ -48,6 +48,23 @@ pub struct ProductoBusquedaItem {
     pub permite_fraccion: bool,
     pub codigo_match: Option<String>,
     pub es_match_exacto: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cantidad_mili_sugerida: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum ModoBalanza {
+    Gramos,
+    Importe,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalanzaEan13 {
+    pub prefijo: String,
+    pub plu: String,
+    pub valor: i64,
+    pub modo: ModoBalanza,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,6 +344,113 @@ pub fn parsear_stock_humano(raw: &str, permite_fraccion: bool) -> Result<i64, Ca
         .ok_or_else(|| CatalogoError::ProductoInvalido("stock fuera de rango".to_string()))
 }
 
+/// Valida el dígito verificador estándar EAN-13 (módulo 10: impares ×1, pares ×3 desde la izquierda).
+pub fn validar_digito_verificador_ean13(codigo: &str) -> bool {
+    let bytes = codigo.as_bytes();
+    if bytes.len() != 13 || !bytes.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let suma: u32 = bytes[..12]
+        .iter()
+        .enumerate()
+        .map(|(idx, &b)| {
+            let digito = u32::from(b - b'0');
+            if idx % 2 == 0 { digito } else { digito * 3 }
+        })
+        .sum();
+    let verificador_esperado = ((10 - (suma % 10)) % 10) as u8;
+    (bytes[12] - b'0') == verificador_esperado
+}
+
+/// Parsea un código EAN-13 de balanza (`20PPPPGGGGGGV` o `21PPPPIIIIIIV`).
+///
+/// Retorna `Ok(None)` si el código no tiene 13 dígitos numéricos o no comienza con `'2'`.
+/// Retorna `Err(CatalogoError::CodigoInvalido)` si comienza con `'2'` y tiene 13 dígitos pero falla
+/// el dígito verificador o el valor de peso/importe es cero.
+pub fn parsear_ean13_balanza(
+    codigo: &str,
+    modo_default: ModoBalanza,
+) -> Result<Option<BalanzaEan13>, CatalogoError> {
+    let trimmed = codigo.trim();
+    if trimmed.len() != 13 || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(None);
+    }
+    if !trimmed.starts_with('2') {
+        return Ok(None);
+    }
+    if !validar_digito_verificador_ean13(trimmed) {
+        return Err(CatalogoError::CodigoInvalido(
+            "dígito verificador EAN-13 de balanza inválido".to_string(),
+        ));
+    }
+
+    let prefijo = &trimmed[0..2];
+    let plu = &trimmed[2..6];
+    let valor: i64 = trimmed[6..12].parse().map_err(|_| {
+        CatalogoError::CodigoInvalido("valor de balanza EAN-13 inválido".to_string())
+    })?;
+    if valor <= 0 {
+        return Err(CatalogoError::CodigoInvalido(
+            "el peso o importe del código de balanza debe ser mayor a cero".to_string(),
+        ));
+    }
+
+    let modo = match prefijo {
+        "21" => ModoBalanza::Importe,
+        _ => modo_default,
+    };
+
+    Ok(Some(BalanzaEan13 {
+        prefijo: prefijo.to_string(),
+        plu: plu.to_string(),
+        valor,
+        modo,
+    }))
+}
+
+/// Calcula la cantidad en `Mili-unidad` (`i64`) a partir de un `BalanzaEan13` y el precio de venta.
+/// Preserva `INV-MONEY-01` e `INV-MONEY-02` usando enteros / `rust_decimal` con `MidpointAwayFromZero`.
+pub fn calcular_cantidad_mili_balanza(
+    parsed: &BalanzaEan13,
+    precio_venta_centavos: i64,
+) -> Result<i64, CatalogoError> {
+    if parsed.valor <= 0 {
+        return Err(CatalogoError::CodigoInvalido(
+            "el valor del código de balanza debe ser positivo".to_string(),
+        ));
+    }
+    match parsed.modo {
+        ModoBalanza::Gramos => Ok(parsed.valor),
+        ModoBalanza::Importe => {
+            if precio_venta_centavos <= 0 {
+                return Err(CatalogoError::ProductoInvalido(
+                    "el producto debe tener precio de venta mayor a cero para calcular peso por importe"
+                        .to_string(),
+                ));
+            }
+            let numerador = Decimal::from(parsed.valor)
+                .checked_mul(Decimal::from(1000_i64))
+                .ok_or_else(|| {
+                    CatalogoError::ProductoInvalido("importe de balanza fuera de rango".to_string())
+                })?;
+            let cantidad = (numerador / Decimal::from(precio_venta_centavos))
+                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                .to_i64()
+                .ok_or_else(|| {
+                    CatalogoError::ProductoInvalido(
+                        "cantidad calculada de balanza fuera de rango".to_string(),
+                    )
+                })?;
+            if cantidad <= 0 {
+                return Err(CatalogoError::ProductoInvalido(
+                    "la cantidad calculada desde el importe resulta en 0 Mili-unidad".to_string(),
+                ));
+            }
+            Ok(cantidad)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -386,6 +510,68 @@ mod tests {
         assert_eq!(parsear_stock_humano("1500", true).unwrap(), 1_500);
         assert!(matches!(
             parsear_stock_humano("-1", false),
+            Err(CatalogoError::ProductoInvalido(_))
+        ));
+    }
+
+    #[test]
+    fn ean13_balanza_valida_digito_y_calcula_mili_unidades() {
+        assert!(validar_digito_verificador_ean13("2000420003504"));
+        assert!(validar_digito_verificador_ean13("2101050020005"));
+        assert!(!validar_digito_verificador_ean13("2000420003509"));
+        assert!(!validar_digito_verificador_ean13("12345"));
+
+        // Código no de balanza o longitud distinta -> Ok(None)
+        assert_eq!(
+            parsear_ean13_balanza("7791234567890", ModoBalanza::Gramos).unwrap(),
+            None
+        );
+        assert_eq!(
+            parsear_ean13_balanza("0042", ModoBalanza::Gramos).unwrap(),
+            None
+        );
+
+        // Prefijo 20 -> gramos (1 g = 1 Mili-unidad)
+        let gramos = parsear_ean13_balanza("2000420003504", ModoBalanza::Gramos)
+            .unwrap()
+            .unwrap();
+        assert_eq!(gramos.prefijo, "20");
+        assert_eq!(gramos.plu, "0042");
+        assert_eq!(gramos.valor, 350);
+        assert_eq!(gramos.modo, ModoBalanza::Gramos);
+        assert_eq!(calcular_cantidad_mili_balanza(&gramos, 400_000).unwrap(), 350);
+
+        // Prefijo 21 -> importe con redondeo MidpointAwayFromZero
+        let importe = parsear_ean13_balanza("2101050020005", ModoBalanza::Gramos)
+            .unwrap()
+            .unwrap();
+        assert_eq!(importe.prefijo, "21");
+        assert_eq!(importe.plu, "0105");
+        assert_eq!(importe.valor, 2000);
+        assert_eq!(importe.modo, ModoBalanza::Importe);
+        assert_eq!(calcular_cantidad_mili_balanza(&importe, 80_000).unwrap(), 25);
+
+        // MidpointAwayFromZero: (1000 * 1000) / 2000000? Mejor: valor=1, precio=2 -> (1*1000)/2 = 500;
+        // valor=3, precio=2000 -> 3000/2000 = 1.5 -> 2
+        let half_up = BalanzaEan13 {
+            prefijo: "21".to_string(),
+            plu: "0001".to_string(),
+            valor: 3,
+            modo: ModoBalanza::Importe,
+        };
+        assert_eq!(calcular_cantidad_mili_balanza(&half_up, 2_000).unwrap(), 2);
+
+        // Checksum inválido y valor 0 -> Err
+        assert!(matches!(
+            parsear_ean13_balanza("2000420003509", ModoBalanza::Gramos),
+            Err(CatalogoError::CodigoInvalido(_))
+        ));
+        assert!(matches!(
+            parsear_ean13_balanza("2000420000008", ModoBalanza::Gramos),
+            Err(CatalogoError::CodigoInvalido(_))
+        ));
+        assert!(matches!(
+            calcular_cantidad_mili_balanza(&importe, 0),
             Err(CatalogoError::ProductoInvalido(_))
         ));
     }

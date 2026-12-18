@@ -13,8 +13,8 @@ use crate::db::{catalogo_repo, DbError};
 use crate::domain::catalogo::{
     parsear_modalidad_catalogo, parsear_precio_ars, parsear_stock_humano,
     ActualizarProductoCatalogoInput, AsignarCategoriasInput, CatalogoError,
-    CrearProductoRapidoInput, EditarCodigoInput, NuevaCategoriaInput, NuevoCodigoInput,
-    TipoCategoria, TipoCodigo, DEFAULT_SEARCH_LIMIT,
+    CrearProductoRapidoInput, EditarCodigoInput, ModoBalanza, NuevaCategoriaInput,
+    NuevoCodigoInput, TipoCategoria, TipoCodigo, DEFAULT_SEARCH_LIMIT,
 };
 
 use super::htmx::{escape_html, htmx_alert_danger, htmx_alert_success, should_respond_htmx};
@@ -24,6 +24,11 @@ use super::routes::AppState;
 pub struct BuscarQuery {
     pub q: Option<String>,
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CodigoLookupQuery {
+    pub balanza_modo: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -275,8 +280,21 @@ async fn buscar_codigo_exacto_handler(
     RequirePos(_user): RequirePos,
     headers: HeaderMap,
     Path(codigo): Path<String>,
+    Query(query): Query<CodigoLookupQuery>,
 ) -> Response {
-    match catalogo_repo::buscar_por_codigo_exacto(&state.db, &codigo, true).await {
+    let modo_default = match query
+        .balanza_modo
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(m) if m.eq_ignore_ascii_case("importe") => ModoBalanza::Importe,
+        _ => ModoBalanza::Gramos,
+    };
+
+    match catalogo_repo::buscar_por_codigo_exacto_con_modo(&state.db, &codigo, true, modo_default)
+        .await
+    {
         Ok(item) => {
             if is_hx_request(&headers) {
                 match state.templates.render_pos_buscar_resultados(&[item]) {
@@ -947,6 +965,7 @@ mod tests {
         assert_eq!(res_adm.status(), StatusCode::CREATED);
 
         let res_js = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/static/busqueda-hid.js")
@@ -956,5 +975,165 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res_js.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn lookup_ean13_balanza_exact_first_gramos_importe_y_rechazos() {
+        let (_dir, app, adm, vend, _pid) = setup().await;
+
+        // Crear producto pesable PLU 0042 ($ 4.000,00 = 400000 centavos)
+        let res_pan = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/admin/productos")
+                    .header(COOKIE, &adm)
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"nombre":"Pan Lactal Artesanal","precio":"4000,00","modalidad":"Por peso g","stock":"10000","codigo":"0042","tipo_codigo":"SKU"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_pan.status(), StatusCode::CREATED);
+
+        // Crear producto pesable PLU 0105 ($ 800,00 = 80000 centavos)
+        let res_queso = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/admin/productos")
+                    .header(COOKIE, &adm)
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"nombre":"Queso Cremoso Horma","precio":"800,00","modalidad":"Por peso g","stock":"20000","codigo":"0105","tipo_codigo":"SKU"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_queso.status(), StatusCode::CREATED);
+
+        // Crear producto con código EAN13 literal 2099990001003
+        let res_yerba = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/admin/productos")
+                    .header(COOKIE, &adm)
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"nombre":"Yerba Mate 500g","precio":"3500,00","modalidad":"UN","stock":"5","codigo":"2099990001003","tipo_codigo":"EAN13"}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_yerba.status(), StatusCode::CREATED);
+
+        // 1. Balanza por gramos (2000420003504 -> PLU 0042, 350g)
+        let res_g = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2000420003504")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_g.status(), StatusCode::OK);
+        let body_g = axum::body::to_bytes(res_g.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json_g: serde_json::Value = serde_json::from_slice(&body_g).unwrap();
+        assert_eq!(json_g["nombre"], "Pan Lactal Artesanal");
+        assert_eq!(json_g["cantidad_mili_sugerida"], 350);
+
+        // 2. Balanza por importe (2101050020005 -> PLU 0105, $20 -> 25 mili)
+        let res_imp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2101050020005")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_imp.status(), StatusCode::OK);
+        let body_imp = axum::body::to_bytes(res_imp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json_imp: serde_json::Value = serde_json::from_slice(&body_imp).unwrap();
+        assert_eq!(json_imp["nombre"], "Queso Cremoso Horma");
+        assert_eq!(json_imp["cantidad_mili_sugerida"], 25);
+
+        // 3. Exact-first tiene prioridad sobre balanza
+        let res_exact = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2099990001003")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_exact.status(), StatusCode::OK);
+        let body_exact = axum::body::to_bytes(res_exact.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json_exact: serde_json::Value = serde_json::from_slice(&body_exact).unwrap();
+        assert_eq!(json_exact["nombre"], "Yerba Mate 500g");
+        assert!(json_exact.get("cantidad_mili_sugerida").is_none());
+
+        // 4. Dígito verificador inválido -> 422
+        let res_bad_chk = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2000420003509")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_bad_chk.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // 5. Valor cero -> 422
+        let res_zero = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2000420000008")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_zero.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // 6. PLU inexistente -> 404
+        let res_missing = app
+            .oneshot(
+                Request::builder()
+                    .uri("/pos/productos/codigo/2098760005005")
+                    .header(COOKIE, &vend)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_missing.status(), StatusCode::NOT_FOUND);
     }
 }

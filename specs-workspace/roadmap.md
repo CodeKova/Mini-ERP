@@ -8,14 +8,13 @@
 
 ## Next Increment
 
-- **`pos-codigos-balanza-ean13`**: Parseo automático en el lector USB HID de códigos EAN-13 de balanza (`2x...`, 1.722 filas detectadas en `catalogo.csv`) para extraer PLU y peso en gramos o importe.
 - **`pos-atajos-cliente-rapido-y-ticket-postcobro`**: Alta rápida de cliente de Cuenta Corriente desde el flujo de cobro POS y cierre automático del resumen post-cobro al iniciar el siguiente escaneo HID.
 
 ### Open Questions
 
 | ID | Incógnita | Ítem | Owner | Trigger |
 | :--- | :--- | :--- | :--- | :--- |
-| `OQ-V3-01` | ¿Qué estructura exacta de EAN-13 emite la balanza del comercio (`20PPPPIIIIIIV` por importe vs `20PPPPGGGGGGV` por gramos)? | `pos-codigos-balanza-ean13` | Operaciones / Producto | Antes de promover a `now` (`/spec-propose`). |
+| `OQ-V3-01` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-18):** Estructura por defecto `20PPPPGGGGGGV` (prefijo `20`, PLU de 4 dígitos `PPPP`, peso en gramos `GGGGGG` = `cantidad_mili` en `i64` sin `f64`), con soporte configurable para prefijo de importe `21PPPPIIIIIIV` (o modo importe) que deriva `cantidad_mili` entera con redondeo Half-Up; lookup exacto previo del código completo antes de extraer PLU y validación estricta de dígito verificador EAN-13. | `pos-codigos-balanza-ean13` | Operaciones / Producto | Cerrado previo a `/spec-propose`. |
 | `OQ-V3-02` | ¿El resumen post-cobro en `/pos/panel` debe abrir automáticamente `@media print` o esperar atajo/clic explícito del cajero antes de limpiar al siguiente escaneo? | `pos-atajos-cliente-rapido-y-ticket-postcobro` | Product Owner | Antes de promover a `now` (`/spec-propose`). |
 | `OQ-NEXT-01` | **Resuelto en entrevista autónoma (`1A 2A 3A 4A 5A`, 2026-12-18):** CRUD acotado a usuarios `CAJA` (alta, activar/desactivar y reset de contraseña con revocación atómica de sesiones) protegido por PIN Supervisor `Argon2id` y `admin_auditoria`, más rotación de PIN del `ADMIN` autenticado validando contraseña actual y PIN vigente (`4–8` dígitos). | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Cerrado previo a `/spec-propose`. |
 | `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
@@ -64,3 +63,4 @@
 - [x] medios-pago-costos-configurables (archived 2026-12-18)
 - [x] pos-mostrador-operativo-y-cobro-directo (archived 2026-12-18)
 - [x] admin-catalogo-codigos-tiempo-real (archived 2026-12-18)
+- [x] pos-codigos-balanza-ean13 (archived 2026-12-18)

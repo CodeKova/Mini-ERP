@@ -3,11 +3,11 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::caja_repo::with_savepoint;
 use crate::db::{Database, DbError};
 use crate::domain::catalogo::{
-    normalizar_texto_busqueda, normalizar_y_validar_codigo, ActualizarProductoCatalogoInput,
-    AsignarCategoriasInput, CatalogoError, CategoriaItem, CodigoProductoDetalle,
-    CrearProductoRapidoInput, EditarCodigoInput, NuevaCategoriaInput, NuevoCodigoInput,
-    ProductoBusquedaItem, ProductoCategorias, ProductoConCodigos, TipoCategoria,
-    DEFAULT_SEARCH_LIMIT,
+    calcular_cantidad_mili_balanza, normalizar_texto_busqueda, normalizar_y_validar_codigo,
+    parsear_ean13_balanza, ActualizarProductoCatalogoInput, AsignarCategoriasInput, CatalogoError,
+    CategoriaItem, CodigoProductoDetalle, CrearProductoRapidoInput, EditarCodigoInput,
+    ModoBalanza, NuevaCategoriaInput, NuevoCodigoInput, ProductoBusquedaItem, ProductoCategorias,
+    ProductoConCodigos, TipoCategoria, DEFAULT_SEARCH_LIMIT,
 };
 
 fn escape_like_pattern(s: &str) -> String {
@@ -51,6 +51,7 @@ fn map_busqueda_row(
         permite_fraccion: permite_fraccion_int != 0,
         codigo_match: row.get(6)?,
         es_match_exacto,
+        cantidad_mili_sugerida: None,
     })
 }
 
@@ -242,6 +243,15 @@ pub fn buscar_por_codigo_exacto_sync(
     codigo: &str,
     solo_activos: bool,
 ) -> Result<ProductoBusquedaItem, CatalogoError> {
+    buscar_por_codigo_exacto_con_modo_sync(conn, codigo, solo_activos, ModoBalanza::Gramos)
+}
+
+pub fn buscar_por_codigo_exacto_con_modo_sync(
+    conn: &Connection,
+    codigo: &str,
+    solo_activos: bool,
+    modo_default: ModoBalanza,
+) -> Result<ProductoBusquedaItem, CatalogoError> {
     let norm = codigo.trim().to_ascii_uppercase();
     if norm.is_empty() {
         return Err(CatalogoError::CodigoInvalido(
@@ -263,9 +273,36 @@ pub fn buscar_por_codigo_exacto_sync(
          LIMIT 1"
     };
 
-    conn.query_row(sql, [norm.as_str()], |row| map_busqueda_row(row, true))
+    // 1. Estrategia exact-first: si el código literal (ej. 2x...) está cargado, tiene prioridad absoluta.
+    if let Some(exacto) = conn
+        .query_row(sql, [norm.as_str()], |row| map_busqueda_row(row, true))
         .optional()?
-        .ok_or(CatalogoError::ProductoNoEncontrado)
+    {
+        return Ok(exacto);
+    }
+
+    // 2. Fallback EAN-13 de balanza (2xPPPPVVVVVV): valida dígito verificador y resuelve PLU.
+    let Some(balanza) = parsear_ean13_balanza(&norm, modo_default)? else {
+        return Err(CatalogoError::ProductoNoEncontrado);
+    };
+
+    let mut item = conn
+        .query_row(sql, [balanza.plu.as_str()], |row| map_busqueda_row(row, true))
+        .optional()?;
+
+    if item.is_none() {
+        let plu_sin_ceros = balanza.plu.trim_start_matches('0');
+        if !plu_sin_ceros.is_empty() && plu_sin_ceros != balanza.plu {
+            item = conn
+                .query_row(sql, [plu_sin_ceros], |row| map_busqueda_row(row, true))
+                .optional()?;
+        }
+    }
+
+    let mut encontrado = item.ok_or(CatalogoError::ProductoNoEncontrado)?;
+    let cantidad_mili = calcular_cantidad_mili_balanza(&balanza, encontrado.precio_venta_centavos)?;
+    encontrado.cantidad_mili_sugerida = Some(cantidad_mili);
+    Ok(encontrado)
 }
 
 pub async fn buscar_por_codigo_exacto(
@@ -273,13 +310,24 @@ pub async fn buscar_por_codigo_exacto(
     codigo: &str,
     solo_activos: bool,
 ) -> Result<ProductoBusquedaItem, CatalogoError> {
+    buscar_por_codigo_exacto_con_modo(db, codigo, solo_activos, ModoBalanza::Gramos).await
+}
+
+pub async fn buscar_por_codigo_exacto_con_modo(
+    db: &Database,
+    codigo: &str,
+    solo_activos: bool,
+    modo_default: ModoBalanza,
+) -> Result<ProductoBusquedaItem, CatalogoError> {
     let code = codigo.to_string();
     let res = db
         .reader()
-        .query(move |conn| match buscar_por_codigo_exacto_sync(conn, &code, solo_activos) {
-            Ok(item) => Ok(Ok(item)),
-            Err(CatalogoError::Db(db_err)) => Err(db_err),
-            Err(cat_err) => Ok(Err(cat_err)),
+        .query(move |conn| {
+            match buscar_por_codigo_exacto_con_modo_sync(conn, &code, solo_activos, modo_default) {
+                Ok(item) => Ok(Ok(item)),
+                Err(CatalogoError::Db(db_err)) => Err(db_err),
+                Err(cat_err) => Ok(Err(cat_err)),
+            }
         })
         .await?;
     res
