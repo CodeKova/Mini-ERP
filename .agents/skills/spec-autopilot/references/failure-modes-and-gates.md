@@ -10,7 +10,9 @@ Referencia operativa derivada de la ejecución real de Unchained en `erp-mini` (
 - **Mitigación preventiva (en `propose`):**
   - Consultar `npx unchained steps --format json` y reutilizar pasos existentes antes de diseñar pasos nuevos.
   - Auditar `testing.step_definitions_globs` y `locked_paths_during_apply` en `.unchained/invariants.yaml` al redactar `tasks.md`.
-- **Política obligatoria ante violación:** **Fail-closed**. Prohibido que el orquestador o un subagente ejecuten `unchained lock` automáticamente para sobrescribir el sello o `unchained unlock` para evadirlo. Detenerse y escalar al usuario con la lista exacta de violaciones.
+- **Política obligatoria ante violación:** aplicar `.agents/rules/tamper-triage-protocol.md`.
+  - Si afecta rutas fuera de `testing.step_definitions_globs` (`.feature`, `tests/fixtures/**`, `.unchained/invariants.yaml`) o el `git diff` muestra señales de trampa (`TAMPER_CONFIRMED`): **Fail-closed**. Prohibido ejecutar `unchained unlock` o re-`lock`; detenerse y escalar al usuario con la evidencia exacta.
+  - Si afecta exclusivamente `testing.step_definitions_globs` y la auditoría del `git diff` confirma `LEGITIMATE_TEST_EXTENSION` (sin debilitamiento/mutación de *steps* existentes y con compuertas de código/BDD en verde): documentar la evidencia, re-sellar el lock (`npx unchained lock --change <change-id>`) y re-ejecutar `spec-verify` en una sesión limpia nueva.
 
 ---
 

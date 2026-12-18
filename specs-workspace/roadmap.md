@@ -5,7 +5,7 @@
 
 ## Active Increment
 
-1. **`admin-sistema-usuarios-caja-y-pin`** (Tier 3 — depende de `ui-blueprint-consola-administrador`): ampliación de `GET /admin/sistema` con CRUD de usuarios `CAJA` y rotación de PIN Supervisor desde la UI.
+_Sin ítems activos; evaluar promoción desde Future Possibilities o ejecutar /spec-roadmap._
 
 ## Next Increment
 
@@ -15,7 +15,7 @@ _Sin ítems pendientes en `next`; evaluar promoción desde `Future Possibilities
 
 | ID | Incógnita | Ítem | Owner | Trigger |
 | :--- | :--- | :--- | :--- | :--- |
-| `OQ-NEXT-01` | Alcance del CRUD de usuarios `CAJA` y de la rotación de PIN Supervisor desde `GET /admin/sistema`. | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Antes de iniciar `/spec-propose` de la ampliación de `/admin/sistema`. |
+| `OQ-NEXT-01` | **Resuelto en entrevista autónoma (`1A 2A 3A 4A 5A`, 2026-12-18):** CRUD acotado a usuarios `CAJA` (alta, activar/desactivar y reset de contraseña con revocación atómica de sesiones) protegido por PIN Supervisor `Argon2id` y `admin_auditoria`, más rotación de PIN del `ADMIN` autenticado validando contraseña actual y PIN vigente (`4–8` dígitos). | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Cerrado previo a `/spec-propose`. |
 | `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
 | `OQ-NEXT-03` | **Resuelto (2026-12-18):** El comparador por Costo Aterrizado y el Remarcador Masivo/CSV se derivan de la gramática Blueprint Técnico existente (`static/app.css`, `templates/components/macros.html`) sin agregar vistas nuevas en `docs/design/blueprint-admin.html` (`1A 2A 3A 4A 5A`). | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Cerrado en `spec-propose`. |
 | `OQ-NEXT-04` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-18):** Auditoría WCAG 2.2 AA 100% offline mediante cálculo determinista de contraste (`>= 4.5:1` texto, `>= 3:1` UI/bordes) + aserciones estructurales en `cargo test` (`tests/steps/web_ui_steps.rs`) y smoke test manual de teclado (`Tab`/`Esc`/`F2..F9`), con umbral de `0` violaciones AA bloqueantes en ambos temas. | `ui-blueprint-wcag-fallbacks-y-limpieza` | Tech Lead | Cerrado previo a `/spec-apply`. |
@@ -57,3 +57,4 @@ _Sin ítems pendientes en `next`; evaluar promoción desde `Future Possibilities
 - [x] ui-blueprint-consola-administrador (archived 2026-12-18)
 - [x] ui-blueprint-compras-proveedores-remarcador (archived 2026-12-18)
 - [x] ui-blueprint-wcag-fallbacks-y-limpieza (archived 2026-12-18)
+- [x] admin-sistema-usuarios-caja-y-pin (archived 2026-12-18)

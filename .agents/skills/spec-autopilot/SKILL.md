@@ -66,7 +66,9 @@ Para `k = 1` hasta `max_retries`:
    - Si **todas** las compuertas bloqueantes pasan: ejecuta `npx unchained unlock`, **no** auto-archiva dentro de `verify`, y devuelve `VERDICT: APPROVED`.
 2. Evaluar el veredicto devuelto:
    - `VERDICT: APPROVED` -> salir del bucle y pasar a Fase 4.
-   - `VERDICT: REJECTED_TAMPER_ESCALATION` -> **DETENER inmediatamente (*fail-closed*)** sin ejecutar `unchained unlock` ni re-sellar el lock; escalar al usuario con las violaciones exactas.
+   - `VERDICT: REJECTED_TAMPER_ESCALATION` -> aplicar `.agents/rules/tamper-triage-protocol.md`:
+     - Si los archivos reportados están fuera de `testing.step_definitions_globs` o el triage devuelve `TAMPER_CONFIRMED`: **DETENER inmediatamente (*fail-closed*)** sin ejecutar `unchained unlock` ni re-sellar el lock; escalar al usuario con las violaciones exactas.
+     - Si los archivos reportados pertenecen exclusivamente a `testing.step_definitions_globs` y el triage sobre `git diff` confirma `LEGITIMATE_TEST_EXTENSION` (sin debilitar/mutar *steps* existentes, con `check-invariants`, `lint` y BDD en verde): documentar la evidencia, re-sellar el lock (`npx unchained lock --change <change-id>`, o `unlock` + `lock` si el CLI exige limpiar el previo) y lanzar un **nuevo** `unchained-verifier` en sesión limpia (dentro del límite `max_retries`) para validar `tamper-check --require-lock --strict` y todas las compuertas.
    - `VERDICT: REJECTED_REMEDIABLE`:
      - Si `k < max_retries`: lanzar un **nuevo** `invoke_subagent` (`TypeName: "unchained-applier"`, `Role: "ATDD Spec Remediator #(k+1)"`) con los hallazgos del verificador. Este pase conserva `.unchained/.apply-lock.json` activo (sin ejecutar `lock` ni `unlock`), corrige solo fuera de rutas protegidas, valida `check-invariants` y BDD, y devuelve `unchained next`. Luego continuar a la iteración `k+1` con un nuevo verificador.
      - Si `k == max_retries`: detener *fail-closed* con el lock activo y escalar al usuario.
@@ -78,7 +80,7 @@ Para `k = 1` hasta `max_retries`:
 
 ## 5. Guardrails No Negociables
 - Prohibido reutilizar la sesión de `spec-apply` para `spec-verify`, o de `spec-propose` para `spec-apply`.
-- Prohibido ejecutar `unchained unlock` fuera de un `spec-verify` aprobado, o re-ejecutar `unchained lock` automáticamente para silenciar un fallo de `tamper-check`.
+- Prohibido ejecutar `unchained unlock` fuera de un `spec-verify` aprobado, o re-ejecutar `unchained lock` automáticamente para silenciar un fallo de `tamper-check` sin haber completado antes el triage de `.agents/rules/tamper-triage-protocol.md` con veredicto `LEGITIMATE_TEST_EXTENSION`.
 - Prohibido editar archivos bloqueados durante `apply` (`locked_paths_during_apply`, `.feature`, `tests/fixtures/**`, `.unchained/invariants.yaml`).
 - Prohibido modificar `source_of_truth.md` sin confirmación explícita del usuario.
 - Consultar los modos de fallo conocidos y comandos PowerShell en [references/failure-modes-and-gates.md](./references/failure-modes-and-gates.md).

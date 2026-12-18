@@ -11,6 +11,15 @@ pub struct TemplateEngine {
     env: Arc<Environment<'static>>,
 }
 
+pub struct AdminSistemaView<'a> {
+    pub estado: &'a crate::db::sistema_repo::SistemaEstado,
+    pub variables_erp: &'a [super::sistema_routes::ConfigVarRow],
+    pub sesiones: &'a [crate::db::sistema_repo::SesionSistemaRow],
+    pub auditoria: &'a [crate::db::sistema_repo::AdminAuditoriaRow],
+    pub usuarios_caja: &'a [crate::db::sistema_repo::UsuarioCajaRow],
+    pub tiene_pin_supervisor: bool,
+}
+
 impl TemplateEngine {
     pub fn new() -> Result<Self, minijinja::Error> {
         let mut env = Environment::new();
@@ -388,19 +397,18 @@ impl TemplateEngine {
         &self,
         username: &str,
         rol: &str,
-        estado: &crate::db::sistema_repo::SistemaEstado,
-        variables_erp: &[super::sistema_routes::ConfigVarRow],
-        sesiones: &[crate::db::sistema_repo::SesionSistemaRow],
-        auditoria: &[crate::db::sistema_repo::AdminAuditoriaRow],
+        view: &AdminSistemaView<'_>,
     ) -> Result<String, minijinja::Error> {
         self.env.get_template("admin/sistema.html")?.render(context!(
             username => username,
             rol => rol,
             active_nav => "sistema",
-            estado => estado,
-            variables_erp => variables_erp,
-            sesiones => sesiones,
-            auditoria => auditoria
+            estado => view.estado,
+            variables_erp => view.variables_erp,
+            sesiones => view.sesiones,
+            auditoria => view.auditoria,
+            usuarios_caja => view.usuarios_caja,
+            tiene_pin_supervisor => view.tiene_pin_supervisor
         ))
     }
 }

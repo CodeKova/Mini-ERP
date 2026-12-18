@@ -7,12 +7,16 @@ use axum::{Form, Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::auth::password::{hash_secret, verify_secret};
 use crate::auth::rbac::RequireAdmin;
 use crate::auth::session::{hash_token, verify_supervisor_pin, SESSION_COOKIE_NAME};
 use crate::config::Config;
 use crate::db::sistema_repo::{
-    consultar_estado_sistema, listar_auditoria_admin, listar_sesiones_sistema,
-    revocar_sesion_con_auditoria, RevocarSesionError,
+    cambiar_estado_usuario_caja_con_auditoria, consultar_estado_sistema,
+    crear_usuario_caja_con_auditoria, listar_auditoria_admin, listar_sesiones_sistema,
+    listar_usuarios_caja, obtener_credenciales_admin, resetear_password_usuario_caja_con_auditoria,
+    revocar_sesion_con_auditoria, rotar_pin_supervisor_con_auditoria, validar_username_caja,
+    RevocarSesionError, UsuarioGestionError,
 };
 use crate::db::DbError;
 
@@ -31,12 +35,55 @@ pub struct RevocarSesionForm {
     pub detalle: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct CrearUsuarioCajaForm {
+    pub username: String,
+    pub password: String,
+    pub pin_supervisor: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CambiarEstadoUsuarioCajaForm {
+    pub activo: String,
+    pub pin_supervisor: String,
+    pub detalle: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ResetearPasswordUsuarioCajaForm {
+    pub new_password: String,
+    pub pin_supervisor: String,
+    pub detalle: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RotarPinSupervisorForm {
+    pub current_password: String,
+    #[serde(default)]
+    pub current_pin: String,
+    pub new_pin: String,
+    pub confirm_pin: String,
+}
+
 pub fn sistema_router() -> Router<AppState> {
     Router::new()
         .route("/admin/sistema", get(admin_sistema_handler))
         .route(
             "/admin/sistema/sesiones/{id}/revocar",
             post(revocar_sesion_handler),
+        )
+        .route("/admin/sistema/usuarios", post(crear_usuario_caja_handler))
+        .route(
+            "/admin/sistema/usuarios/{id}/estado",
+            post(cambiar_estado_usuario_caja_handler),
+        )
+        .route(
+            "/admin/sistema/usuarios/{id}/password",
+            post(resetear_password_usuario_caja_handler),
+        )
+        .route(
+            "/admin/sistema/pin-supervisor",
+            post(rotar_pin_supervisor_handler),
         )
 }
 
@@ -186,6 +233,15 @@ async fn admin_sistema_handler(
         Ok(a) => a,
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
+    let usuarios_caja = match listar_usuarios_caja(&state.db).await {
+        Ok(u) => u,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    let tiene_pin_supervisor = match obtener_credenciales_admin(&state.db, user.user_id).await {
+        Ok(Some((_pwd, pin_opt))) => pin_opt.is_some(),
+        Ok(None) => false,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
     let variables_erp = config_whitelist_rows(&state.config);
 
     if wants_json(&headers) {
@@ -195,20 +251,27 @@ async fn admin_sistema_handler(
                 "estado": estado,
                 "variables_erp": variables_erp,
                 "sesiones": sesiones,
-                "auditoria": auditoria
+                "auditoria": auditoria,
+                "usuarios_caja": usuarios_caja,
+                "tiene_pin_supervisor": tiene_pin_supervisor
             })),
         )
             .into_response();
     }
 
-    match state.templates.render_admin_sistema(
-        &user.username,
-        user.rol.as_str(),
-        &estado,
-        &variables_erp,
-        &sesiones,
-        &auditoria,
-    ) {
+    let view = crate::web::templates::AdminSistemaView {
+        estado: &estado,
+        variables_erp: &variables_erp,
+        sesiones: &sesiones,
+        auditoria: &auditoria,
+        usuarios_caja: &usuarios_caja,
+        tiene_pin_supervisor,
+    };
+
+    match state
+        .templates
+        .render_admin_sistema(&user.username, user.rol.as_str(), &view)
+    {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -283,6 +346,299 @@ async fn revocar_sesion_handler(
         )
             .into_response(),
         Err(RevocarSesionError::Db(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn error_response(headers: &HeaderMap, status: StatusCode, msg: &str) -> Response {
+    if is_htmx(headers) && !wants_json(headers) {
+        return (
+            status,
+            Html(format!(
+                "<div class=\"alert alert-danger\" role=\"alert\">{msg}</div>"
+            )),
+        )
+            .into_response();
+    }
+    (status, Json(json!({ "error": msg }))).into_response()
+}
+
+fn ok_response(headers: &HeaderMap, json_body: serde_json::Value, htmx_msg: &str) -> Response {
+    if wants_json(headers) {
+        return (StatusCode::OK, Json(json_body)).into_response();
+    }
+    if is_htmx(headers) {
+        return (
+            StatusCode::OK,
+            [("HX-Refresh", "true")],
+            format!("<div class=\"alert alert-success\">{htmx_msg}</div>"),
+        )
+            .into_response();
+    }
+    Redirect::to("/admin/sistema").into_response()
+}
+
+async fn crear_usuario_caja_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+    Form(form): Form<CrearUsuarioCajaForm>,
+) -> Response {
+    let username = form.username.trim().to_string();
+    if !validar_username_caja(&username) {
+        return error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Username inválido (3 a 32 caracteres alfanuméricos, _, - o .)",
+        );
+    }
+    if form.password.len() < 6 {
+        return error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "La contraseña debe tener al menos 6 caracteres",
+        );
+    }
+
+    let pin_ok = match verify_supervisor_pin(&state.db, user.user_id, form.pin_supervisor.trim()).await {
+        Ok(v) => v,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !pin_ok {
+        return error_response(&headers, StatusCode::FORBIDDEN, "PIN de supervisor inválido");
+    }
+
+    let pwd = form.password;
+    let pwd_hash = match tokio::task::spawn_blocking(move || hash_secret(&pwd)).await {
+        Ok(Ok(h)) => h,
+        _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    match crear_usuario_caja_con_auditoria(&state.db, user.user_id, &username, &pwd_hash, None).await
+    {
+        Ok(id) => ok_response(
+            &headers,
+            json!({ "status": "created", "id": id, "username": username }),
+            "Operador CAJA creado y registrado en auditoría.",
+        ),
+        Err(UsuarioGestionError::UsernameInvalido) => error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Username inválido",
+        ),
+        Err(UsuarioGestionError::UsernameDuplicado) => error_response(
+            &headers,
+            StatusCode::CONFLICT,
+            "Ya existe un usuario con ese username",
+        ),
+        Err(UsuarioGestionError::Db(DbError::WriterBusyTimeout)) => error_response(
+            &headers,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        ),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn cambiar_estado_usuario_caja_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+    Path(target_id): Path<i64>,
+    Form(form): Form<CambiarEstadoUsuarioCajaForm>,
+) -> Response {
+    let activo = match form.activo.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" => true,
+        "0" | "false" => false,
+        _ => {
+            return error_response(
+                &headers,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Valor de estado inválido",
+            )
+        }
+    };
+
+    let pin_ok = match verify_supervisor_pin(&state.db, user.user_id, form.pin_supervisor.trim()).await {
+        Ok(v) => v,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !pin_ok {
+        return error_response(&headers, StatusCode::FORBIDDEN, "PIN de supervisor inválido");
+    }
+
+    let detalle = form
+        .detalle
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    match cambiar_estado_usuario_caja_con_auditoria(&state.db, user.user_id, target_id, activo, detalle)
+        .await
+    {
+        Ok(()) => ok_response(
+            &headers,
+            json!({ "status": "updated", "id": target_id, "activo": activo }),
+            if activo {
+                "Operador CAJA activado correctamente."
+            } else {
+                "Operador CAJA desactivado y sesiones revocadas."
+            },
+        ),
+        Err(UsuarioGestionError::NoEncontrado) => {
+            error_response(&headers, StatusCode::NOT_FOUND, "Usuario no encontrado")
+        }
+        Err(UsuarioGestionError::ObjetivoProtegido) => error_response(
+            &headers,
+            StatusCode::FORBIDDEN,
+            "No se permite mutar cuentas administrativas desde el CRUD de operadores CAJA",
+        ),
+        Err(UsuarioGestionError::Db(DbError::WriterBusyTimeout)) => error_response(
+            &headers,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        ),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn resetear_password_usuario_caja_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+    Path(target_id): Path<i64>,
+    Form(form): Form<ResetearPasswordUsuarioCajaForm>,
+) -> Response {
+    if form.new_password.len() < 6 {
+        return error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "La nueva contraseña debe tener al menos 6 caracteres",
+        );
+    }
+
+    let pin_ok = match verify_supervisor_pin(&state.db, user.user_id, form.pin_supervisor.trim()).await {
+        Ok(v) => v,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !pin_ok {
+        return error_response(&headers, StatusCode::FORBIDDEN, "PIN de supervisor inválido");
+    }
+
+    let pwd = form.new_password;
+    let pwd_hash = match tokio::task::spawn_blocking(move || hash_secret(&pwd)).await {
+        Ok(Ok(h)) => h,
+        _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    let detalle = form
+        .detalle
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    match resetear_password_usuario_caja_con_auditoria(
+        &state.db,
+        user.user_id,
+        target_id,
+        &pwd_hash,
+        detalle,
+    )
+    .await
+    {
+        Ok(()) => ok_response(
+            &headers,
+            json!({ "status": "password_reset", "id": target_id }),
+            "Contraseña actualizada y sesiones previas revocadas.",
+        ),
+        Err(UsuarioGestionError::NoEncontrado) => {
+            error_response(&headers, StatusCode::NOT_FOUND, "Usuario no encontrado")
+        }
+        Err(UsuarioGestionError::ObjetivoProtegido) => error_response(
+            &headers,
+            StatusCode::FORBIDDEN,
+            "No se permite mutar cuentas administrativas desde el CRUD de operadores CAJA",
+        ),
+        Err(UsuarioGestionError::Db(DbError::WriterBusyTimeout)) => error_response(
+            &headers,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        ),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn rotar_pin_supervisor_handler(
+    State(state): State<AppState>,
+    RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
+    Form(form): Form<RotarPinSupervisorForm>,
+) -> Response {
+    let new_pin = form.new_pin.trim().to_string();
+    let confirm_pin = form.confirm_pin.trim();
+
+    if !(4..=8).contains(&new_pin.len()) || !new_pin.bytes().all(|b| b.is_ascii_digit()) {
+        return error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "El PIN Supervisor debe tener entre 4 y 8 dígitos numéricos",
+        );
+    }
+    if new_pin != confirm_pin {
+        return error_response(
+            &headers,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "La confirmación del nuevo PIN Supervisor no coincide",
+        );
+    }
+
+    let creds = match obtener_credenciales_admin(&state.db, user.user_id).await {
+        Ok(Some(c)) => c,
+        Ok(None) => return error_response(&headers, StatusCode::FORBIDDEN, "Cuenta administrativa inactiva"),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    let (pwd_hash, cur_pin_hash_opt) = creds;
+    let cur_pwd = form.current_password;
+    let cur_pin = form.current_pin.trim().to_string();
+    let new_pin_for_hash = new_pin.clone();
+
+    let auth_and_hash = tokio::task::spawn_blocking(move || -> Result<Result<String, &'static str>, ()> {
+        let pwd_ok = verify_secret(&cur_pwd, &pwd_hash).map_err(|_| ())?;
+        if !pwd_ok {
+            return Ok(Err("Contraseña actual incorrecta"));
+        }
+        if let Some(cur_pin_hash) = cur_pin_hash_opt {
+            if cur_pin.is_empty()
+                || !verify_secret(&cur_pin, &cur_pin_hash).map_err(|_| ())?
+            {
+                return Ok(Err("PIN Supervisor actual incorrecto"));
+            }
+        }
+        let new_hash = hash_secret(&new_pin_for_hash).map_err(|_| ())?;
+        Ok(Ok(new_hash))
+    })
+    .await;
+
+    let new_pin_hash = match auth_and_hash {
+        Ok(Ok(Ok(h))) => h,
+        Ok(Ok(Err(msg))) => return error_response(&headers, StatusCode::FORBIDDEN, msg),
+        _ => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+
+    match rotar_pin_supervisor_con_auditoria(&state.db, user.user_id, &new_pin_hash).await {
+        Ok(()) => ok_response(
+            &headers,
+            json!({ "status": "pin_rotated" }),
+            "PIN Supervisor actualizado correctamente.",
+        ),
+        Err(DbError::WriterBusyTimeout) => error_response(
+            &headers,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Escritor ocupado, reintente en unos segundos",
+        ),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
@@ -404,5 +760,141 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(res_ok.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn crud_usuarios_caja_y_rotacion_pin_http() {
+        let (_dir, db, app) = setup_app().await;
+        let admin_id = create_user(&db, "admin_u", "Admin#2026", Some("1234"), Role::Admin)
+            .await
+            .expect("admin");
+        let caja_id = create_user(&db, "caja_u", "Caja#2026", None, Role::Caja)
+            .await
+            .expect("caja");
+
+        let (_, tok_admin) = authenticate_user(&db, "admin_u", "Admin#2026", 12)
+            .await
+            .expect("login admin");
+        let (_, tok_caja) = authenticate_user(&db, "caja_u", "Caja#2026", 12)
+            .await
+            .expect("login caja");
+
+        // CAJA -> 403 en POST /admin/sistema/usuarios y /admin/sistema/pin-supervisor
+        let res_caja_post = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/admin/sistema/usuarios")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_caja}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("username=nuevo&password=Clave#123&pin_supervisor=1234"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_caja_post.status(), StatusCode::FORBIDDEN);
+
+        // Alta exitosa de operador CAJA
+        let res_create = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/admin/sistema/usuarios")
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("username=caja_t2&password=Clave#123&pin_supervisor=1234"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_create.status(), StatusCode::OK);
+
+        // Duplicado -> 409 Conflict
+        let res_dup = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/admin/sistema/usuarios")
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("username=caja_t2&password=Clave#123&pin_supervisor=1234"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_dup.status(), StatusCode::CONFLICT);
+
+        // Intentar mutar ADMIN -> 403 Forbidden
+        let res_prot = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/admin/sistema/usuarios/{admin_id}/estado"))
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("activo=0&pin_supervisor=1234"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_prot.status(), StatusCode::FORBIDDEN);
+
+        // Reset password de caja_u -> 200 OK
+        let res_pwd = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(format!("/admin/sistema/usuarios/{caja_id}/password"))
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("new_password=NuevaClave#1&pin_supervisor=1234"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_pwd.status(), StatusCode::OK);
+
+        // Rotar PIN con formato inválido -> 422
+        let res_pin_422 = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/admin/sistema/pin-supervisor")
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("current_password=Admin%232026&current_pin=1234&new_pin=12a&confirm_pin=12a"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_pin_422.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Rotar PIN válido -> 200 OK
+        let res_pin_ok = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/admin/sistema/pin-supervisor")
+                    .header(ACCEPT, "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={tok_admin}"))
+                    .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from("current_password=Admin%232026&current_pin=1234&new_pin=5678&confirm_pin=5678"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res_pin_ok.status(), StatusCode::OK);
+        assert!(verify_supervisor_pin(&db, admin_id, "5678").await.unwrap());
     }
 }
