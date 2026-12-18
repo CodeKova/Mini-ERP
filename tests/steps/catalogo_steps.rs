@@ -33,10 +33,35 @@ async fn seed_producto_catalogo(
     stock_mili: i64,
     precio_centavos: i64,
 ) -> i64 {
+    seed_producto_catalogo_con_tipo(
+        world,
+        nombre,
+        sku,
+        "SKU",
+        activo,
+        fraccion,
+        stock_mili,
+        precio_centavos,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn seed_producto_catalogo_con_tipo(
+    world: &mut ErpWorld,
+    nombre: &str,
+    codigo: &str,
+    tipo_codigo: &str,
+    activo: bool,
+    fraccion: bool,
+    stock_mili: i64,
+    precio_centavos: i64,
+) -> i64 {
     let db = world.ensure_db(5000).clone();
     let nombre_s = nombre.to_string();
     let norm = normalizar_texto_busqueda(nombre);
-    let sku_s = sku.trim().to_ascii_uppercase();
+    let codigo_s = codigo.trim().to_ascii_uppercase();
+    let tipo_s = tipo_codigo.to_string();
 
     let pid = db
         .writer()
@@ -55,13 +80,13 @@ async fn seed_producto_catalogo(
             )?;
             let id = conn.last_insert_rowid();
             conn.execute(
-                "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, ?2, 'SKU')",
-                params![id, sku_s],
+                "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, ?2, ?3)",
+                params![id, codigo_s, tipo_s],
             )?;
             Ok(id)
         })
         .await
-        .expect("seed_producto_catalogo");
+        .expect("seed_producto_catalogo_con_tipo");
 
     world
         .catalogo_productos_por_nombre
@@ -92,6 +117,12 @@ async fn given_producto_inactivo_con_sku(world: &mut ErpWorld, nombre: String, s
 #[given(expr = "un producto activo fraccionable llamado {string} con código SKU {string}")]
 async fn given_producto_fraccionable_con_sku(world: &mut ErpWorld, nombre: String, sku: String) {
     seed_producto_catalogo(world, &nombre, &sku, true, true, 10_000, 1_000).await;
+}
+
+#[given(expr = "un producto activo llamado {string} con código EAN-13 {string}")]
+async fn given_producto_activo_con_ean13(world: &mut ErpWorld, nombre: String, ean13: String) {
+    seed_producto_catalogo_con_tipo(world, &nombre, &ean13, "EAN13", true, false, 10_000, 1_000)
+        .await;
 }
 
 #[given(expr = "el producto {string} tiene stock {int} Mili-unidad a {int} centavos")]
@@ -391,6 +422,47 @@ fn then_ambos_lookups_no_encontrados(world: &mut ErpWorld) {
     for st in &world.catalogo_lookup_statuses {
         assert_eq!(*st, StatusCode::NOT_FOUND);
     }
+}
+
+#[then(expr = "el lookup de balanza informa cantidad sugerida de {int} Mili-unidad")]
+fn then_lookup_balanza_cantidad_sugerida(world: &mut ErpWorld, cantidad: i64) {
+    let (st, val) = world
+        .catalogo_last_response
+        .as_ref()
+        .expect("catalogo_last_response");
+    assert_eq!(*st, StatusCode::OK);
+    assert_eq!(val["cantidad_mili_sugerida"], cantidad);
+}
+
+#[then("el lookup de balanza no sobreescribe la cantidad sugerida")]
+fn then_lookup_balanza_no_sobreescribe(world: &mut ErpWorld) {
+    let (st, val) = world
+        .catalogo_last_response
+        .as_ref()
+        .expect("catalogo_last_response");
+    assert_eq!(*st, StatusCode::OK);
+    assert!(
+        val.get("cantidad_mili_sugerida").is_none() || val["cantidad_mili_sugerida"].is_null(),
+        "no debía sobreescribir cantidad_mili_sugerida, obtuvo: {val}"
+    );
+}
+
+#[then("el lookup de balanza rechaza el código con error de formato")]
+fn then_lookup_balanza_rechaza_formato(world: &mut ErpWorld) {
+    let (st, _) = world
+        .catalogo_last_response
+        .as_ref()
+        .expect("catalogo_last_response");
+    assert_eq!(*st, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[then("el lookup exacto informa producto no encontrado")]
+fn then_lookup_exacto_no_encontrado(world: &mut ErpWorld) {
+    let (st, _) = world
+        .catalogo_last_response
+        .as_ref()
+        .expect("catalogo_last_response");
+    assert_eq!(*st, StatusCode::NOT_FOUND);
 }
 
 #[when("el vendedor abre el panel de mostrador POS")]

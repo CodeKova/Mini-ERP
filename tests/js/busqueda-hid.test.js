@@ -5,6 +5,10 @@ const {
   createHidStateMachine,
   createCartState,
   resolveMaxIntervalMs,
+  resolveBalanzaModo,
+  validarDigitoVerificadorEan13,
+  parseEan13Balanza,
+  calcularCantidadMiliBalanza,
   parsePesosToCentavos,
   parsePorcentajeToBp,
   calcularTotalesCarrito,
@@ -197,4 +201,57 @@ test("cálculo entero de pesos, porcentajes, recargos y vuelto sin parseFloat", 
   assert.equal(totales.recargo_centavos, 3200);
   assert.equal(totales.total_a_cobrar_centavos, 21200);
   assert.equal(calcularVueltoCentavos(25000, totales.total_a_cobrar_centavos), 3800);
+});
+
+test("EAN-13 balanza: valida dígito verificador, parsea gramos/importe y calcula Mili-unidad sin parseFloat", () => {
+  assert.equal(validarDigitoVerificadorEan13("2000420003504"), true);
+  assert.equal(validarDigitoVerificadorEan13("2101050020005"), true);
+  assert.equal(validarDigitoVerificadorEan13("2000420003509"), false);
+  assert.equal(validarDigitoVerificadorEan13("12345"), false);
+
+  assert.equal(parseEan13Balanza("7791234567890"), null);
+  assert.equal(parseEan13Balanza("0042"), null);
+
+  const badChk = parseEan13Balanza("2000420003509");
+  assert.equal(badChk.valid, false);
+
+  const zeroVal = parseEan13Balanza("2000420000008");
+  assert.equal(zeroVal.valid, false);
+
+  const gramos = parseEan13Balanza("2000420003504");
+  assert.equal(gramos.valid, true);
+  assert.equal(gramos.plu, "0042");
+  assert.equal(gramos.modo, "gramos");
+  assert.equal(calcularCantidadMiliBalanza(gramos, 400000), 350);
+
+  const importe = parseEan13Balanza("2101050020005");
+  assert.equal(importe.valid, true);
+  assert.equal(importe.plu, "0105");
+  assert.equal(importe.modo, "importe");
+  assert.equal(calcularCantidadMiliBalanza(importe, 80000), 25);
+  assert.equal(calcularCantidadMiliBalanza(importe, 0), null);
+
+  const fakeStorage = {
+    getItem: (k) => (k === "erp_balanza_modo" ? "importe" : null),
+  };
+  assert.equal(resolveBalanzaModo(null, fakeStorage), "importe");
+  assert.equal(resolveBalanzaModo(null, null), "gramos");
+});
+
+test("carrito POS aplica cantidad_mili de balanza sin pedir foco manual", () => {
+  const cart = createCartState();
+  const pan = {
+    id: 42,
+    nombre: "Pan Lactal Artesanal",
+    precio_venta_centavos: 400000,
+    permite_fraccion: true,
+  };
+
+  const r1 = cart.addOrIncrement(pan, 350);
+  assert.equal(r1.focusQty, false);
+  assert.equal(r1.item.cantidad_mili, 350);
+
+  const r2 = cart.addOrIncrement(pan, 150);
+  assert.equal(r2.focusQty, false);
+  assert.equal(r2.item.cantidad_mili, 500);
 });

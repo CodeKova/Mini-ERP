@@ -11,7 +11,89 @@
   const DEFAULT_MAX_INTERVAL_MS = 65;
   const DEFAULT_MIN_LENGTH = 4;
   const STORAGE_KEY = "erp_hid_max_interval_ms";
+  const BALANZA_MODO_STORAGE_KEY = "erp_balanza_modo";
   const CART_STORAGE_KEY = "erp_pos_cart_v1";
+
+  function resolveBalanzaModo(configModo, storage) {
+    if (storage && typeof storage.getItem === "function") {
+      try {
+        const raw = storage.getItem(BALANZA_MODO_STORAGE_KEY);
+        if (raw && String(raw).trim().toLowerCase() === "importe") {
+          return "importe";
+        }
+        if (raw && String(raw).trim().toLowerCase() === "gramos") {
+          return "gramos";
+        }
+      } catch (_) {
+        // Ignorar errores de acceso a storage
+      }
+    }
+    if (configModo && String(configModo).trim().toLowerCase() === "importe") {
+      return "importe";
+    }
+    return "gramos";
+  }
+
+  function validarDigitoVerificadorEan13(code) {
+    if (typeof code !== "string" || !/^\d{13}$/.test(code)) {
+      return false;
+    }
+    let suma = 0;
+    for (let i = 0; i < 12; i += 1) {
+      const d = code.charCodeAt(i) - 48;
+      suma += i % 2 === 0 ? d : d * 3;
+    }
+    const esperado = (10 - (suma % 10)) % 10;
+    return code.charCodeAt(12) - 48 === esperado;
+  }
+
+  function parseEan13Balanza(code, options = {}) {
+    const trimmed = String(code || "").trim();
+    if (!/^\d{13}$/.test(trimmed) || !trimmed.startsWith("2")) {
+      return null;
+    }
+    if (!validarDigitoVerificadorEan13(trimmed)) {
+      return {
+        valid: false,
+        error: "Dígito verificador EAN-13 de balanza inválido.",
+      };
+    }
+    const prefijo = trimmed.slice(0, 2);
+    const plu = trimmed.slice(2, 6);
+    const valor = Number.parseInt(trimmed.slice(6, 12), 10);
+    if (!Number.isInteger(valor) || valor <= 0) {
+      return {
+        valid: false,
+        error: "El peso o importe del código de balanza debe ser mayor a cero.",
+      };
+    }
+    const modoDefault =
+      options && String(options.modoDefault || "").toLowerCase() === "importe"
+        ? "importe"
+        : "gramos";
+    const modo = prefijo === "21" ? "importe" : modoDefault;
+    return {
+      valid: true,
+      prefijo,
+      plu,
+      valor,
+      modo,
+    };
+  }
+
+  function calcularCantidadMiliBalanza(parsed, precioVentaCentavos) {
+    if (!parsed || !parsed.valid) return null;
+    const valor = Math.trunc(Number(parsed.valor || 0));
+    if (!Number.isInteger(valor) || valor <= 0) return null;
+    if (parsed.modo === "gramos") {
+      return valor;
+    }
+    const precio = Math.trunc(Number(precioVentaCentavos || 0));
+    if (!Number.isInteger(precio) || precio <= 0) return null;
+    // MidpointAwayFromZero entero puro sin punto flotante (INV-MONEY-01/02)
+    const cantidad = Math.trunc((valor * 1000 + Math.trunc(precio / 2)) / precio);
+    return cantidad > 0 ? cantidad : null;
+  }
 
   function resolveMaxIntervalMs(configMs, storage) {
     if (storage && typeof storage.getItem === "function") {
@@ -237,35 +319,46 @@
     const items = [];
     let descuentoBp = 0;
 
-    function addOrIncrement(producto) {
+    function addOrIncrement(producto, cantidadMiliOpcional) {
       const precio = Math.trunc(Number(producto && producto.precio_venta_centavos));
       if (!Number.isInteger(precio) || precio <= 0) {
         return { rejectedZeroPrice: true, focusQty: false, item: null };
       }
+
+      const cantidadBalanza = Math.trunc(Number(cantidadMiliOpcional || 0));
+      const tieneCantidadBalanza =
+        Number.isInteger(cantidadBalanza) && cantidadBalanza > 0;
 
       const id = Number(producto.id);
       const permiteFraccion = Boolean(producto.permite_fraccion);
       const existing = items.find((i) => i.producto_id === id);
 
       if (existing && !permiteFraccion) {
-        existing.cantidad_mili += 1000;
+        existing.cantidad_mili += tieneCantidadBalanza ? cantidadBalanza : 1000;
         return { rejectedZeroPrice: false, focusQty: false, item: existing };
       }
 
       if (existing && permiteFraccion) {
+        if (tieneCantidadBalanza) {
+          existing.cantidad_mili += cantidadBalanza;
+          return { rejectedZeroPrice: false, focusQty: false, item: existing };
+        }
         return { rejectedZeroPrice: false, focusQty: true, item: existing };
       }
+
+      const cantidadInicial = tieneCantidadBalanza ? cantidadBalanza : 1000;
+      const focusQty = permiteFraccion && !tieneCantidadBalanza;
 
       const item = {
         producto_id: id,
         nombre: String(producto.nombre || ""),
         precio_venta_centavos: precio,
         permite_fraccion: permiteFraccion,
-        cantidad_mili: 1000,
+        cantidad_mili: cantidadInicial,
         descuento_bp: 0,
       };
       items.push(item);
-      return { rejectedZeroPrice: false, focusQty: permiteFraccion, item };
+      return { rejectedZeroPrice: false, focusQty, item };
     }
 
     function updateQuantity(productoId, cantidadMili) {
@@ -648,8 +741,8 @@
 
       renderCart();
 
-      function selectProduct(producto) {
-        const res = cart.addOrIncrement(producto);
+      function selectProduct(producto, cantidadMiliOpcional) {
+        const res = cart.addOrIncrement(producto, cantidadMiliOpcional);
         if (res.rejectedZeroPrice) {
           announceAlert(
             "Producto sin precio cargado — asignar precio en Catálogo antes de vender"
@@ -678,11 +771,29 @@
 
       async function lookupExactCode(code) {
         try {
+          const modoBalanza = resolveBalanzaModo(
+            null,
+            typeof window !== "undefined" ? window.localStorage : null
+          );
+          const querySuffix =
+            modoBalanza === "importe" ? "?balanza_modo=importe" : "";
           const resp = await fetch(
-            `/pos/productos/codigo/${encodeURIComponent(code)}`
+            `/pos/productos/codigo/${encodeURIComponent(code)}${querySuffix}`
           );
           if (resp.status === 404) {
             announceAlert(`Código '${code}' no encontrado o producto inactivo.`);
+            if (searchInput) searchInput.focus();
+            return;
+          }
+          if (resp.status === 422) {
+            let msg = `Código '${code}' inválido.`;
+            try {
+              const errBody = await resp.json();
+              if (errBody && errBody.error) msg = errBody.error;
+            } catch (_) {
+              // Ignorar error de parseo JSON
+            }
+            announceAlert(msg);
             if (searchInput) searchInput.focus();
             return;
           }
@@ -691,7 +802,12 @@
             return;
           }
           const producto = await resp.json();
-          selectProduct(producto);
+          const cantidadSugerida =
+            Number.isInteger(producto.cantidad_mili_sugerida) &&
+            producto.cantidad_mili_sugerida > 0
+              ? producto.cantidad_mili_sugerida
+              : undefined;
+          selectProduct(producto, cantidadSugerida);
         } catch (_) {
           announceAlert("Sin conexión al consultar código.");
         }
@@ -839,8 +955,13 @@
     DEFAULT_MAX_INTERVAL_MS,
     DEFAULT_MIN_LENGTH,
     STORAGE_KEY,
+    BALANZA_MODO_STORAGE_KEY,
     CART_STORAGE_KEY,
     resolveMaxIntervalMs,
+    resolveBalanzaModo,
+    validarDigitoVerificadorEan13,
+    parseEan13Balanza,
+    calcularCantidadMiliBalanza,
     parsePesosToCentavos,
     parsePorcentajeToBp,
     formatCentavosArs,
