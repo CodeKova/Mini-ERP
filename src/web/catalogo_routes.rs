@@ -15,6 +15,7 @@ use crate::domain::catalogo::{
     TipoCodigo, DEFAULT_SEARCH_LIMIT,
 };
 
+use super::htmx::{htmx_alert_danger, htmx_alert_success, should_respond_htmx};
 use super::routes::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -123,7 +124,30 @@ where
     }
 }
 
-fn catalogo_error_to_response(err: CatalogoError) -> Response {
+fn catalogo_error_to_response(headers: &HeaderMap, err: CatalogoError) -> Response {
+    if should_respond_htmx(headers) {
+        let (status, msg) = match &err {
+            CatalogoError::ProductoNoEncontrado
+            | CatalogoError::CodigoNoEncontrado
+            | CatalogoError::CategoriaNoEncontrado => (StatusCode::NOT_FOUND, err.to_string()),
+            CatalogoError::CodigoDuplicado { .. }
+            | CatalogoError::CategoriaDuplicada(_)
+            | CatalogoError::CategoriaEnUso(_) => (StatusCode::CONFLICT, err.to_string()),
+            CatalogoError::CodigoInvalido(_)
+            | CatalogoError::CodigoNoPertenece
+            | CatalogoError::CategoriaTipoIncompatible(_)
+            | CatalogoError::CategoriaInvalida(_) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, err.to_string())
+            }
+            CatalogoError::Db(DbError::WriterBusyTimeout) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Escritor ocupado, reintente en unos segundos".to_string(),
+            ),
+            CatalogoError::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Error interno".to_string()),
+        };
+        return htmx_alert_danger(status, &msg);
+    }
+
     match err {
         CatalogoError::ProductoNoEncontrado
         | CatalogoError::CodigoNoEncontrado
@@ -190,7 +214,7 @@ async fn buscar_productos_handler(
                 (StatusCode::OK, Json(json!({ "items": items }))).into_response()
             }
         }
-        Err(err) => catalogo_error_to_response(err),
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
@@ -211,13 +235,14 @@ async fn buscar_codigo_exacto_handler(
                 (StatusCode::OK, Json(item)).into_response()
             }
         }
-        Err(err) => catalogo_error_to_response(err),
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn admin_codigos_handler(
     State(state): State<AppState>,
     RequireAdmin(user): RequireAdmin,
+    headers: HeaderMap,
     Query(query): Query<BuscarQuery>,
 ) -> Response {
     let filtro = query.q.unwrap_or_default();
@@ -237,19 +262,20 @@ async fn admin_codigos_handler(
             Ok(html) => Html(html).into_response(),
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         },
-        Err(err) => catalogo_error_to_response(err),
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn agregar_codigo_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path(producto_id): Path<i64>,
     JsonOrForm(payload): JsonOrForm<AgregarCodigoPayload>,
 ) -> Response {
     let tipo = match TipoCodigo::parse(&payload.tipo) {
         Ok(t) => t,
-        Err(err) => return catalogo_error_to_response(err),
+        Err(err) => return catalogo_error_to_response(&headers, err),
     };
 
     match catalogo_repo::agregar_codigo_producto(
@@ -262,19 +288,35 @@ async fn agregar_codigo_handler(
     )
     .await
     {
-        Ok(detalle) => (StatusCode::CREATED, Json(detalle)).into_response(),
-        Err(err) => catalogo_error_to_response(err),
+        Ok(detalle) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::CREATED,
+                    &format!("Código {} asociado.", detalle.codigo),
+                    true,
+                    true,
+                );
+            }
+            (StatusCode::CREATED, Json(detalle)).into_response()
+        }
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn eliminar_codigo_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path((producto_id, codigo_id)): Path<(i64, i64)>,
 ) -> Response {
     match catalogo_repo::eliminar_codigo_producto(&state.db, producto_id, codigo_id).await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
-        Err(err) => catalogo_error_to_response(err),
+        Ok(()) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(StatusCode::OK, "Código eliminado.", true, true);
+            }
+            (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
+        }
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
@@ -298,18 +340,19 @@ async fn listar_categorias_handler(
                 (StatusCode::OK, Json(json!({ "items": items }))).into_response()
             }
         }
-        Err(err) => catalogo_error_to_response(err),
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn crear_categoria_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     JsonOrForm(payload): JsonOrForm<CrearCategoriaPayload>,
 ) -> Response {
     let tipo = match TipoCategoria::parse(&payload.tipo) {
         Ok(t) => t,
-        Err(err) => return catalogo_error_to_response(err),
+        Err(err) => return catalogo_error_to_response(&headers, err),
     };
     match catalogo_repo::crear_categoria(
         &state.db,
@@ -320,25 +363,42 @@ async fn crear_categoria_handler(
     )
     .await
     {
-        Ok(item) => (StatusCode::CREATED, Json(item)).into_response(),
-        Err(err) => catalogo_error_to_response(err),
+        Ok(item) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::CREATED,
+                    &format!("Categoría {} creada.", item.nombre),
+                    true,
+                    true,
+                );
+            }
+            (StatusCode::CREATED, Json(item)).into_response()
+        }
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn eliminar_categoria_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
     match catalogo_repo::eliminar_categoria(&state.db, id).await {
-        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
-        Err(err) => catalogo_error_to_response(err),
+        Ok(()) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(StatusCode::OK, "Categoría eliminada.", true, true);
+            }
+            (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
+        }
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 
 async fn asignar_categorias_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path(producto_id): Path<i64>,
     JsonOrForm(payload): JsonOrForm<AsignarCategoriasPayload>,
 ) -> Response {
@@ -352,8 +412,18 @@ async fn asignar_categorias_handler(
     )
     .await
     {
-        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
-        Err(err) => catalogo_error_to_response(err),
+        Ok(res) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::OK,
+                    "Categorías asignadas.",
+                    true,
+                    true,
+                );
+            }
+            (StatusCode::OK, Json(res)).into_response()
+        }
+        Err(err) => catalogo_error_to_response(&headers, err),
     }
 }
 

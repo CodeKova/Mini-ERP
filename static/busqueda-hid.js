@@ -215,7 +215,14 @@
         }
         for (const it of items) {
           const li = document.createElement("li");
-          li.textContent = `#${it.producto_id} ${it.nombre} — ${it.cantidad_mili} Mili-unidad (${it.precio_venta_centavos} ctvs)`;
+          const cantTxt = it.permite_fraccion
+            ? `${it.cantidad_mili} g`
+            : `${Math.trunc(Number(it.cantidad_mili || 0) / 1000)} UN`;
+          const precioTxt =
+            window.ErpUi && typeof window.ErpUi.formatCentavosArs === "function"
+              ? window.ErpUi.formatCentavosArs(it.precio_venta_centavos)
+              : `$ ${(Number(it.precio_venta_centavos || 0) / 100).toFixed(2).replace(".", ",")}`;
+          li.textContent = `#${it.producto_id} ${it.nombre} — ${cantTxt} (${precioTxt})`;
           cartList.appendChild(li);
         }
       }

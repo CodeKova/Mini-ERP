@@ -45,7 +45,7 @@
           <thead>
             <tr>
               <th scope="col">Producto</th>
-              <th scope="col" class="num">Stock (mili-u)</th>
+              <th scope="col" class="num">Stock</th>
             </tr>
           </thead>
           <tbody>
@@ -55,7 +55,7 @@
               {% for item in alertas.stock_negativo %}
                 <tr>
                   <th scope="row">{{ item.nombre }}</th>
-                  <td class="num"><span class="badge badge--coral num">{{ item.stock_mili }}</span></td>
+                  <td class="num"><span class="badge badge--coral num">{{ item.stock_mili | mili }}</span></td>
                 </tr>
               {% endfor %}
             {% endif %}
@@ -82,8 +82,8 @@
               {% for item in alertas.stock_bajo %}
                 <tr>
                   <th scope="row">{{ item.nombre }}</th>
-                  <td class="num">{{ item.stock_mili }}</td>
-                  <td class="num">{{ item.stock_minimo_mili }}</td>
+                  <td class="num">{{ item.stock_mili | mili }}</td>
+                  <td class="num">{{ item.stock_minimo_mili | mili }}</td>
                 </tr>
               {% endfor %}
             {% endif %}
@@ -99,7 +99,7 @@
           <thead>
             <tr>
               <th scope="col">Producto</th>
-              <th scope="col" class="num">Stock (mili-u)</th>
+              <th scope="col" class="num">Stock</th>
               <th scope="col">Acción</th>
             </tr>
           </thead>
@@ -110,7 +110,7 @@
               {% for item in alertas.sin_rotacion %}
                 <tr>
                   <th scope="row">{{ item.nombre }}</th>
-                  <td class="num">{{ item.stock_mili }}</td>
+                  <td class="num">{{ item.stock_mili | mili }}</td>
                   <td>
                     <button type="button"
                             data-modal-open="dlg-reactivar-producto"
@@ -133,9 +133,9 @@
           <thead>
             <tr>
               <th scope="col">Producto</th>
-              <th scope="col" class="num">Objetivo (bp)</th>
-              <th scope="col" class="num">Real (bp)</th>
-              <th scope="col" class="num">Desvío (bp)</th>
+              <th scope="col" class="num">Objetivo</th>
+              <th scope="col" class="num">Real</th>
+              <th scope="col" class="num">Desvío</th>
             </tr>
           </thead>
           <tbody>
@@ -145,9 +145,9 @@
               {% for item in alertas.desvio_margen %}
                 <tr>
                   <th scope="row">{{ item.nombre }}</th>
-                  <td class="num">{{ item.ganancia_objetivo_bp }}</td>
-                  <td class="num">{{ item.margen_real_bp }}</td>
-                  <td class="num"><span class="badge badge--amber num">{{ item.desvio_bp }}</span></td>
+                  <td class="num">{{ item.ganancia_objetivo_bp | pct_bp }}</td>
+                  <td class="num">{{ item.margen_real_bp | pct_bp }}</td>
+                  <td class="num"><span class="badge badge--amber num">{{ item.desvio_bp | pct_bp }}</span></td>
                 </tr>
               {% endfor %}
             {% endif %}

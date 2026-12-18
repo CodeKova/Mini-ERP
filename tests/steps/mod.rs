@@ -12,6 +12,7 @@ pub mod money_steps;
 pub mod pedidos_steps;
 pub mod remarcador_csv_steps;
 pub mod sqlite_steps;
+pub mod ux_reactividad_steps;
 pub mod ventas_steps;
 pub mod web_ui_steps;
 
@@ -180,6 +181,12 @@ pub struct ErpWorld {
     pub ingesta_last_json: Option<Value>,
     pub ingesta_idempotency_key: Option<String>,
     pub ingesta_last_payload: Option<Value>,
+
+    // UX Reactividad HTMX y Unidades Humanas
+    pub last_hx_refresh: Option<String>,
+    pub last_hx_trigger: Option<String>,
+    pub ux_admin_responses: Vec<(StatusCode, String, Option<String>, Option<String>)>,
+    pub ux_views_html: Vec<(String, String)>,
 
     // MCP carga agéntica de datasets
     pub mcp: Box<McpWorldState>,

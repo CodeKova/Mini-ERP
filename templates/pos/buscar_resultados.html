@@ -36,7 +36,7 @@
           {% endif %}
         </td>
         <td class="num">{{ item.precio_venta_centavos | ars }}</td>
-        <td class="num">{{ item.stock_mili | mili }} {{ item.unidad_medida }}</td>
+        <td class="num">{{ item.stock_mili | cantidad_humana(item.permite_fraccion) }}</td>
       </tr>
       {% endfor %}
     </tbody>

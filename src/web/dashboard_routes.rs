@@ -1,5 +1,4 @@
 use axum::extract::{Path, Query, State};
-use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -16,6 +15,7 @@ use crate::db::DbError;
 use crate::domain::backups::{BackupError, OrigenBackup};
 use crate::domain::dashboard::{DashboardError, PeriodoDashboard};
 
+use super::htmx::{htmx_alert_danger, htmx_alert_success, is_htmx, should_respond_htmx, wants_json};
 use super::routes::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -39,21 +39,21 @@ pub fn dashboard_router() -> Router<AppState> {
         .route("/admin/backups/ejecutar", post(ejecutar_backup_handler))
 }
 
-fn wants_json(headers: &HeaderMap) -> bool {
-    headers
-        .get(ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|s| s.contains("application/json"))
-}
+fn dashboard_error_to_response(headers: &HeaderMap, err: DashboardError) -> Response {
+    if should_respond_htmx(headers) {
+        let (status, msg) = match &err {
+            DashboardError::ProductoNoEncontrado(id) => {
+                (StatusCode::NOT_FOUND, format!("producto no encontrado: {id}"))
+            }
+            DashboardError::Db(DbError::WriterBusyTimeout) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "escritor ocupado, reintente en unos segundos".to_string(),
+            ),
+            other => (StatusCode::INTERNAL_SERVER_ERROR, other.to_string()),
+        };
+        return htmx_alert_danger(status, &msg);
+    }
 
-fn is_htmx(headers: &HeaderMap) -> bool {
-    headers
-        .get("HX-Request")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|s| s.eq_ignore_ascii_case("true"))
-}
-
-fn dashboard_error_to_response(err: DashboardError) -> Response {
     match err {
         DashboardError::ProductoNoEncontrado(id) => (
             StatusCode::NOT_FOUND,
@@ -102,7 +102,7 @@ async fn admin_dashboard_handler(
     let periodo = PeriodoDashboard::from_query(query.periodo.as_deref());
     let resumen = match consultar_dashboard(&state.db, periodo, None).await {
         Ok(r) => r,
-        Err(err) => return dashboard_error_to_response(err),
+        Err(err) => return dashboard_error_to_response(&headers, err),
     };
 
     if wants_json(&headers) {
@@ -132,7 +132,7 @@ async fn admin_alertas_handler(
 ) -> Response {
     let alertas = match consultar_alertas(&state.db).await {
         Ok(a) => a,
-        Err(err) => return dashboard_error_to_response(err),
+        Err(err) => return dashboard_error_to_response(&headers, err),
     };
 
     if wants_json(&headers) {
@@ -151,25 +151,52 @@ async fn admin_alertas_handler(
 async fn evaluar_estados_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
 ) -> Response {
     match evaluar_transiciones_estado(&state.db, None).await {
-        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
-        Err(err) => dashboard_error_to_response(err),
+        Ok(res) => {
+            if should_respond_htmx(&headers) {
+                let hubo_transiciones =
+                    res.pasados_a_sin_rotacion > 0 || res.pasados_a_inactivo > 0;
+                return htmx_alert_success(
+                    StatusCode::OK,
+                    &format!(
+                        "Evaluación completada: {} a sin rotación, {} a inactivo.",
+                        res.pasados_a_sin_rotacion, res.pasados_a_inactivo
+                    ),
+                    hubo_transiciones,
+                    true,
+                );
+            }
+            (StatusCode::OK, Json(res)).into_response()
+        }
+        Err(err) => dashboard_error_to_response(&headers, err),
     }
 }
 
 async fn reactivar_producto_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path(producto_id): Path<i64>,
 ) -> Response {
     match reactivar_producto_manual(&state.db, producto_id).await {
-        Ok(()) => (
-            StatusCode::OK,
-            Json(json!({ "producto_id": producto_id, "estado": "ACTIVO" })),
-        )
-            .into_response(),
-        Err(err) => dashboard_error_to_response(err),
+        Ok(()) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::OK,
+                    &format!("Producto #{producto_id} reactivado."),
+                    true,
+                    true,
+                );
+            }
+            (
+                StatusCode::OK,
+                Json(json!({ "producto_id": producto_id, "estado": "ACTIVO" })),
+            )
+                .into_response()
+        }
+        Err(err) => dashboard_error_to_response(&headers, err),
     }
 }
 

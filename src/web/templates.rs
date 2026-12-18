@@ -20,12 +20,57 @@ pub struct AdminSistemaView<'a> {
     pub tiene_pin_supervisor: bool,
 }
 
+fn agrupar_miles_u64(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::with_capacity(s.len() + s.len() / 3);
+    for (idx, ch) in s.chars().rev().enumerate() {
+        if idx > 0 && idx % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+fn es_fraccion_verdadero(val: Option<&minijinja::Value>) -> bool {
+    match val {
+        Some(v) => v.is_true() || v.as_i64() == Some(1),
+        None => false,
+    }
+}
+
+pub fn formatear_cantidad_humana(mili: i64, permite_fraccion: bool) -> String {
+    if permite_fraccion {
+        let signo = if mili < 0 { "-" } else { "" };
+        let abs = mili.unsigned_abs();
+        format!("{signo}{} g", agrupar_miles_u64(abs))
+    } else {
+        let unidades = mili / 1000;
+        let signo = if unidades < 0 { "-" } else { "" };
+        let abs = unidades.unsigned_abs();
+        format!("{signo}{} UN", agrupar_miles_u64(abs))
+    }
+}
+
 impl TemplateEngine {
     pub fn new() -> Result<Self, minijinja::Error> {
         let mut env = Environment::new();
         env.add_filter("ars", |v: i64| formatear_centavos_ars(Centavos(v)));
         env.add_filter("pct_bp", |v: i64| formatear_bp_ar(BasisPoints(v)));
         env.add_filter("mili", |v: i64| formatear_mili_ar(MiliUnidades(v)));
+        env.add_filter(
+            "cantidad_humana",
+            |v: i64, permite_fraccion: Option<minijinja::Value>| {
+                formatear_cantidad_humana(v, es_fraccion_verdadero(permite_fraccion.as_ref()))
+            },
+        );
+        env.add_filter("unidad_humana", |permite_fraccion: minijinja::Value| {
+            if es_fraccion_verdadero(Some(&permite_fraccion)) {
+                "g"
+            } else {
+                "UN"
+            }
+        });
         env.add_template("base.html", include_str!("../../templates/base.html"))?;
         env.add_template(
             "partials/shell.html",

@@ -1,5 +1,5 @@
 use axum::extract::{FromRequest, Path, Request, State};
-use axum::http::{header::CONTENT_TYPE, StatusCode};
+use axum::http::{header::CONTENT_TYPE, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
@@ -12,6 +12,7 @@ use crate::domain::caja::{CajaError, TipoMovimientoCaja};
 use crate::domain::money::parsear_decimal_a_centavos;
 use crate::domain::ventas::{NuevaVentaInput, VentaError};
 
+use super::htmx::{htmx_alert_danger, htmx_alert_success, should_respond_htmx};
 use super::routes::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -78,23 +79,28 @@ pub fn caja_router() -> Router<AppState> {
         )
 }
 
-fn caja_error_to_response(err: CajaError) -> Response {
-    match err {
+fn caja_error_to_response(headers: &HeaderMap, err: CajaError) -> Response {
+    let (status, msg) = match err {
         CajaError::TurnoYaAbierto | CajaError::TurnoCerrado => {
-            (StatusCode::CONFLICT, err.to_string()).into_response()
+            (StatusCode::CONFLICT, err.to_string())
         }
-        CajaError::TurnoNoEncontrado => (StatusCode::NOT_FOUND, err.to_string()).into_response(),
-        CajaError::PermisoDenegado => (StatusCode::FORBIDDEN, err.to_string()).into_response(),
+        CajaError::TurnoNoEncontrado => (StatusCode::NOT_FOUND, err.to_string()),
+        CajaError::PermisoDenegado => (StatusCode::FORBIDDEN, err.to_string()),
         CajaError::MontoInvalido(_) | CajaError::MotivoVacio | CajaError::Money(_) => {
-            (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response()
+            (StatusCode::UNPROCESSABLE_ENTITY, err.to_string())
         }
         CajaError::Db(DbError::WriterBusyTimeout) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            "Escritor ocupado, reintente en unos segundos",
-        )
-            .into_response(),
-        CajaError::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Error interno").into_response(),
+            "Escritor ocupado, reintente en unos segundos".to_string(),
+        ),
+        CajaError::Db(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Error interno".to_string()),
+    };
+
+    if should_respond_htmx(headers) {
+        return htmx_alert_danger(status, &msg);
     }
+
+    (status, msg).into_response()
 }
 
 fn venta_error_to_response(err: VentaError) -> Response {
@@ -134,10 +140,11 @@ fn venta_error_to_response(err: VentaError) -> Response {
 async fn caja_panel_handler(
     State(state): State<AppState>,
     RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
 ) -> Response {
     let turno = match caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id).await {
         Ok(t) => t,
-        Err(err) => return caja_error_to_response(err),
+        Err(err) => return caja_error_to_response(&headers, err),
     };
 
     match state.templates.render_caja_panel(
@@ -154,10 +161,11 @@ async fn caja_panel_handler(
 async fn caja_turno_actual_handler(
     State(state): State<AppState>,
     RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
 ) -> Response {
     match caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id).await {
         Ok(turno) => (StatusCode::OK, Json(serde_json::json!({ "turno": turno }))).into_response(),
-        Err(err) => caja_error_to_response(err),
+        Err(err) => caja_error_to_response(&headers, err),
     }
 }
 
@@ -194,6 +202,7 @@ where
 async fn abrir_turno_handler(
     State(state): State<AppState>,
     RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
     JsonOrForm(req): JsonOrForm<AbrirTurnoRequest>,
 ) -> Response {
     let fondo_inicial_centavos = match resolver_centavos(
@@ -202,17 +211,28 @@ async fn abrir_turno_handler(
         "fondo_inicial",
     ) {
         Ok(c) => c,
-        Err(err) => return caja_error_to_response(err),
+        Err(err) => return caja_error_to_response(&headers, err),
     };
     match caja_repo::abrir_turno(&state.db, user.user_id, fondo_inicial_centavos).await {
-        Ok(turno) => (StatusCode::CREATED, Json(turno)).into_response(),
-        Err(err) => caja_error_to_response(err),
+        Ok(turno) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::CREATED,
+                    &format!("Turno de Caja #{} abierto.", turno.id),
+                    true,
+                    true,
+                );
+            }
+            (StatusCode::CREATED, Json(turno)).into_response()
+        }
+        Err(err) => caja_error_to_response(&headers, err),
     }
 }
 
 async fn registrar_movimiento_handler(
     State(state): State<AppState>,
     RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
     JsonOrForm(req): JsonOrForm<MovimientoCajaRequest>,
 ) -> Response {
     let monto_centavos = match resolver_centavos(
@@ -221,7 +241,7 @@ async fn registrar_movimiento_handler(
         "monto",
     ) {
         Ok(c) => c,
-        Err(err) => return caja_error_to_response(err),
+        Err(err) => return caja_error_to_response(&headers, err),
     };
     match caja_repo::registrar_movimiento(
         &state.db,
@@ -234,14 +254,25 @@ async fn registrar_movimiento_handler(
     )
     .await
     {
-        Ok(mov) => (StatusCode::CREATED, Json(mov)).into_response(),
-        Err(err) => caja_error_to_response(err),
+        Ok(mov) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::CREATED,
+                    &format!("Movimiento #{} registrado.", mov.id),
+                    false,
+                    true,
+                );
+            }
+            (StatusCode::CREATED, Json(mov)).into_response()
+        }
+        Err(err) => caja_error_to_response(&headers, err),
     }
 }
 
 async fn cerrar_turno_handler(
     State(state): State<AppState>,
     RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
     JsonOrForm(req): JsonOrForm<CerrarTurnoRequest>,
 ) -> Response {
     let conteo_fisico_centavos = match resolver_centavos(
@@ -250,7 +281,7 @@ async fn cerrar_turno_handler(
         "conteo_fisico",
     ) {
         Ok(c) => c,
-        Err(err) => return caja_error_to_response(err),
+        Err(err) => return caja_error_to_response(&headers, err),
     };
     match caja_repo::cerrar_turno_ciego(
         &state.db,
@@ -261,8 +292,18 @@ async fn cerrar_turno_handler(
     )
     .await
     {
-        Ok(cierre) => (StatusCode::OK, Json(cierre)).into_response(),
-        Err(err) => caja_error_to_response(err),
+        Ok(cierre) => {
+            if should_respond_htmx(&headers) {
+                return htmx_alert_success(
+                    StatusCode::OK,
+                    &format!("Turno de Caja #{} cerrado con Arqueo Ciego.", cierre.turno_id),
+                    true,
+                    true,
+                );
+            }
+            (StatusCode::OK, Json(cierre)).into_response()
+        }
+        Err(err) => caja_error_to_response(&headers, err),
     }
 }
 
@@ -298,11 +339,12 @@ async fn verificar_transferencia_handler(
 async fn obtener_arqueo_admin_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
     Path(turno_id): Path<i64>,
 ) -> Response {
     match caja_repo::obtener_arqueo_admin(&state.db, turno_id).await {
         Ok(arqueo) => (StatusCode::OK, Json(arqueo)).into_response(),
-        Err(err) => caja_error_to_response(err),
+        Err(err) => caja_error_to_response(&headers, err),
     }
 }
 
@@ -487,5 +529,129 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp_close.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn caja_htmx_negociacion_html_y_errores() {
+        let (_dir, app, caja_tok, _admin_tok) = setup_app().await;
+
+        // Error 422 con HX-Request: true devuelve alert-danger y sin HX-Trigger
+        let resp_err = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("HX-Request", "true")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from("fondo_inicial_pesos=abc"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_err.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(resp_err.headers().get("HX-Trigger").is_none());
+        let err_html = String::from_utf8(
+            resp_err.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        )
+        .unwrap();
+        assert!(err_html.contains("alert-danger"));
+
+        // Apertura con HX-Request: true devuelve HTML + HX-Refresh + HX-Trigger
+        let resp_open = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("HX-Request", "true")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from("fondo_inicial_pesos=1500,50"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_open.status(), StatusCode::CREATED);
+        assert_eq!(resp_open.headers().get("HX-Refresh").unwrap(), "true");
+        assert_eq!(
+            resp_open.headers().get("HX-Trigger").unwrap(),
+            "erp:close-dialog"
+        );
+        let open_html = String::from_utf8(
+            resp_open.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        )
+        .unwrap();
+        assert!(open_html.contains("alert-success"));
+        assert!(!open_html.contains("fondo_inicial_centavos"));
+
+        // Consultar turno actual para obtener turno_id y verificar 150050 centavos
+        let resp_turno = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/caja/turno")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let turno_bytes = resp_turno.into_body().collect().await.unwrap().to_bytes();
+        let turno_json: serde_json::Value = serde_json::from_slice(&turno_bytes).unwrap();
+        let turno_id = turno_json["turno"]["id"].as_i64().unwrap();
+        assert_eq!(
+            turno_json["turno"]["fondo_inicial_centavos"].as_i64().unwrap(),
+            150_050
+        );
+
+        // Movimiento con HX-Request: true devuelve fragmento HTML + HX-Trigger sin HX-Refresh
+        let resp_mov = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/movimientos")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("HX-Request", "true")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        "turno_id={turno_id}&tipo=INGRESO&monto_pesos=500,00&motivo=Cambio"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_mov.status(), StatusCode::CREATED);
+        assert!(resp_mov.headers().get("HX-Refresh").is_none());
+        assert_eq!(
+            resp_mov.headers().get("HX-Trigger").unwrap(),
+            "erp:close-dialog"
+        );
+
+        // Cierre con HX-Request: true devuelve HTML + HX-Refresh + HX-Trigger
+        let resp_close = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/cerrar")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("HX-Request", "true")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        "turno_id={turno_id}&conteo_fisico_pesos=2000,50"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_close.status(), StatusCode::OK);
+        assert_eq!(resp_close.headers().get("HX-Refresh").unwrap(), "true");
+        assert_eq!(
+            resp_close.headers().get("HX-Trigger").unwrap(),
+            "erp:close-dialog"
+        );
     }
 }
