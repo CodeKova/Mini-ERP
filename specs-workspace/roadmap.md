@@ -6,12 +6,9 @@
 
 ## Active Increment
 
-1. **`medios-pago-costos-configurables`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas` archivado — [POS_OPERATIVO_V3.md §2 D3](../POS_OPERATIVO_V3.md))*
-   - Migración `0012_medios_pago_costos.sql`: catálogo configurable `medios_pago` (recargo/descuento `recargo_bp` `%` y `costo_fijo_centavos` `$`, cuotas, flags de transferencia/cliente) más columnas de desglose en `ventas` y `venta_pagos`.
-   - Cálculo y persistencia exacta en backend (`i64` + `rust_decimal` Half-Up) y panel Admin en tiempo real para gestionar medios y costos.
-2. **`pos-mostrador-operativo-y-cobro-directo`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas`, `medios-pago-costos-configurables` — [POS_OPERATIVO_V3.md §2 D4-D5](../POS_OPERATIVO_V3.md))*
+1. **`pos-mostrador-operativo-y-cobro-directo`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas`, `medios-pago-costos-configurables` — [POS_OPERATIVO_V3.md §2 D4-D5](../POS_OPERATIVO_V3.md))*
    - Rediseño integral de `/pos/panel` + `busqueda-hid.js` + `pedidos-pos.js` para operar sin cambiar de módulo: carrito editable en vivo (cantidad en `UN` o `g`, precio unitario bloqueado), medios de pago visibles con costos `%`/`$` en tiempo real, vuelto, modales `<dialog>` de turno/movimientos sin perder carrito, bloqueo estricto de carritos/artículos en `$ 0` y `Confirmar Cobro (F4)` directo a `POST /caja/ventas` (dejando `Enviar a Cola F6` como acción secundaria).
-3. **`admin-catalogo-codigos-tiempo-real`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas` archivado — [POS_OPERATIVO_V3.md §2 D6](../POS_OPERATIVO_V3.md))*
+2. **`admin-catalogo-codigos-tiempo-real`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas` archivado — [POS_OPERATIVO_V3.md §2 D6](../POS_OPERATIVO_V3.md))*
    - Panel interactivo `/admin/codigos` con búsqueda en vivo, alta rápida de producto + código, edición en tiempo real de características (`nombre`, `precio`, modalidad `UN` vs `Por peso g`, `stock`, `categoría`, `activo`) y gestión en vivo de códigos múltiples con actualización atómica de `productos_fts`.
 
 ## Next Increment
@@ -69,3 +66,4 @@
 - [x] ui-blueprint-wcag-fallbacks-y-limpieza (archived 2026-12-18)
 - [x] admin-sistema-usuarios-caja-y-pin (archived 2026-12-18)
 - [x] ux-reactividad-htmx-y-unidades-humanas (archived 2026-12-18)
+- [x] medios-pago-costos-configurables (archived 2026-12-18)

@@ -5,6 +5,8 @@ use thiserror::Error;
 
 pub const MIN_REMARCACION_BP: i64 = -5_000;
 pub const MAX_REMARCACION_BP: i64 = 30_000;
+pub const MIN_RECARGO_MEDIO_BP: i64 = -10_000;
+pub const MAX_RECARGO_MEDIO_BP: i64 = 30_000;
 
 /// Monto expresado en centavos enteros (`i64`). Prohibido `f32`/`f64`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -81,6 +83,39 @@ pub fn calcular_recargo_bp(base: Centavos, tasa: BasisPoints) -> Result<Centavos
         .ok_or(MoneyError::Overflow)?
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
     decimal_to_centavos(recargo)
+}
+
+/// Calcula el ajuste (recargo o descuento porcentual con signo + costo fijo en centavos)
+/// aplicable a un pago según la configuración del medio de pago, con redondeo Half-Up (`MidpointAwayFromZero`).
+pub fn calcular_ajuste_medio_pago(
+    base: Centavos,
+    recargo_bp: BasisPoints,
+    costo_fijo: Centavos,
+) -> Result<Centavos, MoneyError> {
+    if base.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "la base del pago no puede ser negativa".to_string(),
+        ));
+    }
+    if !(MIN_RECARGO_MEDIO_BP..=MAX_RECARGO_MEDIO_BP).contains(&recargo_bp.0) {
+        return Err(MoneyError::InvalidInput(format!(
+            "el recargo en basis points debe estar entre {MIN_RECARGO_MEDIO_BP} y {MAX_RECARGO_MEDIO_BP}"
+        )));
+    }
+    if costo_fijo.0 < 0 {
+        return Err(MoneyError::InvalidInput(
+            "el costo fijo no puede ser negativo".to_string(),
+        ));
+    }
+    let producto = Decimal::from(base.0)
+        .checked_mul(Decimal::from(recargo_bp.0))
+        .ok_or(MoneyError::Overflow)?;
+    let porcentual = producto
+        .checked_div(Decimal::from(10_000_i64))
+        .ok_or(MoneyError::Overflow)?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    let porcentual_centavos = decimal_to_centavos(porcentual)?;
+    sumar_centavos(porcentual_centavos, costo_fijo)
 }
 
 /// Multiplica un monto en `Centavos` por un factor entero con verificación explícita de desbordamiento.
@@ -592,5 +627,38 @@ mod tests {
         assert_eq!(formatear_mili_ar(MiliUnidades(1500)), "1,500");
         assert_eq!(formatear_mili_ar(MiliUnidades(1_234_500)), "1.234,500");
         assert_eq!(formatear_mili_ar(MiliUnidades(-250)), "-0,250");
+    }
+
+    #[test]
+    fn ajuste_medio_pago_con_signo_y_costo_fijo_half_up() {
+        // 10000 * 1255 bp + 250 = 1255 + 250 = 1505
+        assert_eq!(
+            calcular_ajuste_medio_pago(Centavos(10_000), BasisPoints(1255), Centavos(250)).unwrap(),
+            Centavos(1505)
+        );
+        // Descuento negativo con mitad exacta: 10010 * -500 bp = -500.5 -> -501
+        assert_eq!(
+            calcular_ajuste_medio_pago(Centavos(10_010), BasisPoints(-500), Centavos(0)).unwrap(),
+            Centavos(-501)
+        );
+        // Combinado negativo + costo fijo
+        assert_eq!(
+            calcular_ajuste_medio_pago(Centavos(10_000), BasisPoints(-1000), Centavos(150)).unwrap(),
+            Centavos(-850)
+        );
+        // Límites válidos
+        assert_eq!(
+            calcular_ajuste_medio_pago(Centavos(10_000), BasisPoints(-10_000), Centavos(0)).unwrap(),
+            Centavos(-10_000)
+        );
+        assert_eq!(
+            calcular_ajuste_medio_pago(Centavos(10_000), BasisPoints(30_000), Centavos(0)).unwrap(),
+            Centavos(30_000)
+        );
+        // Inválidos
+        assert!(calcular_ajuste_medio_pago(Centavos(-1), BasisPoints(0), Centavos(0)).is_err());
+        assert!(calcular_ajuste_medio_pago(Centavos(100), BasisPoints(-10_001), Centavos(0)).is_err());
+        assert!(calcular_ajuste_medio_pago(Centavos(100), BasisPoints(30_001), Centavos(0)).is_err());
+        assert!(calcular_ajuste_medio_pago(Centavos(100), BasisPoints(0), Centavos(-1)).is_err());
     }
 }

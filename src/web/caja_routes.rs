@@ -122,6 +122,7 @@ fn venta_error_to_response(err: VentaError) -> Response {
         | VentaError::ClienteInvalido(_)
         | VentaError::LimiteCreditoExcedido { .. }
         | VentaError::PagoInvalido(_)
+        | VentaError::MedioPagoInvalido(_)
         | VentaError::CuotasNoOfrecidas { .. }
         | VentaError::CuentaTransferenciaInvalida(_)
         | VentaError::TotalPagosNoCoincide { .. }

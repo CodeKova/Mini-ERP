@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod devoluciones;
 pub mod ingesta;
 pub mod mcp;
+pub mod medios_pago;
 pub mod money;
 pub mod pedidos;
 pub mod remarcador;

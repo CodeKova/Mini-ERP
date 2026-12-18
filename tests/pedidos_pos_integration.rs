@@ -345,6 +345,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
         descuento_total_bp: 0,
         pagos: vec![PagoVentaInput {
             medio: MedioPago::Efectivo,
+            medio_pago_id: None,
             monto_centavos: 20_000,
             cuotas: None,
             nombre_tarjeta: None,
@@ -394,6 +395,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
             descuento_total_bp: 0,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 20_000,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -464,6 +466,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 12_750,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -494,6 +497,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 12_750,
                 cuotas: None,
                 nombre_tarjeta: None,

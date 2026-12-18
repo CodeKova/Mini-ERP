@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Medios de Pago y Costos — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel">
+    <header class="page-header">
+      <div>
+        <h1>Medios de Pago y Costos Configurables</h1>
+        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+      </div>
+      <div>
+        <button type="button" class="btn btn-primary btn-touch" onclick="document.getElementById('dialog-nuevo-medio').showModal()">Nuevo medio de pago</button>
+      </div>
+    </header>
+
+    <div id="medios-pago-feedback" class="alert-region" aria-live="polite"></div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data-table data-table--compact">
+          <caption>Catálogo de medios de pago, recargos porcentuales (%), descuentos (-%) y costos fijos ($)</caption>
+          <thead>
+            <tr>
+              <th scope="col">Código / Tipo</th>
+              <th scope="col">Nombre</th>
+              <th scope="col" class="num">Recargo / Desc. (%)</th>
+              <th scope="col" class="num">Costo fijo ($)</th>
+              <th scope="col" class="num">Cuotas</th>
+              <th scope="col">Requisitos y estado</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="medios-pago-tbody">
+            {% for m in medios %}
+              {% include "admin/medios_pago_row.html" %}
+            {% else %}
+            <tr>
+              <td colspan="7" class="empty-state">No hay medios de pago configurados.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="dialog-nuevo-medio">
+  <form method="post"
+        action="/admin/medios-pago"
+        hx-post="/admin/medios-pago"
+        hx-target="#medios-pago-tbody"
+        hx-swap="beforeend"
+        hx-disabled-elt="find button[type='submit']"
+        class="form-grid">
+    <header class="page-header">
+      <h2>Nuevo medio de pago</h2>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('dialog-nuevo-medio').close()">Cerrar</button>
+    </header>
+    <div class="field">
+      <label for="nuevo-mp-codigo">Código</label>
+      <input id="nuevo-mp-codigo" type="text" name="codigo" placeholder="Ej: CREDITO_PROMO" required maxlength="40">
+    </div>
+    <div class="field">
+      <label for="nuevo-mp-nombre">Nombre</label>
+      <input id="nuevo-mp-nombre" type="text" name="nombre" placeholder="Ej: Crédito Promo" required maxlength="80">
+    </div>
+    <div class="field">
+      <label for="nuevo-mp-tipo">Tipo base</label>
+      <select id="nuevo-mp-tipo" name="tipo_base">
+        <option value="EFECTIVO">EFECTIVO</option>
+        <option value="TARJETA">TARJETA</option>
+        <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+        <option value="CUENTA_CORRIENTE">CUENTA_CORRIENTE</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="nuevo-mp-recargo">Recargo / Descuento (%)</label>
+      <input id="nuevo-mp-recargo" type="text" name="recargo_porcentaje" value="0,00" class="num tabular-nums" inputmode="decimal" required>
+    </div>
+    <div class="field">
+      <label for="nuevo-mp-costo">Costo fijo ($)</label>
+      <input id="nuevo-mp-costo" type="text" name="costo_fijo_pesos" value="0,00" class="num tabular-nums" inputmode="decimal" required>
+    </div>
+    <div class="field">
+      <label for="nuevo-mp-cuotas">Cuotas (opcional)</label>
+      <input id="nuevo-mp-cuotas" type="number" name="cuotas" min="1" step="1" class="num tabular-nums">
+    </div>
+    <div class="field">
+      <label><input type="checkbox" name="requiere_cuenta_transferencia" value="1"> Requiere cuenta de transferencia</label>
+      <label><input type="checkbox" name="requiere_cliente" value="1"> Requiere cliente</label>
+      <label><input type="checkbox" name="activo" value="1" checked> Activo</label>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary btn-touch">Crear medio de pago</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

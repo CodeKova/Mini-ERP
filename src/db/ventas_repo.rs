@@ -4,10 +4,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::auth::rbac::Role;
 use crate::db::caja_repo::with_savepoint;
+use crate::db::medios_pago_repo::obtener_medio_por_id;
 use crate::db::{Database, DbError};
+use crate::domain::medios_pago::TipoBaseMedioPago;
 use crate::domain::money::{
-    aplicar_descuento_bp, calcular_importe_neto, calcular_recargo_bp, sumar_centavos,
-    BasisPoints, Centavos, MiliUnidades,
+    aplicar_descuento_bp, calcular_ajuste_medio_pago, calcular_importe_neto, calcular_recargo_bp,
+    sumar_centavos, BasisPoints, Centavos, MiliUnidades,
 };
 use crate::domain::ventas::{
     calcular_payload_hash, evaluar_alerta_stock, AlertaStock, EstadoTransferencia, MedioPago,
@@ -67,9 +69,13 @@ struct ItemPreparado {
 
 struct PagoPreparado {
     medio: MedioPago,
+    medio_pago_id: Option<i64>,
     monto_centavos: i64,
     cuotas: Option<i64>,
     tasa_bp: Option<i64>,
+    recargo_bp: i64,
+    costo_fijo_centavos: i64,
+    recargo_centavos: i64,
     cuenta_destino_id: Option<i64>,
     estado_transferencia: Option<EstadoTransferencia>,
     referencia_corta: Option<String>,
@@ -103,9 +109,10 @@ pub(crate) fn buscar_venta_idempotente(
     idempotency_key: &str,
     payload_hash: &str,
 ) -> Result<Option<VentaConfirmada>, VentaError> {
-    let existing: Option<(i64, i64, i64, i64, Option<i64>, String)> = conn
+    #[allow(clippy::type_complexity)]
+    let existing: Option<(i64, i64, i64, i64, i64, i64, Option<i64>, String)> = conn
         .query_row(
-            "SELECT id, turno_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash
+            "SELECT id, turno_id, subtotal_neto_centavos, recargo_total_centavos, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash
              FROM ventas
              WHERE idempotency_key = ?1",
             [idempotency_key],
@@ -117,14 +124,24 @@ pub(crate) fn buscar_venta_idempotente(
                     r.get(3)?,
                     r.get(4)?,
                     r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
                 ))
             },
         )
         .optional()
         .map_err(DbError::from)?;
 
-    let Some((venta_id, turno_id, total_centavos, descuento_total_bp, autorizado_por_id, stored_hash)) =
-        existing
+    let Some((
+        venta_id,
+        turno_id,
+        subtotal_neto_centavos,
+        recargo_total_centavos,
+        total_centavos,
+        descuento_total_bp,
+        autorizado_por_id,
+        stored_hash,
+    )) = existing
     else {
         return Ok(None);
     };
@@ -166,6 +183,8 @@ pub(crate) fn buscar_venta_idempotente(
         venta_id,
         idempotency_key: idempotency_key.to_string(),
         turno_id,
+        subtotal_neto_centavos,
+        recargo_total_centavos,
         total_centavos,
         descuento_total_bp,
         autorizado_por_id,
@@ -323,6 +342,118 @@ pub(crate) fn ejecutar_venta_en_conn(
             ));
         }
 
+        if let Some(mp_id) = pago.medio_pago_id {
+            let mp = obtener_medio_por_id(conn, mp_id)
+                .map_err(|e| VentaError::PagoInvalido(e.to_string()))?
+                .ok_or(VentaError::MedioPagoInvalido(mp_id))?;
+            if !mp.activo {
+                return Err(VentaError::MedioPagoInvalido(mp_id));
+            }
+
+            let compatible = matches!(
+                (mp.tipo_base, pago.medio),
+                (TipoBaseMedioPago::Efectivo, MedioPago::Efectivo)
+                    | (TipoBaseMedioPago::Tarjeta, MedioPago::Tarjeta)
+                    | (TipoBaseMedioPago::Transferencia, MedioPago::Transferencia)
+                    | (TipoBaseMedioPago::CuentaCorriente, MedioPago::CuentaCorriente)
+            );
+            if !compatible {
+                return Err(VentaError::PagoInvalido(format!(
+                    "el medio de pago '{}' ({}) no coincide con '{}'",
+                    mp.codigo,
+                    mp.tipo_base.as_str(),
+                    pago.medio.as_str()
+                )));
+            }
+
+            if mp.requiere_cliente {
+                let cid = cliente_id.ok_or(VentaError::ClienteRequeridoParaCuentaCorriente)?;
+                let cli_activo: Option<i64> = conn
+                    .query_row("SELECT activo FROM clientes WHERE id = ?1", [cid], |r| r.get(0))
+                    .optional()
+                    .map_err(DbError::from)?;
+                if cli_activo != Some(1) {
+                    return Err(VentaError::ClienteInvalido(cid));
+                }
+            }
+
+            let cuenta_destino_id = if mp.requiere_cuenta_transferencia {
+                let cuenta_id = pago.cuenta_destino_id.ok_or_else(|| {
+                    VentaError::PagoInvalido(
+                        "cuenta_destino_id obligatorio para transferencia".to_string(),
+                    )
+                })?;
+                let activa: Option<i64> = conn
+                    .query_row(
+                        "SELECT activa FROM cuentas_transferencia WHERE id = ?1",
+                        [cuenta_id],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+                if activa != Some(1) {
+                    return Err(VentaError::CuentaTransferenciaInvalida(cuenta_id));
+                }
+                Some(cuenta_id)
+            } else {
+                pago.cuenta_destino_id
+            };
+
+            let cuotas = pago.cuotas.or(mp.cuotas);
+            if let Some(c) = cuotas {
+                if c < 1 {
+                    return Err(VentaError::PagoInvalido(
+                        "la cantidad de cuotas debe ser >= 1".to_string(),
+                    ));
+                }
+            }
+
+            let recargo = calcular_ajuste_medio_pago(
+                Centavos(pago.monto_centavos),
+                BasisPoints(mp.recargo_bp),
+                Centavos(mp.costo_fijo_centavos),
+            )?;
+            let monto_final_pago = sumar_centavos(Centavos(pago.monto_centavos), recargo)?;
+            if monto_final_pago.0 <= 0 {
+                return Err(VentaError::PagoInvalido(
+                    "el monto final del pago debe ser mayor a cero".to_string(),
+                ));
+            }
+
+            total_recargos = sumar_centavos(total_recargos, recargo)?;
+            sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
+
+            if mp.tipo_base == TipoBaseMedioPago::CuentaCorriente {
+                total_cc_centavos = total_cc_centavos
+                    .checked_add(monto_final_pago.0)
+                    .ok_or_else(|| VentaError::PagoInvalido("overflow en monto CC".to_string()))?;
+            }
+
+            let estado_transferencia = if mp.tipo_base == TipoBaseMedioPago::Transferencia {
+                Some(
+                    pago.estado_transferencia
+                        .unwrap_or(EstadoTransferencia::Pendiente),
+                )
+            } else {
+                None
+            };
+
+            pagos_prep.push(PagoPreparado {
+                medio: pago.medio,
+                medio_pago_id: Some(mp.id),
+                monto_centavos: monto_final_pago.0,
+                cuotas,
+                tasa_bp: Some(mp.recargo_bp),
+                recargo_bp: mp.recargo_bp,
+                costo_fijo_centavos: mp.costo_fijo_centavos,
+                recargo_centavos: recargo.0,
+                cuenta_destino_id,
+                estado_transferencia,
+                referencia_corta: pago.referencia_corta.clone(),
+            });
+            continue;
+        }
+
         match pago.medio {
             MedioPago::CuentaCorriente => {
                 sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
@@ -331,9 +462,13 @@ pub(crate) fn ejecutar_venta_en_conn(
                     .ok_or_else(|| VentaError::PagoInvalido("overflow en monto CC".to_string()))?;
                 pagos_prep.push(PagoPreparado {
                     medio: MedioPago::CuentaCorriente,
+                    medio_pago_id: None,
                     monto_centavos: pago.monto_centavos,
                     cuotas: None,
                     tasa_bp: None,
+                    recargo_bp: 0,
+                    costo_fijo_centavos: 0,
+                    recargo_centavos: 0,
                     cuenta_destino_id: None,
                     estado_transferencia: None,
                     referencia_corta: pago.referencia_corta.clone(),
@@ -343,9 +478,13 @@ pub(crate) fn ejecutar_venta_en_conn(
                 sum_pagos_base = sumar_centavos(sum_pagos_base, Centavos(pago.monto_centavos))?;
                 pagos_prep.push(PagoPreparado {
                     medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
                     monto_centavos: pago.monto_centavos,
                     cuotas: None,
                     tasa_bp: None,
+                    recargo_bp: 0,
+                    costo_fijo_centavos: 0,
+                    recargo_centavos: 0,
                     cuenta_destino_id: None,
                     estado_transferencia: None,
                     referencia_corta: pago.referencia_corta.clone(),
@@ -403,9 +542,13 @@ pub(crate) fn ejecutar_venta_en_conn(
 
                 pagos_prep.push(PagoPreparado {
                     medio: MedioPago::Tarjeta,
+                    medio_pago_id: None,
                     monto_centavos: monto_con_recargo.0,
                     cuotas: Some(cuotas),
                     tasa_bp: Some(tasa_bp),
+                    recargo_bp: tasa_bp,
+                    costo_fijo_centavos: 0,
+                    recargo_centavos: recargo.0,
                     cuenta_destino_id: None,
                     estado_transferencia: None,
                     referencia_corta: pago.referencia_corta.clone(),
@@ -439,9 +582,13 @@ pub(crate) fn ejecutar_venta_en_conn(
 
                 pagos_prep.push(PagoPreparado {
                     medio: MedioPago::Transferencia,
+                    medio_pago_id: None,
                     monto_centavos: pago.monto_centavos,
                     cuotas: None,
                     tasa_bp: None,
+                    recargo_bp: 0,
+                    costo_fijo_centavos: 0,
+                    recargo_centavos: 0,
                     cuenta_destino_id: Some(cuenta_id),
                     estado_transferencia: Some(estado_tx),
                     referencia_corta: pago.referencia_corta.clone(),
@@ -512,14 +659,19 @@ pub(crate) fn ejecutar_venta_en_conn(
     let total_final = sumar_centavos(Centavos(monto_a_cobrar), total_recargos)?.0;
 
     conn.execute(
-        "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, pedido_id, total_centavos, descuento_total_bp, autorizado_por_id, payload_hash, creado_ts)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO ventas (
+            idempotency_key, turno_id, usuario_id, cliente_id, pedido_id,
+            subtotal_neto_centavos, recargo_total_centavos, total_centavos,
+            descuento_total_bp, autorizado_por_id, payload_hash, creado_ts
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             key,
             turno_id,
             usuario_id,
             cliente_id,
             pedido_id,
+            monto_a_cobrar,
+            total_recargos.0,
             total_final,
             descuento_total_bp,
             autorizado_por_id,
@@ -587,14 +739,21 @@ pub(crate) fn ejecutar_venta_en_conn(
 
     for pago in pagos_prep {
         conn.execute(
-            "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, cuotas, tasa_bp, cuenta_destino_id, estado_transferencia, referencia_corta)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO venta_pagos (
+                venta_id, medio, medio_pago_id, monto_centavos, cuotas, tasa_bp,
+                recargo_bp, costo_fijo_centavos, recargo_centavos,
+                cuenta_destino_id, estado_transferencia, referencia_corta
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 venta_id,
                 pago.medio.as_str(),
+                pago.medio_pago_id,
                 pago.monto_centavos,
                 pago.cuotas,
                 pago.tasa_bp,
+                pago.recargo_bp,
+                pago.costo_fijo_centavos,
+                pago.recargo_centavos,
                 pago.cuenta_destino_id,
                 pago.estado_transferencia.map(|e| e.as_str()),
                 pago.referencia_corta
@@ -641,6 +800,8 @@ pub(crate) fn ejecutar_venta_en_conn(
         venta_id,
         idempotency_key: key.to_string(),
         turno_id,
+        subtotal_neto_centavos: monto_a_cobrar,
+        recargo_total_centavos: total_recargos.0,
         total_centavos: total_final,
         descuento_total_bp,
         autorizado_por_id,
@@ -831,6 +992,7 @@ mod tests {
                 }],
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
                     monto_centavos: 15_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -860,6 +1022,7 @@ mod tests {
                 }],
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::CuentaCorriente,
+                    medio_pago_id: None,
                     monto_centavos: 10_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -896,6 +1059,7 @@ mod tests {
             pagos: vec![
                 PagoVentaInput {
                     medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
                     monto_centavos: 13_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -905,6 +1069,7 @@ mod tests {
                 },
                 PagoVentaInput {
                     medio: MedioPago::Tarjeta,
+                    medio_pago_id: None,
                     monto_centavos: 10_000,
                     cuotas: Some(3),
                     nombre_tarjeta: Some("VISA".into()),
@@ -914,6 +1079,7 @@ mod tests {
                 },
                 PagoVentaInput {
                     medio: MedioPago::Transferencia,
+                    medio_pago_id: None,
                     monto_centavos: 10_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -984,6 +1150,7 @@ mod tests {
             }],
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 9_000,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -1045,6 +1212,7 @@ mod tests {
             ],
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 20_000,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -1100,6 +1268,7 @@ mod tests {
             }],
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 9_216,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -1176,6 +1345,7 @@ mod tests {
                 }],
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::CuentaCorriente,
+                    medio_pago_id: None,
                     monto_centavos: 10_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -1202,6 +1372,7 @@ mod tests {
             pagos: vec![
                 PagoVentaInput {
                     medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
                     monto_centavos: 5_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -1211,6 +1382,7 @@ mod tests {
                 },
                 PagoVentaInput {
                     medio: MedioPago::CuentaCorriente,
+                    medio_pago_id: None,
                     monto_centavos: 15_000,
                     cuotas: None,
                     nombre_tarjeta: None,

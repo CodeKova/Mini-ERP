@@ -45,6 +45,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0011_admin_sistema_auditoria",
         include_str!("../../migrations/0011_admin_sistema_auditoria.sql"),
     ),
+    (
+        "0012_medios_pago_costos",
+        include_str!("../../migrations/0012_medios_pago_costos.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -763,6 +767,64 @@ mod tests {
 
         drop(db);
         // 4. Idempotencia al reabrir
+        let _db2 = Database::open(&db_path, 5000).unwrap();
+    }
+
+    #[test]
+    fn migracion_0012_crea_medios_pago_semilla_y_preserva_ventas_historicas() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_pre_0012.db");
+
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            super::apply_migrations_up_to(&conn, 11).unwrap();
+
+            conn.execute(
+                "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                 VALUES ('caja_hist', 'h1', 'CAJA', 1, 100)",
+                [],
+            )
+            .unwrap();
+            let uid = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO caja_turnos (usuario_id, abierto_ts, fondo_inicial_centavos, estado)
+                 VALUES (?1, 100, 1000, 'ABIERTO')",
+                [uid],
+            )
+            .unwrap();
+            let tid = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, total_centavos, creado_ts)
+                 VALUES ('hist-key-1', ?1, ?2, 12500, 100)",
+                rusqlite::params![tid, uid],
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.reader()
+            .query_blocking(|conn| {
+                let (sub, rec, tot): (i64, i64, i64) = conn.query_row(
+                    "SELECT subtotal_neto_centavos, recargo_total_centavos, total_centavos FROM ventas WHERE idempotency_key = 'hist-key-1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )?;
+                assert_eq!((sub, rec, tot), (12500, 0, 12500));
+
+                let seed_count: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM medios_pago WHERE activo = 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(seed_count, 7);
+                Ok(())
+            })
+            .unwrap();
+
+        drop(db);
         let _db2 = Database::open(&db_path, 5000).unwrap();
     }
 }
