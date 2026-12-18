@@ -74,6 +74,7 @@ pub struct ErpWorld {
     pub authenticated_role: Option<erp_mini::auth::rbac::Role>,
     pub pending_login_creds: Option<(String, String)>,
     pub last_html: Option<String>,
+    pub last_css: Option<String>,
     pub last_hx_redirect: Option<String>,
     pub last_set_cookie: Option<String>,
     pub last_response_json: Option<Value>,

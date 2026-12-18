@@ -237,6 +237,8 @@ async fn when_client_requests_main_css(world: &mut ErpWorld) {
         .get(CACHE_CONTROL)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string());
+    let bytes = res.into_body().collect().await.expect("css body").to_bytes();
+    world.last_css = Some(String::from_utf8_lossy(&bytes).to_string());
     world
         .asset_responses
         .push(("/static/app.css".to_string(), status, ct, cc));
@@ -557,4 +559,99 @@ fn then_mass_screen_requires_modal(world: &mut ErpWorld) {
 fn then_disables_submit_in_flight(world: &mut ErpWorld) {
     let html = world.last_html.as_deref().expect("last_html");
     assert!(html.contains("hx-disabled-elt") || html.contains("disabled=true"));
+}
+
+#[then("la hoja de estilos principal define capas de cascada con tokens perceptuales")]
+fn then_main_css_defines_layers_and_oklch(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(css.contains("@layer reset, tokens, base, layout, components, utilities;"));
+    assert!(css.contains("oklch("));
+    assert!(css.contains("light-dark("));
+    assert!(css.contains("color-mix("));
+    assert!(css.contains("/static/fonts/poppins-400.woff2"));
+    assert!(css.contains("/static/fonts/ibm-plex-mono-400.woff2"));
+}
+
+#[then("la hoja de estilos principal incluye respaldos declarativos sin dependencias")]
+fn then_main_css_includes_declarative_fallbacks(world: &mut ErpWorld) {
+    let css = world.last_css.as_deref().expect("last_css");
+    assert!(css.contains("@supports not (color: light-dark(white, black))"));
+    assert!(css.contains("@supports not (position-area: bottom)"));
+    assert!(css.contains("@media (prefers-reduced-motion: reduce)"));
+}
+
+#[when("un cliente solicita la página de ingreso web")]
+async fn when_client_requests_login_page(world: &mut ErpWorld) {
+    let (status, _) = request_html(world, "/login", None, false).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[then("el documento declara soporte dual de esquema de color")]
+fn then_document_declares_dual_color_scheme(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<meta name="color-scheme" content="light dark">"#));
+}
+
+#[then("el documento incluye prevención temprana de destello de tema")]
+fn then_document_includes_anti_fouc(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"localStorage.getItem("erp-color-scheme")"#));
+    assert!(html.contains("dataset.theme"));
+}
+
+#[then("el App Shell de administrador expone barra lateral colapsable")]
+fn then_admin_shell_exposes_collapsible_sidebar(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="app-shell""#));
+    assert!(html.contains(r#"data-collapsed="false""#));
+    assert!(html.contains(r#"id="btn-collapse""#));
+    assert!(html.contains("/admin/panel"));
+}
+
+#[then("el App Shell incluye cabecera superior con conmutador de tema")]
+fn then_shell_includes_topbar_and_theme_toggle(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"class="topbar""#));
+    assert!(html.contains(r#"id="btn-theme""#));
+    assert!(html.contains(r#"popovertarget="pop-shortcuts""#));
+}
+
+#[then("el App Shell de caja expone exclusivamente módulos operativos")]
+fn then_caja_shell_exposes_operational_only(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    for expected in [
+        "/caja/panel",
+        "/pos/panel",
+        "/caja/clientes",
+        "/caja/cuentas-corrientes",
+        "/caja/devoluciones",
+    ] {
+        assert!(html.contains(expected), "Falta módulo operativo: {expected}");
+    }
+    assert!(!html.contains("/admin/"), "No debe exponer enlaces /admin/");
+}
+
+#[then("el formulario de ingreso expone etiquetas accesibles")]
+fn then_login_exposes_accessible_labels(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"<label for="username">"#));
+    assert!(html.contains(r#"<label for="password">"#));
+    assert!(html.contains(r#"aria-live="polite""#));
+    assert!(html.contains("data-password-toggle"));
+}
+
+#[then("el formulario de ingreso incluye autocompletado estándar")]
+fn then_login_includes_standard_autocomplete(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"autocomplete="username""#));
+    assert!(html.contains(r#"autocomplete="current-password""#));
+    assert!(html.contains(r#"spellcheck="false""#));
+    assert!(html.contains(r#"autocorrect="off""#));
+    assert!(html.contains(r#"autocapitalize="none""#));
+}
+
+#[then("el formulario de ingreso previene envíos duplicados en curso")]
+fn then_login_prevents_double_submit(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"hx-disabled-elt="find button[type='submit']""#));
 }

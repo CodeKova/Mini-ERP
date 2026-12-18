@@ -1,9 +1,9 @@
 {% macro btn(label, variant="secondary", btn_type="button", extra_class="") %}
-  <button type="{{ btn_type }}" class="btn btn-{{ variant }}{% if extra_class %} {{ extra_class }}{% endif %}">{{ label }}</button>
+  <button type="{{ btn_type }}" class="btn btn-{{ variant }} btn--{{ variant }}{% if extra_class %} {{ extra_class }}{% endif %}">{{ label }}</button>
 {% endmacro %}
 
 {% macro badge(text, variant="neutral") %}
-  <span class="badge{% if variant != 'neutral' %} badge-{{ variant }}{% endif %}">{{ text }}</span>
+  <span class="badge{% if variant != 'neutral' %} badge-{{ variant }} badge--{{ variant }}{% endif %}">{{ text }}</span>
 {% endmacro %}
 
 {% macro alert(message, variant="info", role="alert") %}
@@ -20,20 +20,31 @@
   </article>
 {% endmacro %}
 
-{% macro field_input(id, name, label, input_type="text", value="", required=false, autocomplete="", error="", placeholder="", spellcheck=true) %}
+{% macro field_input(id, name, label, input_type="text", value="", required=false, autocomplete="", error="", placeholder="", spellcheck=true, autocorrect="", autocapitalize="", enterkeyhint="", show_toggle=false) %}
   <div class="field">
     <label for="{{ id }}">{{ label }}</label>
+    {% if show_toggle %}
+      <div class="password-wrap">
+    {% endif %}
     <input
       id="{{ id }}"
       name="{{ name }}"
       type="{{ input_type }}"
+      class="ctrl"
       {% if value %}value="{{ value }}"{% endif %}
       {% if required %}required{% endif %}
       {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
       {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
       {% if not spellcheck %}spellcheck="false"{% endif %}
+      {% if autocorrect %}autocorrect="{{ autocorrect }}"{% endif %}
+      {% if autocapitalize %}autocapitalize="{{ autocapitalize }}"{% endif %}
+      {% if enterkeyhint %}enterkeyhint="{{ enterkeyhint }}"{% endif %}
       {% if error %}aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}
     >
+    {% if show_toggle %}
+        <button type="button" class="btn btn--sm btn-ghost password-toggle" data-password-toggle="{{ id }}" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button>
+      </div>
+    {% endif %}
     {% if error %}
       <span id="{{ id }}-error" class="field-error">{{ error }}</span>
     {% endif %}
@@ -42,15 +53,15 @@
 
 {% macro modal_dialog(id, title, confirm_label="Confirmar", cancel_label="Cancelar") %}
   <dialog id="{{ id }}" class="modal" aria-labelledby="{{ id }}-title">
-    <div class="modal-header">
+    <div class="modal-header dlg-head">
       <h2 id="{{ id }}-title">{{ title }}</h2>
     </div>
-    <div class="modal-body">
+    <div class="modal-body dlg-body">
       {{ caller() if caller is defined else "" }}
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" data-modal-close="{{ id }}">{{ cancel_label }}</button>
-      <button type="button" class="btn btn-primary" data-modal-confirm="{{ id }}">{{ confirm_label }}</button>
+      <button type="button" class="btn btn-primary btn--cobalt" data-modal-confirm="{{ id }}">{{ confirm_label }}</button>
     </div>
   </dialog>
 {% endmacro %}

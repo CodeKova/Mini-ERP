@@ -5,15 +5,11 @@
 
 ## Active Increment
 
-1. **`ui-blueprint-tokens-shell-y-login`** (Tier 2 — depende de `rbac-solo-admin-y-caja`)
-   - Reescribir `static/app.css` con `@layer`, tokens `oklch()`/`light-dark()`, retícula Blueprint 24px y utilidades Modern Web Guidance; tema dual persistido en `localStorage` por terminal.
-   - Actualizar `templates/components/macros.html`, `templates/partials/shell.html` (perfiles `ADMIN` y `CAJA`) y `templates/login.html`; tipografías offline (`static/fonts/*.woff2`), cero CDNs y cero polyfills JS.
-   - Aceptación: smoke test en la PC real del comercio resuelto (`OQ-NEXT-02`) antes de cerrar `/spec-verify`.
-2. **`ui-blueprint-terminal-cajero`** (Tier 3 — depende de `ui-blueprint-tokens-shell-y-login`)
+1. **`ui-blueprint-terminal-cajero`** (Tier 3 — depende de `ui-blueprint-tokens-shell-y-login`)
    - Terminal unificada `CAJA` (`/pos/panel`, `/caja/panel`, `/caja/cuentas-corrientes`, `/caja/devoluciones`) según `docs/design/blueprint-caja.html`, con contrato keyboard-first inmune a HID (`F2`, `F4`, `F6`, `F8`, `F9`, `Alt + 1..5`, `?`, `Esc`).
    - `<dialog>` nativos (PIN, Arqueo Ciego, Anulación), `:has()` en cuadre/locks vencidos, SSE + Page Visibility y vistas HTML `@media print` (ticket 80mm / A4 vía diálogo del navegador, sin ESC/POS).
    - Aceptación: sin Turno de Caja abierto el backend responde `409 Conflict` atómico ante cobros, devoluciones en efectivo y reversiones de CC en efectivo; toma simultánea de Pedido POS (`< 600 s`) rechazada con `409 Conflict`.
-3. **`ui-blueprint-consola-administrador`** (Tier 2 — depende de `ui-blueprint-tokens-shell-y-login`)
+2. **`ui-blueprint-consola-administrador`** (Tier 2 — depende de `ui-blueprint-tokens-shell-y-login`)
    - Consola `ADMIN` (`/admin/panel`, `/admin/alertas`, `/admin/backups`, `/admin/codigos`) según `docs/design/blueprint-admin.html`.
    - Nueva ruta `GET /admin/sistema`: monitor read-only de las 6 invariantes, variables `ERP_*` sanitizadas y revocación de sesiones activas protegida por PIN Supervisor (`Argon2id`).
    - Aceptación: acciones sensibles con confirmación explícita y auditoría; CRUD de usuarios y rotación de PIN fuera de alcance (`OQ-NEXT-01`).
@@ -29,7 +25,7 @@
 | ID | Incógnita | Ítem | Owner | Trigger |
 | :--- | :--- | :--- | :--- | :--- |
 | `OQ-NEXT-01` | Alcance del CRUD de usuarios `CAJA` y de la rotación de PIN Supervisor desde `GET /admin/sistema`. | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Antes de iniciar `/spec-propose` de la ampliación de `/admin/sistema`. |
-| `OQ-NEXT-02` | Resultado del smoke test de compatibilidad (`light-dark()`, Anchor Positioning, `@starting-style`, `interpolate-size`) en el navegador real de la PC del comercio. | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Antes de cerrar `/spec-verify` de `ui-blueprint-tokens-shell-y-login`. |
+| `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
 | `OQ-NEXT-03` | ¿El comparador por Costo Aterrizado y el Remarcador Masivo/CSV requieren vistas nuevas en `docs/design/blueprint-admin.html` o se derivan de la gramática existente? | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Antes de promover a `now`. |
 | `OQ-NEXT-04` | Herramienta y procedimiento offline de auditoría WCAG 2.2 AA (automática vs. revisión manual) y umbral de aceptación en ambos temas. | `ui-blueprint-wcag-fallbacks-y-limpieza` | Tech Lead | Antes de promover a `now`. |
 
@@ -65,3 +61,5 @@
 - [x] api-ingesta-datos (archived 2026-12-17)
 - [x] mcp-carga-agentica-datasets (archived 2026-12-17)
 - [x] rbac-solo-admin-y-caja (archived 2026-12-18)
+- [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)
+- [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)

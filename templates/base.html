@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <script>
+  (function(){try{var m=document.querySelector('meta[name="color-scheme"]');var v=localStorage.getItem("erp-color-scheme");if(v==="light"||v==="dark"){if(m)m.content=v;document.documentElement.dataset.theme=v;}}catch(_){}})();
+  </script>
   <title>{% block title %}ERP Mini{% endblock %}</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
@@ -11,13 +14,41 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
-  <div class="{% if username and rol %}app-shell{% else %}app-shell-public{% endif %}">
+  <div id="app-shell" class="{% if username and rol %}app-shell{% else %}app-shell-public{% endif %}"{% if username and rol %} data-collapsed="false"{% endif %}>
     {% if username and rol %}
       {% include "partials/shell.html" %}
     {% endif %}
-    <main id="main-content" class="app-main" tabindex="-1">
-      {% block content %}{% endblock %}
-    </main>
+    <div class="main-col">
+      {% if username and rol %}
+        <header class="topbar">
+          <div class="topbar-inner">
+            <div class="topbar-group">
+              <span class="mono" style="font-weight:700; font-size:0.82rem;">{{ rol | upper }} / {{ active_nav | default("inicio") | upper }}</span>
+            </div>
+            <div class="topbar-group">
+              <button type="button" id="btn-shortcuts-pop" class="btn btn--sm" popovertarget="pop-shortcuts">
+                Atajos <kbd>?</kbd>
+              </button>
+              <button type="button" id="btn-theme" class="btn btn--sm" aria-label="Alternar Papel Técnico o Plano Nocturno">
+                <span data-theme-label>Papel Técnico</span> <kbd>T</kbd>
+              </button>
+            </div>
+          </div>
+        </header>
+        <div id="pop-shortcuts" popover>
+          <p class="panel-title" style="margin-bottom:0.5rem;">Atajos de teclado</p>
+          <ul class="form-grid" style="gap:0.35rem; font-size:0.78rem;">
+            <li class="row-between"><span>Buscar producto</span><kbd>F2</kbd></li>
+            <li class="row-between"><span>Cantidad / Foco</span><kbd>F4</kbd></li>
+            <li class="row-between"><span>Confirmar / Cobrar</span><kbd>F8</kbd></li>
+            <li class="row-between"><span>Alternar tema</span><kbd>T</kbd></li>
+          </ul>
+        </div>
+      {% endif %}
+      <main id="main-content" class="app-main" tabindex="-1">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
   </div>
 </body>
 </html>

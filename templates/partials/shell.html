@@ -1,38 +1,51 @@
 {% set rol_norm = rol | lower %}
 {% set current = active_nav | default("") %}
-<aside class="shell-sidebar" aria-label="Navegación principal">
-  <div class="shell-brand">
-    <span class="shell-brand-title">ERP Mini</span>
-    <div class="shell-user">
-      <strong>{{ username }}</strong>
-      <span class="badge">{{ rol }}</span>
+<aside class="sidebar shell-sidebar" aria-label="Navegación principal">
+  <div class="sb-header shell-brand">
+    <div class="sb-brand-block">
+      <div class="sb-brand-id">
+        <span class="brand-mark" aria-hidden="true">ME</span>
+        <div class="sb-text">
+          <div class="shell-brand-title">ERP Mini</div>
+          <div class="shell-user sb-user-meta">
+            <strong>{{ username }}</strong>
+            <span class="badge badge--cobalt">{{ rol }}</span>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="btn-collapse" class="btn btn--sm btn--ghost" aria-label="Colapsar barra lateral" aria-expanded="true" title="Colapsar barra lateral">⇄</button>
     </div>
   </div>
 
-  <nav class="shell-nav" aria-label="Módulos disponibles">
-    {% if rol_norm == "admin" %}
-      <a href="/admin/panel" class="shell-nav-link"{% if current == "dashboard" %} aria-current="page"{% endif %}>Dashboard</a>
-      <a href="/admin/alertas" class="shell-nav-link"{% if current == "alertas" %} aria-current="page"{% endif %}>Alertas</a>
-      <a href="/admin/backups" class="shell-nav-link"{% if current == "backups" %} aria-current="page"{% endif %}>Backups 3-2-1</a>
-      <a href="/admin/tokens" class="shell-nav-link"{% if current == "tokens" %} aria-current="page"{% endif %}>API Tokens</a>
-      <a href="/admin/remarcador" class="shell-nav-link"{% if current == "remarcador" %} aria-current="page"{% endif %}>Remarcador</a>
-      <a href="/admin/csv" class="shell-nav-link"{% if current == "csv" %} aria-current="page"{% endif %}>CSV</a>
-      <a href="/admin/compras" class="shell-nav-link"{% if current == "compras" %} aria-current="page"{% endif %}>Compras</a>
-      <a href="/admin/proveedores" class="shell-nav-link"{% if current == "proveedores" %} aria-current="page"{% endif %}>Proveedores</a>
-      <a href="/admin/categorias" class="shell-nav-link"{% if current == "categorias" %} aria-current="page"{% endif %}>Categorías</a>
-      <a href="/admin/codigos" class="shell-nav-link"{% if current == "codigos" %} aria-current="page"{% endif %}>Códigos</a>
-      <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}>Caja</a>
-      <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}>Mostrador POS</a>
-    {% else %}
-      <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}>Caja</a>
-      <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}>Mostrador POS</a>
-      <a href="/caja/clientes" class="shell-nav-link"{% if current == "clientes" %} aria-current="page"{% endif %}>Clientes</a>
-      <a href="/caja/cuentas-corrientes" class="shell-nav-link"{% if current == "cuentas_corrientes" %} aria-current="page"{% endif %}>Cuentas Corrientes</a>
-      <a href="/caja/devoluciones" class="shell-nav-link"{% if current == "devoluciones" %} aria-current="page"{% endif %}>Devoluciones</a>
-    {% endif %}
-  </nav>
+  <div class="sb-scroll">
+    <div class="sb-section-label">
+      <span>{% if rol_norm == "admin" %}Administración{% else %}Operación Caja{% endif %}</span>
+    </div>
+    <nav class="shell-nav sb-nav-list" aria-label="Módulos disponibles">
+      {% if rol_norm == "admin" %}
+        <a href="/admin/panel" class="shell-nav-link"{% if current == "dashboard" %} aria-current="page"{% endif %}><span class="sb-text">Dashboard</span></a>
+        <a href="/admin/alertas" class="shell-nav-link"{% if current == "alertas" %} aria-current="page"{% endif %}><span class="sb-text">Alertas</span></a>
+        <a href="/admin/backups" class="shell-nav-link"{% if current == "backups" %} aria-current="page"{% endif %}><span class="sb-text">Backups 3-2-1</span></a>
+        <a href="/admin/tokens" class="shell-nav-link"{% if current == "tokens" %} aria-current="page"{% endif %}><span class="sb-text">API Tokens</span></a>
+        <a href="/admin/remarcador" class="shell-nav-link"{% if current == "remarcador" %} aria-current="page"{% endif %}><span class="sb-text">Remarcador</span></a>
+        <a href="/admin/csv" class="shell-nav-link"{% if current == "csv" %} aria-current="page"{% endif %}><span class="sb-text">CSV</span></a>
+        <a href="/admin/compras" class="shell-nav-link"{% if current == "compras" %} aria-current="page"{% endif %}><span class="sb-text">Compras</span></a>
+        <a href="/admin/proveedores" class="shell-nav-link"{% if current == "proveedores" %} aria-current="page"{% endif %}><span class="sb-text">Proveedores</span></a>
+        <a href="/admin/categorias" class="shell-nav-link"{% if current == "categorias" %} aria-current="page"{% endif %}><span class="sb-text">Categorías</span></a>
+        <a href="/admin/codigos" class="shell-nav-link"{% if current == "codigos" %} aria-current="page"{% endif %}><span class="sb-text">Códigos</span></a>
+        <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}><span class="sb-text">Caja</span></a>
+        <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}><span class="sb-text">Mostrador POS</span></a>
+      {% else %}
+        <a href="/caja/panel" class="shell-nav-link"{% if current == "caja" %} aria-current="page"{% endif %}><span class="sb-text">Caja</span></a>
+        <a href="/pos/panel" class="shell-nav-link"{% if current == "pos" %} aria-current="page"{% endif %}><span class="sb-text">Mostrador POS</span></a>
+        <a href="/caja/clientes" class="shell-nav-link"{% if current == "clientes" %} aria-current="page"{% endif %}><span class="sb-text">Clientes</span></a>
+        <a href="/caja/cuentas-corrientes" class="shell-nav-link"{% if current == "cuentas_corrientes" %} aria-current="page"{% endif %}><span class="sb-text">Cuentas Corrientes</span></a>
+        <a href="/caja/devoluciones" class="shell-nav-link"{% if current == "devoluciones" %} aria-current="page"{% endif %}><span class="sb-text">Devoluciones</span></a>
+      {% endif %}
+    </nav>
+  </div>
 
   <form class="shell-logout-form" method="post" action="/logout" hx-post="/logout">
-    <button type="submit" class="btn btn-ghost shell-logout-btn">Cerrar sesión</button>
+    <button type="submit" class="btn btn-ghost shell-logout-btn"><span class="sb-text">Cerrar sesión</span></button>
   </form>
 </aside>
