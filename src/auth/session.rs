@@ -339,8 +339,6 @@ mod tests {
         assert!(Role::Caja.can_access(super::super::rbac::Area::Caja));
         assert!(Role::Caja.can_access(super::super::rbac::Area::Pos));
 
-        assert!(!Role::Vendedor.can_access(super::super::rbac::Area::Admin));
-        assert!(!Role::Vendedor.can_access(super::super::rbac::Area::Caja));
-        assert!(Role::Vendedor.can_access(super::super::rbac::Area::Pos));
+        assert!(Role::parse("VENDEDOR").is_none());
     }
 }

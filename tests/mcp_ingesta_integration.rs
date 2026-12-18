@@ -102,7 +102,7 @@ async fn mcp_auth_bearer_cookie_rbac_y_limite_payload() {
     create_user(&state.db, "caja1", "caja123", None, Role::Caja)
         .await
         .unwrap();
-    create_user(&state.db, "vend1", "vend123", None, Role::Vendedor)
+    create_user(&state.db, "vend1", "vend123", None, Role::Caja)
         .await
         .unwrap();
 

@@ -44,7 +44,7 @@ type PedidoEventsTx = tokio::sync::broadcast::Sender<EventoPedidoSse>;
 pub fn pedidos_router() -> Router<AppState> {
     let (pedido_events, _) = tokio::sync::broadcast::channel::<EventoPedidoSse>(128);
     Router::new()
-        // Mostrador POS (ADMIN, CAJA, VENDEDOR)
+        // Mostrador POS (ADMIN, CAJA)
         .route("/pos/pedidos", get(listar_pedidos_pos_handler).post(crear_pedido_handler))
         .route("/pos/pedidos/{id}/cancelar", post(cancelar_pedido_pos_handler))
         // Caja (ADMIN, CAJA)
@@ -377,7 +377,7 @@ mod tests {
             .execute(move |conn| {
                 conn.execute(
                     "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
-                     VALUES ('vend', ?1, 'VENDEDOR', 1, 100)",
+                     VALUES ('vend', ?1, 'CAJA', 1, 100)",
                     [&hash],
                 )?;
                 conn.execute(
@@ -443,13 +443,27 @@ mod tests {
         let created: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         let pedido_id = created["pedido"]["id"].as_i64().unwrap();
 
-        // Vendedor no puede acceder a /caja/pedidos
-        let forbid = app
+        // CAJA puede acceder a /caja/pedidos -> 200, pero no a /admin/panel -> 403
+        let ok_caja = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
                     .uri("/caja/pedidos")
+                    .header(COOKIE, &vend_cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok_caja.status(), StatusCode::OK);
+
+        let forbid = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/admin/panel")
                     .header(COOKIE, &vend_cookie)
                     .body(Body::empty())
                     .unwrap(),

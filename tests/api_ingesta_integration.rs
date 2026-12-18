@@ -168,8 +168,8 @@ async fn bearer_token_rbac_expirado_revocado_y_panel_web() {
         .unwrap();
     assert_eq!(db_hash, hash_token(&raw_token));
 
-    // RBAC: CAJA y VENDEDOR tienen 403 en ingesta y /admin/tokens
-    for (uname, rol) in [("caja_u", Role::Caja), ("vend_u", Role::Vendedor)] {
+    // RBAC: CAJA tiene 403 en ingesta y /admin/tokens
+    for (uname, rol) in [("caja_u", Role::Caja)] {
         create_user(&h.db, uname, "Pass#1234", None, rol)
             .await
             .unwrap();

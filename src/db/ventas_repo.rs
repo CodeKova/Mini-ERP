@@ -29,7 +29,6 @@ struct ConfigComercioRow {
     direccion: Option<String>,
     telefono: Option<String>,
     leyenda_comprobante: String,
-    tope_vendedor_bp: i64,
     tope_caja_bp: i64,
     tope_admin_bp: i64,
 }
@@ -37,7 +36,6 @@ struct ConfigComercioRow {
 impl ConfigComercioRow {
     fn tope_para_rol(&self, role: Role) -> i64 {
         match role {
-            Role::Vendedor => self.tope_vendedor_bp,
             Role::Caja => self.tope_caja_bp,
             Role::Admin => self.tope_admin_bp,
         }
@@ -80,7 +78,7 @@ struct PagoPreparado {
 fn cargar_config_comercio(conn: &Connection) -> Result<ConfigComercioRow, DbError> {
     conn.query_row(
         "SELECT razon_social, nombre_fantasia, cuit, direccion, telefono, leyenda_comprobante,
-                tope_descuento_vendedor_bp, tope_descuento_caja_bp, tope_descuento_admin_bp
+                tope_descuento_caja_bp, tope_descuento_admin_bp
          FROM config_comercio
          WHERE id = 1",
         [],
@@ -92,9 +90,8 @@ fn cargar_config_comercio(conn: &Connection) -> Result<ConfigComercioRow, DbErro
                 direccion: r.get(3)?,
                 telefono: r.get(4)?,
                 leyenda_comprobante: r.get(5)?,
-                tope_vendedor_bp: r.get(6)?,
-                tope_caja_bp: r.get(7)?,
-                tope_admin_bp: r.get(8)?,
+                tope_caja_bp: r.get(6)?,
+                tope_admin_bp: r.get(7)?,
             })
         },
     )

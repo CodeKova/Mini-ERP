@@ -7,7 +7,7 @@ Feature: Flujo de Pedidos POS a Caja con bloqueo por terminal y heartbeat
 
     Background:
       Given un núcleo de persistencia iniciado sobre disco real
-      And un usuario autenticado con rol "VENDEDOR"
+      And un usuario autenticado con rol "CAJA"
 
     Scenario: Creación de Pedido POS congela el precio unitario sin descontar stock
       Given un producto activo con stock inicial de 5000 Mili-unidad
@@ -99,7 +99,7 @@ Feature: Flujo de Pedidos POS a Caja con bloqueo por terminal y heartbeat
       Given un núcleo de persistencia iniciado sobre disco real
 
     Scenario: Un vendedor puede cancelar su propio Pedido POS mientras permanece pendiente
-      Given un usuario autenticado con rol "VENDEDOR"
+      Given un usuario autenticado con rol "CAJA"
       And un Pedido POS pendiente creado por ese vendedor
       When el vendedor cancela su Pedido POS pendiente
       Then el Pedido POS pasa a estado cancelado sin afectar stock

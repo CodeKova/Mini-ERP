@@ -301,7 +301,7 @@ async fn backup_vacuum_into_no_bloquea_writer_y_rbac_endpoints() {
     create_user(&db, "caja1", "pass", None, Role::Caja)
         .await
         .unwrap();
-    create_user(&db, "vend1", "pass", None, Role::Vendedor)
+    create_user(&db, "vend1", "pass", None, Role::Caja)
         .await
         .unwrap();
 

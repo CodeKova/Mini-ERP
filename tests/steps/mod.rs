@@ -70,6 +70,7 @@ pub struct ErpWorld {
     pub last_http_status: Option<StatusCode>,
     pub supervisor_user_id: Option<i64>,
     pub pin_valid: Option<bool>,
+    pub rbac_rejected: Option<bool>,
     pub authenticated_role: Option<erp_mini::auth::rbac::Role>,
     pub pending_login_creds: Option<(String, String)>,
     pub last_html: Option<String>,

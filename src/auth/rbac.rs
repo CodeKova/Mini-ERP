@@ -15,7 +15,6 @@ use super::AuthError;
 pub enum Role {
     Admin,
     Caja,
-    Vendedor,
 }
 
 impl Role {
@@ -23,7 +22,6 @@ impl Role {
         match s {
             "ADMIN" => Some(Self::Admin),
             "CAJA" => Some(Self::Caja),
-            "VENDEDOR" => Some(Self::Vendedor),
             _ => None,
         }
     }
@@ -32,7 +30,6 @@ impl Role {
         match self {
             Self::Admin => "ADMIN",
             Self::Caja => "CAJA",
-            Self::Vendedor => "VENDEDOR",
         }
     }
 
@@ -41,7 +38,6 @@ impl Role {
         match self {
             Self::Admin => true,
             Self::Caja => matches!(area, Area::Caja | Area::Pos),
-            Self::Vendedor => matches!(area, Area::Pos),
         }
     }
 }
@@ -168,7 +164,7 @@ where
     }
 }
 
-/// Extractor Axum que exige rol `ADMIN`, `CAJA` o `VENDEDOR`.
+/// Extractor Axum que exige rol `ADMIN` o `CAJA`.
 pub struct RequirePos(pub AuthenticatedUser);
 
 impl<S> FromRequestParts<S> for RequirePos

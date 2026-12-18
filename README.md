@@ -12,7 +12,7 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
 - **Plantillas & Frontend:** `minijinja` `2` + **HTMX `2.0.4` local** ([static/htmx.min.js](static/htmx.min.js), sin CDN externo) + Islas JS Vanilla ([static/pedidos-pos.js](static/pedidos-pos.js) con *heartbeat* y SSE controlado por `Page Visibility API`, [static/compras.js](static/compras.js) con caché en `localStorage`, [static/busqueda-hid.js](static/busqueda-hid.js) para búsqueda FTS5, atajos y lector USB HID, [static/ui-shortcuts.js](static/ui-shortcuts.js) para mapa `keyboard-first` inmune al lector HID, y [static/devoluciones.js](static/devoluciones.js) para el circuito interactivo de `Devolución`)
 - **Persistencia:** SQLite ≥ 3.51.3 (`rusqlite` `0.43` `bundled` con `FTS5` + `r2d2_sqlite`)
 - **Aritmética exacta:** Enteros `i64` (`Centavos`, `BasisPoints`, `MiliUnidades`) + `rust_decimal` con redondeo Half-Up (`MidpointAwayFromZero`)
-- **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`, `VENDEDOR`)
+- **Seguridad:** `argon2` (`Argon2id`) + `sha2` para tokens de sesión en servidor + RBAC (`ADMIN`, `CAJA`)
 - **BDD & Calidad:** `cucumber` `0.23` (`tests/bdd.rs` sobre disco real con `tempfile::TempDir`) + `cargo clippy` + `npx unchained`
 
 ---
@@ -66,6 +66,9 @@ La referencia funcional y arquitectónica canónica está en [source_of_truth.md
   - Migración v9 ([migrations/0009_api_ingesta_y_tokens.sql](migrations/0009_api_ingesta_y_tokens.sql)) con tablas `api_tokens` e `ingesta_lotes` (*append-only* con `idempotency_key` UUIDv4 y `payload_hash` SHA-256).
   - Endpoints JSON `POST /api/v1/ingesta/lote` y `GET /api/v1/ingesta/lotes/{idempotency_key}` (`crear_solo` / `upsert`, `dry-run` sobre `DbReader` con `query_only = ON`, tope `<= 1.000` filas / `<= 2 MiB`, cálculo opcional en cascada con redondeo Half-Up y reporte agregado de errores).
   - API tokens `ADMIN` revocables (`Authorization: Bearer` con hash SHA-256), CLI `erp-mini token`, vista `/admin/tokens` y revocación automática en `reset-admin`.
+- **`rbac-solo-admin-y-caja` (Completado y archivado):**
+  - Migración v10 ([migrations/0010_rbac_solo_admin_y_caja.sql](migrations/0010_rbac_solo_admin_y_caja.sql)) que reasigna `VENDEDOR → CAJA`, restringe el `CHECK` de `usuarios.rol` a `('ADMIN', 'CAJA')`, revoca sesiones de las cuentas migradas y preserva intactos los `Pedido POS` históricos.
+  - Consolidación de extractores RBAC y App Shell (`ADMIN` y `CAJA` únicamente, sin exposición de costos ni rutas administrativas a `CAJA`) y reubicación de prototipos HTML canónicos a `docs/design/blueprint-admin.html` y `docs/design/blueprint-caja.html`.
 
 ---
 
@@ -144,14 +147,14 @@ cargo build --release
 - `POST /admin/productos/evaluar-estados`, `POST /admin/productos/{id}/reactivar`: transición de estados (`SIN_ROTACION` / `INACTIVO`) y reactivación manual (`ADMIN`).
 - `GET /admin/backups`, `POST /admin/backups/ejecutar`: historial y disparo manual de backups 3-2-1 (`409 Conflict` ante concurrencia, `ADMIN`).
 - `GET /caja/panel`: área protegida (`ADMIN`, `CAJA`).
-- `GET /pos/panel`: área protegida (`ADMIN`, `CAJA`, `VENDEDOR`).
-- `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`, `VENDEDOR`).
+- `GET /pos/panel`: área protegida (`ADMIN`, `CAJA`).
+- `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`).
 - `GET /caja/pedidos`, `GET /caja/pedidos/{id}`, `GET /caja/pedidos/stream`: cola de `Pedido POS`, detalle y stream SSE en Caja (`ADMIN`, `CAJA`).
 - `POST /caja/pedidos/{id}/tomar`, `/heartbeat`, `/liberar`, `/liberar-y-retomar`, `/cobrar`, `/cancelar`: ciclo de vida completo y cobro atómico de `Pedido POS` (`ADMIN`, `CAJA`).
 - `GET /admin/compras`, `POST /admin/compras/facturas`, `POST /admin/compras/facturas/{id}/anular`: panel, alta idempotente y anulación integral de facturas de compra (`ADMIN`).
 - `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
 - `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).
-- `GET /pos/productos/buscar`, `GET /pos/productos/codigo/{codigo}`: búsqueda FTS5 trigram y lookup exacto de productos activos (`ADMIN`, `CAJA`, `VENDEDOR`).
+- `GET /pos/productos/buscar`, `GET /pos/productos/codigo/{codigo}`: búsqueda FTS5 trigram y lookup exacto de productos activos (`ADMIN`, `CAJA`).
 - `GET /admin/codigos`, `POST /admin/productos/{id}/codigos`, `DELETE /admin/productos/{id}/codigos/{codigo_id}`: gestión administrativa de múltiples códigos de catálogo (`ADMIN`).
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).

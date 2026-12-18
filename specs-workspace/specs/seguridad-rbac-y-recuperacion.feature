@@ -39,16 +39,13 @@ Feature: Seguridad RBAC, sesiones LAN y recuperación local sin internet
       Then el servidor responde con "<resultado>"
 
       Examples:
-        | rol      | area           | resultado |
-        | ADMIN    | administración | permitido |
-        | ADMIN    | caja           | permitido |
-        | ADMIN    | mostrador      | permitido |
-        | CAJA     | caja           | permitido |
-        | CAJA     | mostrador      | permitido |
-        | CAJA     | administración | denegado  |
-        | VENDEDOR | mostrador      | permitido |
-        | VENDEDOR | caja           | denegado  |
-        | VENDEDOR | administración | denegado  |
+        | rol   | area           | resultado |
+        | ADMIN | administración | permitido |
+        | ADMIN | caja           | permitido |
+        | ADMIN | mostrador      | permitido |
+        | CAJA  | caja           | permitido |
+        | CAJA  | mostrador      | permitido |
+        | CAJA  | administración | denegado  |
 
     Scenario Outline: Validación de PIN de supervisor con Argon2id
       Given un usuario supervisor con PIN configurado

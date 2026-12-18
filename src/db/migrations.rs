@@ -37,6 +37,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_api_ingesta_y_tokens",
         include_str!("../../migrations/0009_api_ingesta_y_tokens.sql"),
     ),
+    (
+        "0010_rbac_solo_admin_y_caja",
+        include_str!("../../migrations/0010_rbac_solo_admin_y_caja.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -44,6 +48,105 @@ fn current_unix_ts() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// Aplica las primeras `count` migraciones sobre una conexión SQLite cruda (para tests de migración).
+pub fn apply_migrations_up_to(conn: &Connection, count: usize) -> Result<(), DbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version TEXT PRIMARY KEY,
+            applied_ts INTEGER NOT NULL
+        );",
+    )
+    .map_err(|e| DbError::Migration(e.to_string()))?;
+
+    for (version, sql) in MIGRATIONS.iter().take(count) {
+        conn.execute_batch(sql)
+            .map_err(|e| DbError::Migration(format!("{version}: {e}")))?;
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_ts) VALUES (?1, ?2)",
+            rusqlite::params![version, current_unix_ts()],
+        )
+        .map_err(|e| DbError::Migration(e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Ejecuta de forma idempotente y atómica las migraciones ordenadas (sin transacción envolvente previa).
+pub fn run_migrations_atomic(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version TEXT PRIMARY KEY,
+            applied_ts INTEGER NOT NULL
+        );",
+    )
+    .map_err(|e| DbError::Migration(e.to_string()))?;
+
+    for (version, sql) in MIGRATIONS {
+        let already_applied: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = ?1)",
+                [version],
+                |row| row.get(0),
+            )
+            .map_err(|e| DbError::Migration(e.to_string()))?;
+
+        if !already_applied {
+            let needs_fk_off = *version == "0010_rbac_solo_admin_y_caja";
+            if needs_fk_off {
+                conn.execute_batch("PRAGMA foreign_keys = OFF;")
+                    .map_err(|e| DbError::Migration(e.to_string()))?;
+            }
+
+            let res = (|| -> Result<(), DbError> {
+                conn.execute_batch("BEGIN IMMEDIATE;")
+                    .map_err(|e| DbError::Migration(e.to_string()))?;
+                let inner = (|| -> Result<(), DbError> {
+                    conn.execute_batch(sql)
+                        .map_err(|e| DbError::Migration(format!("{version}: {e}")))?;
+                    conn.execute(
+                        "INSERT INTO schema_migrations (version, applied_ts) VALUES (?1, ?2)",
+                        rusqlite::params![version, current_unix_ts()],
+                    )
+                    .map_err(|e| DbError::Migration(e.to_string()))?;
+                    Ok(())
+                })();
+                match inner {
+                    Ok(()) => {
+                        conn.execute_batch("COMMIT;")
+                            .map_err(|e| DbError::Migration(e.to_string()))?;
+                        Ok(())
+                    }
+                    Err(err) => {
+                        let _ = conn.execute_batch("ROLLBACK;");
+                        Err(err)
+                    }
+                }
+            })();
+
+            if needs_fk_off {
+                conn.execute_batch("PRAGMA foreign_keys = ON;")
+                    .map_err(|e| DbError::Migration(e.to_string()))?;
+            }
+            res?;
+
+            if needs_fk_off {
+                let fk_violations: i64 = conn
+                    .prepare("PRAGMA foreign_key_check")
+                    .map_err(|e| DbError::Migration(e.to_string()))?
+                    .query_map([], |_| Ok(1i64))
+                    .map_err(|e| DbError::Migration(e.to_string()))?
+                    .count() as i64;
+                if fk_violations > 0 {
+                    return Err(DbError::Migration(format!(
+                        "{version}: PRAGMA foreign_key_check detectó {fk_violations} violación(es)"
+                    )));
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Ejecuta de forma idempotente las migraciones ordenadas dentro de la transacción del escritor.
@@ -504,5 +607,158 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    #[test]
+    fn migracion_0010_consolida_vendedor_en_caja_revoca_sesiones_y_preserva_historicos() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_pre_0010.db");
+
+        // 1. Sembrar base previa aplicando solo migraciones 0001..=0009
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY,
+                    applied_ts INTEGER NOT NULL
+                );",
+            )
+            .unwrap();
+            for (version, sql) in &super::MIGRATIONS[..9] {
+                conn.execute_batch(sql).unwrap();
+                conn.execute(
+                    "INSERT INTO schema_migrations (version, applied_ts) VALUES (?1, 100)",
+                    [version],
+                )
+                .unwrap();
+            }
+
+            conn.execute(
+                "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                 VALUES ('admin_hist', 'h1', 'ADMIN', 1, 100)",
+                [],
+            )
+            .unwrap();
+            let admin_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                 VALUES ('vend_hist', 'h2', 'VENDEDOR', 1, 100)",
+                [],
+            )
+            .unwrap();
+            let vend_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO sesiones (usuario_id, token_hash, creado_ts, expira_ts, revocada_ts)
+                 VALUES (?1, 'tok_admin', 100, 9999999999, NULL),
+                        (?2, 'tok_vend', 100, 9999999999, NULL)",
+                rusqlite::params![admin_id, vend_id],
+            )
+            .unwrap();
+
+            conn.execute(
+                "INSERT INTO categorias (nombre) VALUES ('General')",
+                [],
+            )
+            .unwrap();
+            let cat_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO productos (categoria_id, nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+                 VALUES (?1, 'Prod Hist', 'prod hist', 'UN', 0, 10000, 1000, 500, 2000, 1200, 1, 100)",
+                [cat_id],
+            )
+            .unwrap();
+            let prod_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO pedidos (estado, vendedor_id, total_centavos, creado_ts)
+                 VALUES ('PENDIENTE', ?1, 2400, 100)",
+                [vend_id],
+            )
+            .unwrap();
+            let pedido_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO pedido_items (pedido_id, producto_id, cantidad_mili, precio_unitario_centavos, descuento_bp)
+                 VALUES (?1, ?2, 2000, 1200, 0)",
+                rusqlite::params![pedido_id, prod_id],
+            )
+            .unwrap();
+        }
+
+        // 2. Abrir con Database::open (ejecuta 0010 de forma automática e idempotente)
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.reader()
+            .query_blocking(|conn| {
+                let fk_on: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+                assert_eq!(fk_on, 1);
+
+                let fk_violations: i64 = conn
+                    .prepare("PRAGMA foreign_key_check")?
+                    .query_map([], |_| Ok(1i64))?
+                    .count() as i64;
+                assert_eq!(fk_violations, 0);
+
+                let migrated_rol: String = conn.query_row(
+                    "SELECT rol FROM usuarios WHERE username = 'vend_hist'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(migrated_rol, "CAJA");
+
+                let vend_revocada: Option<i64> = conn.query_row(
+                    "SELECT revocada_ts FROM sesiones WHERE token_hash = 'tok_vend'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(vend_revocada.is_some(), "sesión de VENDEDOR debe quedar revocada");
+
+                let admin_revocada: Option<i64> = conn.query_row(
+                    "SELECT revocada_ts FROM sesiones WHERE token_hash = 'tok_admin'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(admin_revocada.is_none(), "sesión de ADMIN debe mantenerse vigente");
+
+                let (pedido_vend_id, pedido_total): (i64, i64) = conn.query_row(
+                    "SELECT p.vendedor_id, p.total_centavos
+                     FROM pedidos p
+                     JOIN usuarios u ON u.id = p.vendedor_id
+                     WHERE u.username = 'vend_hist'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )?;
+                assert!(pedido_vend_id > 0);
+                assert_eq!(pedido_total, 2400);
+
+                let count_v10: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0010_rbac_solo_admin_y_caja'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v10, 1);
+                Ok(())
+            })
+            .unwrap();
+
+        // 3. Verificar rechazo CHECK al intentar insertar 'VENDEDOR'
+        db.writer()
+            .execute_blocking(|conn| {
+                let res = conn.execute(
+                    "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                     VALUES ('legado', 'h3', 'VENDEDOR', 1, 100)",
+                    [],
+                );
+                assert!(res.is_err(), "CHECK debe rechazar rol VENDEDOR");
+                Ok(())
+            })
+            .unwrap();
+
+        drop(db);
+        // 4. Idempotencia al reabrir
+        let _db2 = Database::open(&db_path, 5000).unwrap();
     }
 }

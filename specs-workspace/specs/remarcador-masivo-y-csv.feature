@@ -118,6 +118,5 @@ Feature: Categorización por rubros y marcas, remarcador masivo porcentual y pue
       Then la operación administrativa de catálogo es rechazada por falta de permisos RBAC
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |

@@ -30,9 +30,8 @@ Feature: Servidor MCP Streamable HTTP para carga agéntica de datasets de maestr
       Then el acceso administrativo es denegado por falta de permisos RBAC
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |
 
   Rule: Las herramientas de introspección consultan esquema y maestros existentes exclusivamente en modo solo lectura
 

@@ -7,7 +7,7 @@ Feature: Búsqueda FTS5 trigram sin tildes, múltiples códigos y captura USB HI
 
     Background:
       Given un núcleo de persistencia iniciado sobre disco real
-      And un usuario autenticado con rol "VENDEDOR"
+      And un usuario autenticado con rol "CAJA"
 
     Scenario: Búsqueda por subcadena parcial sin tildes ni distinción de ñ encuentra producto activo
       Given un producto activo llamado "Caño Térmofusión 20mm" con código SKU "CAN-20"
@@ -82,10 +82,9 @@ Feature: Búsqueda FTS5 trigram sin tildes, múltiples códigos y captura USB HI
       Then la búsqueda devuelve el producto "Martillo Galponero"
 
       Examples:
-        | rol      |
-        | ADMIN    |
-        | CAJA     |
-        | VENDEDOR |
+        | rol   |
+        | ADMIN |
+        | CAJA  |
 
     Scenario Outline: Los roles de mostrador tienen rechazada la gestión de códigos de catálogo
       Given un usuario autenticado con rol "<rol>"
@@ -93,15 +92,14 @@ Feature: Búsqueda FTS5 trigram sin tildes, múltiples códigos y captura USB HI
       Then la operación de gestión de códigos es rechazada por falta de permisos RBAC
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |
 
   Rule: El lookup exacto para lector USB HID y los parámetros de terminal responden de forma segura
 
     Background:
       Given un núcleo de persistencia iniciado sobre disco real
-      And un usuario autenticado con rol "VENDEDOR"
+      And un usuario autenticado con rol "CAJA"
 
     Scenario: Lookup exacto de un código activo devuelve precio, stock en Mili-unidad y fraccionamiento
       Given un producto activo fraccionable llamado "Cable Unipolar 2.5mm" con código SKU "CAB-25"

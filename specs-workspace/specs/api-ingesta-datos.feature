@@ -38,9 +38,8 @@ Feature: API HTTP JSON de ingesta estructurada de maestros y gestión de API tok
       Then el acceso administrativo es denegado por falta de permisos RBAC
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |
 
   Rule: La ingesta de maestros opera de forma atómica en modos crear_solo y upsert preservando el stock existente
 

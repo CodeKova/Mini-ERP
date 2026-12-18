@@ -14,9 +14,8 @@ Feature: Proveedores, pagos con impacto explícito en Caja y comparador por Cost
       Then el acceso al módulo de compras es denegado
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |
 
   Rule: Los pagos a proveedores son idempotentes y su impacto en Caja es explícito
 

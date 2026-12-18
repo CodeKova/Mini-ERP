@@ -265,3 +265,152 @@ fn then_supervisor_auth_result(world: &mut ErpWorld, resultado: String) {
         other => panic!("resultado PIN desconocido: {other}"),
     }
 }
+
+#[given("una base previa con usuario \"VENDEDOR\" con sesión activa más Pedido POS histórico")]
+fn given_base_previa_con_vendedor(world: &mut ErpWorld) {
+    world.db = None;
+    let dir = world
+        .temp_dir
+        .get_or_insert_with(|| tempfile::TempDir::new().expect("crear TempDir"));
+    let pre_path = dir.path().join("erp_pre_0010.db");
+    let _ = std::fs::remove_file(&pre_path);
+
+    let conn = rusqlite::Connection::open(&pre_path).expect("abrir pre_0010");
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .expect("habilitar FK");
+    erp_mini::db::migrations::apply_migrations_up_to(&conn, 9)
+        .expect("aplicar migraciones pre-0010");
+
+    conn.execute(
+        "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+         VALUES ('vend_hist', 'hash_v', 'VENDEDOR', 1, 100)",
+        [],
+    )
+    .expect("insertar usuario VENDEDOR");
+    let vend_id = conn.last_insert_rowid();
+
+    conn.execute(
+        "INSERT INTO sesiones (usuario_id, token_hash, creado_ts, expira_ts, revocada_ts)
+         VALUES (?1, 'tok_vend_hist', 100, 9999999999, NULL)",
+        [vend_id],
+    )
+    .expect("insertar sesion activa");
+
+    conn.execute("INSERT INTO categorias (nombre) VALUES ('General')", [])
+        .expect("insertar categoria");
+    let cat_id = conn.last_insert_rowid();
+
+    conn.execute(
+        "INSERT INTO productos (categoria_id, nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+         VALUES (?1, 'Prod Hist', 'prod hist', 'UN', 0, 10000, 1000, 500, 2000, 1200, 1, 100)",
+        [cat_id],
+    )
+    .expect("insertar producto");
+    let prod_id = conn.last_insert_rowid();
+
+    conn.execute(
+        "INSERT INTO pedidos (estado, vendedor_id, total_centavos, creado_ts)
+         VALUES ('PENDIENTE', ?1, 2400, 100)",
+        [vend_id],
+    )
+    .expect("insertar pedido");
+    let pedido_id = conn.last_insert_rowid();
+
+    conn.execute(
+        "INSERT INTO pedido_items (pedido_id, producto_id, cantidad_mili, precio_unitario_centavos, descuento_bp)
+         VALUES (?1, ?2, 2000, 1200, 0)",
+        rusqlite::params![pedido_id, prod_id],
+    )
+    .expect("insertar item pedido");
+
+    world.db_path = Some(pre_path);
+}
+
+#[when("se aplica la migración de consolidación RBAC hacia roles cerrados")]
+fn when_aplica_migracion_rbac(world: &mut ErpWorld) {
+    let path = world.db_path.clone().expect("db_path pre_0010");
+    let db = erp_mini::db::Database::open(&path, 5000).expect("abrir DB con migracion 0010");
+    world.db = Some(db);
+}
+
+#[then(expr = "el usuario migrado pasa a tener rol {string}")]
+fn then_usuario_migrado_tiene_rol(world: &mut ErpWorld, rol_esperado: String) {
+    let db = world.db.as_ref().expect("Database abierta");
+    db.reader()
+        .query_blocking(|conn| {
+            let rol: String = conn.query_row(
+                "SELECT rol FROM usuarios WHERE username = 'vend_hist'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(rol, rol_esperado);
+            Ok(())
+        })
+        .expect("consultar rol migrado");
+}
+
+#[then("la sesión previa del usuario migrado queda revocada")]
+fn then_sesion_migrada_revocada(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("Database abierta");
+    db.reader()
+        .query_blocking(|conn| {
+            let revocada: Option<i64> = conn.query_row(
+                "SELECT revocada_ts FROM sesiones WHERE token_hash = 'tok_vend_hist'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert!(revocada.is_some(), "sesión de VENDEDOR debe quedar revocada");
+            Ok(())
+        })
+        .expect("consultar sesion revocada");
+}
+
+#[then("el Pedido POS histórico conserva su autoría, ítems con monto total intacto")]
+fn then_pedido_historico_intacto(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("Database abierta");
+    db.reader()
+        .query_blocking(|conn| {
+            let (vendedor_id, total): (i64, i64) = conn.query_row(
+                "SELECT p.vendedor_id, p.total_centavos
+                 FROM pedidos p
+                 JOIN usuarios u ON u.id = p.vendedor_id
+                 WHERE u.username = 'vend_hist'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            assert!(vendedor_id > 0);
+            assert_eq!(total, 2400);
+            let items: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM pedido_items",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(items, 1);
+            Ok(())
+        })
+        .expect("consultar pedido historico");
+}
+
+#[when("se intenta registrar un usuario con rol legado \"VENDEDOR\"")]
+async fn when_intenta_registrar_vendedor(world: &mut ErpWorld) {
+    let domain_rejected = Role::parse("VENDEDOR").is_none();
+    let db = world.ensure_db(5000).clone();
+    let sql_rejected = db
+        .writer()
+        .execute(|conn| {
+            let res = conn.execute(
+                "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                 VALUES ('legado_vendedor', 'hash', 'VENDEDOR', 1, 100)",
+                [],
+            );
+            Ok::<bool, erp_mini::db::DbError>(res.is_err())
+        })
+        .await
+        .expect("writer execute");
+    world.rbac_rejected = Some(domain_rejected && sql_rejected);
+}
+
+#[then("la operación es rechazada por restricción de rol cerrado")]
+fn then_operacion_rechazada_rol_cerrado(world: &mut ErpWorld) {
+    assert_eq!(world.rbac_rejected, Some(true));
+}

@@ -49,11 +49,10 @@ async fn request_html(
 
 #[when("solicita la vista principal de su área web")]
 async fn when_requests_home_area_view(world: &mut ErpWorld) {
-    let role = world.authenticated_role.unwrap_or(Role::Vendedor);
+    let role = world.authenticated_role.unwrap_or(Role::Caja);
     let uri = match role {
         Role::Admin => "/admin/panel",
         Role::Caja => "/caja/panel",
-        Role::Vendedor => "/pos/panel",
     };
     let cookie = world.session_cookie.clone().expect("session_cookie");
     let (status, _) = request_html(world, uri, Some(&cookie), false).await;

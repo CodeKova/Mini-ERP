@@ -23,15 +23,14 @@ fn now_ts() -> i64 {
 }
 
 fn cargar_tope_rol(conn: &Connection, rol: Role) -> Result<i64, DbError> {
-    let (vendedor, caja, admin): (i64, i64, i64) = conn.query_row(
-        "SELECT tope_descuento_vendedor_bp, tope_descuento_caja_bp, tope_descuento_admin_bp
+    let (caja, admin): (i64, i64) = conn.query_row(
+        "SELECT tope_descuento_caja_bp, tope_descuento_admin_bp
          FROM config_comercio
          WHERE id = 1",
         [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok(match rol {
-        Role::Vendedor => vendedor,
         Role::Caja => caja,
         Role::Admin => admin,
     })
@@ -557,29 +556,21 @@ pub async fn cancelar_pedido_con_ts(
                 }));
             }
 
-            match actor_rol {
-                Role::Vendedor => {
-                    if estado != EstadoPedido::Pendiente || vendedor_id != actor_id {
-                        return Ok(Err(PedidoError::SinPermiso(pedido_id)));
-                    }
-                }
-                Role::Caja | Role::Admin => {
-                    if estado == EstadoPedido::EnProceso {
-                        let es_titular = owner_lock.is_some() && owner_lock == lock_solic;
-                        let vencido = locked_at
-                            .map(|l| ts.saturating_sub(l) >= LOCK_TTL_SECS)
-                            .unwrap_or(false);
-                        if !es_titular && !vencido {
-                            let elapsed = ts.saturating_sub(locked_at.unwrap_or(ts));
-                            let restantes = (LOCK_TTL_SECS - elapsed).max(1);
-                            return Ok(Err(PedidoError::BloqueoVigente {
-                                pedido_id,
-                                segundos_restantes: restantes,
-                            }));
-                        }
-                    }
+            if estado == EstadoPedido::EnProceso {
+                let es_titular = owner_lock.is_some() && owner_lock == lock_solic;
+                let vencido = locked_at
+                    .map(|l| ts.saturating_sub(l) >= LOCK_TTL_SECS)
+                    .unwrap_or(false);
+                if !es_titular && !vencido {
+                    let elapsed = ts.saturating_sub(locked_at.unwrap_or(ts));
+                    let restantes = (LOCK_TTL_SECS - elapsed).max(1);
+                    return Ok(Err(PedidoError::BloqueoVigente {
+                        pedido_id,
+                        segundos_restantes: restantes,
+                    }));
                 }
             }
+            let _ = (actor_id, actor_rol, vendedor_id);
 
             conn.execute(
                 "UPDATE pedidos
@@ -727,7 +718,7 @@ mod tests {
             .execute(move |conn| {
                 conn.execute(
                     "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
-                     VALUES ('vend1', ?1, 'VENDEDOR', 1, 100)",
+                     VALUES ('vend1', ?1, 'CAJA', 1, 100)",
                     [&hash],
                 )?;
                 let v_id = conn.last_insert_rowid();
@@ -768,7 +759,7 @@ mod tests {
         let res = crear_pedido_con_ts(
             &db,
             vendedor_id,
-            Role::Vendedor,
+            Role::Caja,
             NuevoPedidoInput {
                 items: vec![ItemPedidoInput {
                     producto_id: prod_ok,
@@ -801,12 +792,12 @@ mod tests {
         let err_tope = crear_pedido_con_ts(
             &db,
             vendedor_id,
-            Role::Vendedor,
+            Role::Caja,
             NuevoPedidoInput {
                 items: vec![ItemPedidoInput {
                     producto_id: prod_ok,
                     cantidad_mili: 1000,
-                    descuento_bp: 100,
+                    descuento_bp: 600,
                 }],
             },
             1_000,
@@ -818,7 +809,7 @@ mod tests {
         let err_frac = crear_pedido_con_ts(
             &db,
             vendedor_id,
-            Role::Vendedor,
+            Role::Caja,
             NuevoPedidoInput {
                 items: vec![ItemPedidoInput {
                     producto_id: prod_no_frac,
@@ -840,7 +831,7 @@ mod tests {
         let p = crear_pedido_con_ts(
             &db,
             vendedor_id,
-            Role::Vendedor,
+            Role::Caja,
             NuevoPedidoInput {
                 items: vec![ItemPedidoInput {
                     producto_id: prod_ok,
@@ -890,8 +881,8 @@ mod tests {
         assert_eq!(retomado.terminal_lock_id.as_deref(), Some(ajena));
 
         assert!(matches!(
-            cancelar_pedido_con_ts(&db, pid, vendedor_id, Role::Vendedor, None, 1_810).await,
-            Err(PedidoError::SinPermiso(_))
+            cancelar_pedido_con_ts(&db, pid, vendedor_id, Role::Caja, None, 1_810).await,
+            Err(PedidoError::BloqueoVigente { .. })
         ));
 
         assert!(matches!(
@@ -933,7 +924,7 @@ mod tests {
         let pedido = crear_pedido_con_ts(
             &db,
             vendedor_id,
-            Role::Vendedor,
+            Role::Caja,
             NuevoPedidoInput {
                 items: vec![ItemPedidoInput {
                     producto_id: prod_ok,

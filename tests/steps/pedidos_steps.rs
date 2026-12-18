@@ -121,7 +121,7 @@ async fn then_stock_permanece_sin_movimientos(world: &mut ErpWorld, stock_espera
 async fn when_vendedor_intenta_pedido_con_descuento_excesivo(world: &mut ErpWorld) {
     let prod_id = ensure_producto_pedido(world).await;
     let cookie = world.session_cookie.clone().expect("session_cookie");
-    let (st, val) = crear_pedido_api(world, &cookie, prod_id, 1000, 200).await;
+    let (st, val) = crear_pedido_api(world, &cookie, prod_id, 1000, 600).await;
     world.last_http_status = Some(st);
     world.last_json = Some(val);
 }
@@ -565,7 +565,7 @@ async fn then_pedido_cancelado_sin_afectar_stock(world: &mut ErpWorld) {
 async fn given_pedido_en_estado(world: &mut ErpWorld, estado_pedido: String) {
     let db = world.ensure_db(5000).clone();
 
-    create_user(&db, "vendedor_cancel", "Pass#1234", None, Role::Vendedor)
+    create_user(&db, "vendedor_cancel", "Pass#1234", None, Role::Caja)
         .await
         .expect("crear vendedor_cancel");
     let (_, vend_tok) = authenticate_user(&db, "vendedor_cancel", "Pass#1234", 12)

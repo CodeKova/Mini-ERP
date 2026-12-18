@@ -236,7 +236,6 @@ fn home_path_for_role(rol: Role) -> &'static str {
     match rol {
         Role::Admin => "/admin/panel",
         Role::Caja => "/caja/panel",
-        Role::Vendedor => "/pos/panel",
     }
 }
 
@@ -412,17 +411,17 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let state = test_state(&dir, true);
         reset_admin(&state.db, "admin", "secret123").unwrap();
-        create_user(&state.db, "vendedor1", "vend123", None, Role::Vendedor)
+        create_user(&state.db, "cajero1", "caja123", None, Role::Caja)
             .await
             .unwrap();
         let app = build_router(state);
 
-        // Login vendedor
+        // Login CAJA
         let login_req = Request::builder()
             .method("POST")
             .uri("/login")
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(Body::from("username=vendedor1&password=vend123"))
+            .body(Body::from("username=cajero1&password=caja123"))
             .unwrap();
         let login_res = app.clone().oneshot(login_req).await.unwrap();
         assert_eq!(login_res.status(), StatusCode::OK);
@@ -439,7 +438,7 @@ mod tests {
         assert!(set_cookie.contains("Secure"));
         let cookie_pair = set_cookie.split(';').next().unwrap().to_string();
 
-        // Vendedor accede a /pos/panel -> 200
+        // CAJA accede a /pos/panel y /caja/panel -> 200, pero no a /admin/panel -> 403
         let pos_res = app
             .clone()
             .oneshot(
@@ -453,7 +452,6 @@ mod tests {
             .unwrap();
         assert_eq!(pos_res.status(), StatusCode::OK);
 
-        // Vendedor no accede a /caja/panel ni /admin/panel -> 403
         let caja_res = app
             .clone()
             .oneshot(
@@ -465,7 +463,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(caja_res.status(), StatusCode::FORBIDDEN);
+        assert_eq!(caja_res.status(), StatusCode::OK);
 
         let admin_res = app
             .oneshot(
@@ -533,15 +531,11 @@ mod tests {
         create_user(&state.db, "cajero1", "caja123", None, Role::Caja)
             .await
             .unwrap();
-        create_user(&state.db, "vend1", "vend123", None, Role::Vendedor)
-            .await
-            .unwrap();
         let app = build_router(state);
 
         for (user, pass, expected_dest) in [
             ("admin", "admin123", "/admin/panel"),
             ("cajero1", "caja123", "/caja/panel"),
-            ("vend1", "vend123", "/pos/panel"),
         ] {
             let res = app
                 .clone()

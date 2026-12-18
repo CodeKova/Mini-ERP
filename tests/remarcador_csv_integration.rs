@@ -29,7 +29,7 @@ async fn setup_app() -> (TempDir, axum::Router, Database, String, String, String
     create_user(&db, "caja_int", "Pass#1234", None, Role::Caja)
         .await
         .unwrap();
-    create_user(&db, "vend_int", "Pass#1234", None, Role::Vendedor)
+    create_user(&db, "vend_int", "Pass#1234", None, Role::Caja)
         .await
         .unwrap();
 

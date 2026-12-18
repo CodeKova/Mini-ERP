@@ -1,0 +1,85 @@
+schema_version: "2.0"
+change_id: "rbac-solo-admin-y-caja"
+horizon: "now"
+must_be_true:
+  - "INV-SEC-01: Los únicos roles válidos en esquema SQLite (usuarios.rol CHECK) y dominio Rust (Role) son ADMIN y CAJA; VENDEDOR es rechazado explícitamente."
+  - "INV-DB-01/02: La migración 0010_rbac_solo_admin_y_caja.sql reasigna VENDEDOR -> CAJA, revoca sesiones de cuentas migradas, reconstruye usuarios preservando FKs y conserva intactos los Pedidos POS históricos."
+  - "INV-SEC-01 (Aislamiento): CAJA opera /pos/* y /caja/* y recibe 403 Forbidden en /admin/*, /api/v1/ingesta/* y /mcp sin exposición de costos, márgenes, proveedores, backups ni configuración."
+  - "Los prototipos HTML canónicos residen en docs/design/blueprint-admin.html y docs/design/blueprint-caja.html, excluidos de binarios release."
+impact_map:
+  - source: "features/rbac-solo-admin-y-caja.feature"
+    scenario: "Migración consolida VENDEDOR a CAJA, revoca sesiones y preserva Pedidos POS históricos"
+    test_globs:
+      - "migrations/0010_rbac_solo_admin_y_caja.sql"
+      - "src/db/migrations.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/rbac-solo-admin-y-caja.feature"
+    scenario: "Esquema y dominio rechazan el rol legado VENDEDOR tras la consolidación"
+    test_globs:
+      - "migrations/0010_rbac_solo_admin_y_caja.sql"
+      - "src/auth/rbac.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/rbac-solo-admin-y-caja.feature"
+    scenario: "Un operador CAJA opera mostrador y caja con denegación administrativa"
+    test_globs:
+      - "src/auth/rbac.rs"
+      - "src/web/**/*.rs"
+      - "tests/steps/**/*.rs"
+  - source: "features/rbac-solo-admin-y-caja.feature"
+    scenario: "App Shell de CAJA expone módulos operativos sin enlaces administrativos"
+    test_globs:
+      - "templates/partials/shell.html"
+      - "src/web/routes.rs"
+      - "tests/steps/**/*.rs"
+targets:
+  - file: "specs-workspace/specs/rbac-solo-admin-y-caja.feature"
+    base_sha256: null
+    expected_scenario_delta: 4
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |2
+          Feature: Consolidación RBAC a roles cerrados ADMIN y CAJA
+            Como administrador de erp-mini
+            Quiero consolidar los permisos operativos en los únicos roles ADMIN y CAJA eliminando VENDEDOR
+            Para unificar mostrador y caja manteniendo el aislamiento estricto de información sensible
+
+            Rule: La migración consolida VENDEDOR en CAJA, revoca sesiones migradas y preserva históricos
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario: Migración consolida VENDEDOR a CAJA, revoca sesiones y preserva Pedidos POS históricos
+                Given una base previa con usuario "VENDEDOR" con sesión activa más Pedido POS histórico
+                When se aplica la migración de consolidación RBAC hacia roles cerrados
+                Then el usuario migrado pasa a tener rol "CAJA"
+                And la sesión previa del usuario migrado queda revocada
+                And el Pedido POS histórico conserva su autoría, ítems con monto total intacto
+
+              Scenario: Esquema y dominio rechazan el rol legado VENDEDOR tras la consolidación
+                When se intenta registrar un usuario con rol legado "VENDEDOR"
+                Then la operación es rechazada por restricción de rol cerrado
+
+            Rule: El rol CAJA opera mostrador y caja sin acceso a administración
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+
+              Scenario Outline: Un operador CAJA opera mostrador y caja con denegación administrativa
+                Given un usuario autenticado con rol "CAJA"
+                When intenta operar en el área "<area>"
+                Then el servidor responde con "<resultado>"
+
+                Examples:
+                  | area           | resultado |
+                  | mostrador      | permitido |
+                  | caja           | permitido |
+                  | administración | denegado  |
+
+              Scenario: App Shell de CAJA expone módulos operativos sin enlaces administrativos
+                Given un usuario autenticado con rol "CAJA"
+                When solicita la vista principal de su área web
+                Then la navegación del App Shell oculta enlaces administrativos
+                And el App Shell incluye el botón para cerrar sesión

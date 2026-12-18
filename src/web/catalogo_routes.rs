@@ -386,7 +386,7 @@ mod tests {
         create_user(&db, "admin_cat", "Pass#1234", None, Role::Admin)
             .await
             .unwrap();
-        create_user(&db, "vend_cat", "Pass#1234", None, Role::Vendedor)
+        create_user(&db, "vend_cat", "Pass#1234", None, Role::Caja)
             .await
             .unwrap();
         let (_, adm_tok) = authenticate_user(&db, "admin_cat", "Pass#1234", 12)

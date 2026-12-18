@@ -1,0 +1,2376 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini-ERP — Consola de Administrador (Blueprint Técnico)</title>
+  <style>
+    /* ==========================================================================
+       1. DECLARACIÓN DE CAPAS CSS (Modern Web Guidance)
+       ========================================================================== */
+    @layer reset, tokens, layout, components, utilities;
+
+    /* ==========================================================================
+       2. RESET Y BASE TÉCNICA
+       ========================================================================== */
+    @layer reset {
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        color-scheme: light dark;
+        scrollbar-gutter: stable;
+        interpolate-size: allow-keywords;
+        font-family: var(--font-sans);
+        line-height: 1.45;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      html[data-theme="light"] { color-scheme: light; }
+      html[data-theme="dark"]  { color-scheme: dark; }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-size: 0.875rem;
+        display: flex;
+        flex-direction: column;
+      }
+
+      h1, h2, h3, h4, p, ul, ol {
+        margin: 0;
+        padding: 0;
+      }
+
+      h1, h2, h3, h4 {
+        text-wrap: balance;
+        letter-spacing: -0.015em;
+      }
+
+      p {
+        text-wrap: pretty;
+      }
+
+      ul, ol {
+        list-style: none;
+      }
+
+      button, input, select, textarea {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+    }
+
+    /* ==========================================================================
+       3. TOKENS SEMÁNTICOS BLUEPRINT TÉCNICO (oklch + light-dark + color-mix)
+       ========================================================================== */
+    @layer tokens {
+      :root {
+        --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+
+        /* Papel Técnico (Claro) / Plano Nocturno (Oscuro) */
+        --bg-canvas: light-dark(oklch(96.6% 0.008 248), oklch(17% 0.025 252));
+        --bg-surface: light-dark(oklch(99.6% 0.003 248), oklch(20.8% 0.026 252));
+        --bg-subtle: light-dark(oklch(94.4% 0.011 248), oklch(24.5% 0.028 252));
+        --bg-hover: light-dark(oklch(92% 0.016 248), oklch(28% 0.032 252));
+        --grid-line: light-dark(oklch(84% 0.02 250 / 0.42), oklch(58% 0.08 220 / 0.16));
+
+        /* Textos de alto contraste WCAG 2.2 AA/AAA */
+        --ink-primary: light-dark(oklch(21% 0.025 252), oklch(94.5% 0.01 245));
+        --ink-secondary: light-dark(oklch(43% 0.022 252), oklch(75% 0.016 245));
+        --ink-muted: light-dark(oklch(55% 0.018 252), oklch(61% 0.016 245));
+
+        /* Bordes técnicos de 1px */
+        --border-subtle: light-dark(oklch(85.5% 0.014 248), oklch(32% 0.028 252));
+        --border-strong: light-dark(oklch(72% 0.022 250), oklch(45% 0.035 252));
+
+        /* Acento Primario: Azul Cianotipo / Cobalto */
+        --cobalt: light-dark(oklch(46% 0.17 252), oklch(71% 0.15 245));
+        --cobalt-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 252));
+        --cobalt-soft: color-mix(in oklch, var(--cobalt) 11%, var(--bg-surface));
+        --cobalt-border: color-mix(in oklch, var(--cobalt) 42%, var(--border-subtle));
+
+        /* Esmeralda Técnico */
+        --emerald: light-dark(oklch(52% 0.15 158), oklch(74% 0.15 158));
+        --emerald-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 158));
+        --emerald-soft: color-mix(in oklch, var(--emerald) 12%, var(--bg-surface));
+        --emerald-border: color-mix(in oklch, var(--emerald) 44%, var(--border-subtle));
+
+        /* Ámbar Calibrado */
+        --amber: light-dark(oklch(62% 0.16 70), oklch(79% 0.15 74));
+        --amber-soft: color-mix(in oklch, var(--amber) 14%, var(--bg-surface));
+        --amber-border: color-mix(in oklch, var(--amber) 48%, var(--border-subtle));
+
+        /* Coral Alerta */
+        --coral: light-dark(oklch(54% 0.19 25), oklch(71% 0.18 25));
+        --coral-fg: light-dark(oklch(99% 0 0), oklch(15% 0.02 25));
+        --coral-soft: color-mix(in oklch, var(--coral) 13%, var(--bg-surface));
+        --coral-border: color-mix(in oklch, var(--coral) 50%, var(--border-subtle));
+
+        --radius-sm: 4px;
+        --radius-md: 7px;
+        --sidebar-w: 264px;
+      }
+    }
+
+    /* ==========================================================================
+       4. APP SHELL BLUEPRINT (Sidebar Colapsable + Topbar + Main Container)
+       ========================================================================== */
+    @layer layout {
+      .app-shell {
+        flex: 1;
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100dvh;
+        transition: grid-template-columns 180ms ease;
+
+        &[data-collapsed="true"] {
+          grid-template-columns: 74px minmax(0, 1fr);
+
+          .sb-text, .sb-section-label, .sb-health-detail, .sb-op-status {
+            display: none;
+          }
+          .sb-nav-btn {
+            justify-content: center;
+            padding-inline: 0.45rem;
+          }
+          .sb-brand-block {
+            justify-content: center;
+          }
+        }
+      }
+
+      @media (max-width: 960px) {
+        .app-shell,
+        .app-shell[data-collapsed="true"] {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .sidebar {
+        background-color: var(--bg-surface);
+        border-right: 1px solid var(--border-strong);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+      }
+
+      @media (max-width: 960px) {
+        .sidebar {
+          position: static;
+          height: auto;
+          border-right: none;
+          border-bottom: 1px solid var(--border-strong);
+        }
+        .sb-scroll {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.4rem;
+          padding: 0.6rem 0.85rem;
+        }
+        .sb-group-ops {
+          display: none;
+        }
+      }
+
+      .sb-header {
+        padding: 0.75rem 0.85rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        background-image:
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+        background-size: 24px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+
+      .sb-brand-block {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .sb-brand-id {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+      }
+
+      .brand-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: var(--radius-sm);
+        background-color: var(--cobalt);
+        color: var(--cobalt-fg);
+        display: grid;
+        place-items: center;
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .sb-scroll {
+        padding: 0.75rem 0.65rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        flex: 1;
+      }
+
+      .sb-section-label {
+        font-family: var(--font-mono);
+        font-size: 0.67rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-muted);
+        padding: 0 0.45rem 0.3rem;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .sb-nav-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+
+      .sb-nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.5rem 0.6rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-size: 0.81rem;
+        font-weight: 600;
+        text-align: left;
+        transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+
+        &:hover {
+          background-color: var(--bg-hover);
+          color: var(--ink-primary);
+        }
+
+        &[aria-current="page"] {
+          background-color: var(--cobalt-soft);
+          border-color: var(--cobalt-border);
+          color: var(--cobalt);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: -1px;
+        }
+      }
+
+      .sb-op-status {
+        font-family: var(--font-mono);
+        font-size: 0.67rem;
+        color: var(--ink-muted);
+      }
+
+      /* Columna Principal con Container Query */
+      .main-col {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        container-type: inline-size;
+        container-name: main-area;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        background-color: var(--bg-surface);
+        background-image:
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+        background-size: 24px 24px;
+        border-bottom: 1px solid var(--border-strong);
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.6rem 1.15rem;
+        flex-wrap: wrap;
+        background: color-mix(in oklch, var(--bg-surface) 84%, transparent);
+        backdrop-filter: blur(5px);
+      }
+
+      .workspace {
+        flex: 1;
+        padding: 1.05rem 1.15rem 1.6rem;
+        max-width: 1480px;
+        width: 100%;
+        margin-inline: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .app-footer {
+        margin-top: auto;
+        padding: 0.5rem 1.15rem;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-size: 0.72rem;
+        color: var(--ink-secondary);
+      }
+    }
+
+    /* ==========================================================================
+       5. COMPONENTES (Subgrid, @container, :has(), Popover, Anchor, Dialog)
+       ========================================================================== */
+    @layer components {
+      .panel {
+        container-type: inline-size;
+        container-name: panel;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding: 0.62rem 0.9rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        flex-wrap: wrap;
+      }
+
+      .panel-title {
+        font-size: 0.75rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.055em;
+        color: var(--ink-secondary);
+      }
+
+      .panel-body {
+        padding: 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+
+      /* Badges y botones */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.18rem 0.5rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        font-size: 0.71rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .badge--cobalt  { background-color: var(--cobalt-soft); border-color: var(--cobalt-border); color: var(--cobalt); }
+      .badge--emerald { background-color: var(--emerald-soft); border-color: var(--emerald-border); color: var(--emerald); }
+      .badge--amber   { background-color: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+      .badge--coral   { background-color: var(--coral-soft); border-color: var(--coral-border); color: var(--coral); }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: currentColor;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.38rem;
+        padding: 0.4rem 0.72rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.78rem;
+        font-weight: 600;
+        transition: background-color 120ms ease, border-color 120ms ease;
+
+        &:hover:not(:disabled) {
+          background-color: var(--bg-hover);
+        }
+
+        &:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+      }
+
+      .btn--cobalt {
+        background-color: var(--cobalt);
+        border-color: var(--cobalt);
+        color: var(--cobalt-fg);
+
+        &:hover:not(:disabled) {
+          background-color: color-mix(in oklch, var(--cobalt) 88%, black);
+        }
+      }
+
+      .btn--emerald {
+        background-color: var(--emerald);
+        border-color: var(--emerald);
+        color: var(--emerald-fg);
+      }
+
+      .btn--amber {
+        background-color: var(--amber-soft);
+        border-color: var(--amber-border);
+        color: var(--amber);
+      }
+
+      .btn--coral {
+        background-color: var(--coral-soft);
+        border-color: var(--coral-border);
+        color: var(--coral);
+      }
+
+      .btn--sm { padding: 0.25rem 0.52rem; font-size: 0.72rem; }
+      .btn--ghost { border-color: transparent; background: transparent; }
+
+      kbd {
+        font-family: var(--font-mono);
+        font-size: 0.67rem;
+        padding: 0.08rem 0.3rem;
+        border-radius: 3px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+      }
+
+      .ctrl {
+        padding: 0.4rem 0.58rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.8rem;
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+
+        &:user-invalid {
+          border-color: var(--coral);
+          background-color: var(--coral-soft);
+        }
+
+        &:user-valid {
+          border-color: var(--emerald-border);
+        }
+      }
+
+      /* Selector de período segmentado */
+      .seg-group {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-subtle);
+        gap: 2px;
+      }
+
+      .seg-btn {
+        border: none;
+        background: transparent;
+        padding: 0.3rem 0.68rem;
+        border-radius: 3px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--ink-secondary);
+
+        &[aria-pressed="true"] {
+          background-color: var(--bg-surface);
+          color: var(--cobalt);
+          box-shadow: 0 1px 2px oklch(15% 0.02 252 / 0.14);
+        }
+      }
+
+      /* ======================================================================
+         VISTA 1: PANEL GERENCIAL (6 KPIs con CSS Subgrid + @container + SVG)
+         ====================================================================== */
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.85rem;
+        view-transition-name: admin-kpis;
+      }
+
+      @container main-area (max-width: 980px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @container main-area (max-width: 580px) {
+        .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .kpi-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 3;
+        gap: 0.45rem;
+        padding: 0.9rem 1rem;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-top: 3px solid var(--cobalt);
+        border-radius: var(--radius-md);
+      }
+
+      .kpi-card--emerald { border-top-color: var(--emerald); }
+      .kpi-card--amber   { border-top-color: var(--amber); }
+      .kpi-card--coral   { border-top-color: var(--coral); }
+
+      .kpi-val {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 1.42rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .kpi-foot {
+        padding-top: 0.42rem;
+        border-top: 1px dashed var(--border-subtle);
+        font-size: 0.74rem;
+        color: var(--ink-secondary);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+      }
+
+      .dash-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+        gap: 0.9rem;
+      }
+
+      @container main-area (max-width: 920px) {
+        .dash-split { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .chart-tooltip {
+        min-height: 2rem;
+        padding: 0.4rem 0.65rem;
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+        font-size: 0.75rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+      }
+
+      .bar-group:hover rect,
+      .bar-group:focus rect {
+        filter: brightness(1.1);
+      }
+
+      .bar-track {
+        height: 7px;
+        border-radius: 999px;
+        background-color: var(--bg-subtle);
+        overflow: hidden;
+        margin-top: 0.22rem;
+      }
+
+      .bar-fill {
+        height: 100%;
+        border-radius: 999px;
+      }
+
+      .blind-blur {
+        filter: blur(4px);
+        user-select: none;
+        opacity: 0.65;
+      }
+
+      /* ======================================================================
+         VISTA 2: ALERTAS < 5 ms (:has() + Acordeones exclusivos <details name>)
+         ====================================================================== */
+      .alerts-shell {
+        transition: border-color 180ms ease;
+
+        /* CSS :has() — Resalta en coral si contiene alertas activas de stock negativo */
+        &:has([data-stock-neg-active="true"]) {
+          border-color: var(--coral);
+          box-shadow: inset 3px 0 0 var(--coral);
+        }
+      }
+
+      .alert-summary-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.6rem;
+      }
+
+      @container panel (max-width: 680px) {
+        .alert-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      .mini-stat {
+        padding: 0.55rem 0.7rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      details.alert-acc {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-surface);
+        overflow: clip;
+
+        &:has([data-stock-neg-active="true"]) {
+          border-color: var(--coral-border);
+        }
+
+        & summary {
+          list-style: none;
+          cursor: pointer;
+          padding: 0.65rem 0.85rem;
+          background-color: var(--bg-subtle);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 0.6rem;
+          flex-wrap: wrap;
+          font-size: 0.81rem;
+          font-weight: 700;
+
+          &::-webkit-details-marker {
+            display: none;
+          }
+        }
+
+        &::details-content {
+          block-size: 0;
+          overflow: clip;
+          transition: block-size 220ms ease, content-visibility 220ms allow-discrete;
+        }
+
+        &[open]::details-content {
+          block-size: auto;
+        }
+      }
+
+      .alert-rows {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .alert-row {
+        padding: 0.6rem 0.85rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        font-size: 0.79rem;
+      }
+
+      /* ======================================================================
+         VISTA 3: BACKUPS 3-2-1 Y GFS
+         ====================================================================== */
+      .arch-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.7rem;
+      }
+
+      @container main-area (max-width: 920px) {
+        .arch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @container main-area (max-width: 520px) {
+        .arch-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .arch-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 2;
+        gap: 0.35rem;
+        padding: 0.75rem 0.85rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+      }
+
+      .pipeline-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 0.5rem;
+      }
+
+      .pipe-step {
+        padding: 0.55rem 0.65rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        font-size: 0.74rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.18rem;
+
+        &[data-state="running"] {
+          border-color: var(--cobalt);
+          background-color: var(--cobalt-soft);
+        }
+        &[data-state="ok"] {
+          border-color: var(--emerald-border);
+          background-color: var(--emerald-soft);
+        }
+      }
+
+      /* Tablas densas con content-visibility: auto */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+      }
+
+      .tech-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.78rem;
+
+        & th {
+          text-align: left;
+          padding: 0.5rem 0.6rem;
+          background-color: var(--bg-subtle);
+          border-bottom: 1px solid var(--border-strong);
+          font-size: 0.69rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.045em;
+          color: var(--ink-secondary);
+          white-space: nowrap;
+        }
+
+        & td {
+          padding: 0.5rem 0.6rem;
+          border-bottom: 1px solid var(--border-subtle);
+          vertical-align: middle;
+        }
+
+        & tbody tr {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 44px;
+
+          &:hover {
+            background-color: var(--bg-hover);
+          }
+
+          &:has(.row-check:checked) {
+            background-color: var(--cobalt-soft);
+          }
+        }
+      }
+
+      /* ======================================================================
+         VISTA 5: INVARIANTES Y SISTEMA (Subgrid)
+         ====================================================================== */
+      .inv-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      @container main-area (max-width: 920px) {
+        .inv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @container main-area (max-width: 560px) {
+        .inv-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .inv-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 3;
+        gap: 0.38rem;
+        padding: 0.8rem 0.9rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        border-left: 3px solid var(--emerald);
+        background-color: var(--bg-surface);
+      }
+
+      /* ======================================================================
+         POPOVER API + CSS ANCHOR POSITIONING
+         ====================================================================== */
+      #btn-health-pop    { anchor-name: --anc-health; }
+      #btn-shortcuts-pop { anchor-name: --anc-keys; }
+      #btn-dev-pop       { anchor-name: --anc-dev; }
+
+      [popover] {
+        margin: 0;
+        padding: 0.88rem 1rem;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        max-width: min(92vw, 390px);
+        box-shadow: 0 14px 32px oklch(12% 0.02 252 / 0.28);
+        opacity: 0;
+        transform: translateY(4px);
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease,
+          overlay 150ms allow-discrete,
+          display 150ms allow-discrete;
+
+        &:popover-open {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @starting-style {
+        [popover]:popover-open {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+
+      #pop-health    { position-anchor: --anc-health; position-area: bottom span-right; margin-top: 6px; }
+      #pop-shortcuts { position-anchor: --anc-keys; position-area: bottom span-left; margin-top: 6px; }
+      #pop-devengado { position-anchor: --anc-dev; position-area: bottom span-right; margin-top: 6px; }
+
+      @supports not (position-area: bottom) {
+        [popover] { margin: auto; }
+      }
+
+      /* ======================================================================
+         NATIVE <dialog> + @starting-style + allow-discrete + :has() conflictos
+         ====================================================================== */
+      dialog {
+        padding: 0;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        width: min(94vw, 490px);
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+        transition:
+          opacity 180ms ease,
+          transform 180ms ease,
+          overlay 180ms allow-discrete,
+          display 180ms allow-discrete;
+
+        &[open] {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+
+        &::backdrop {
+          background-color: oklch(10% 0.02 252 / 0);
+          backdrop-filter: blur(2.5px);
+          transition:
+            background-color 180ms ease,
+            overlay 180ms allow-discrete,
+            display 180ms allow-discrete;
+        }
+
+        &[open]::backdrop {
+          background-color: oklch(10% 0.02 252 / 0.54);
+        }
+
+        &:has([data-http-err="true"]) {
+          border-color: var(--coral);
+        }
+      }
+
+      @starting-style {
+        dialog[open] {
+          opacity: 0;
+          transform: translateY(8px) scale(0.98);
+        }
+        dialog[open]::backdrop {
+          background-color: oklch(10% 0.02 252 / 0);
+        }
+      }
+
+      .dlg-head {
+        padding: 0.78rem 1rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .dlg-body {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.78rem;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+
+        & label {
+          font-size: 0.74rem;
+          font-weight: 700;
+          color: var(--ink-secondary);
+        }
+      }
+
+      /* Toasts accesibles */
+      .toast-stack {
+        position: fixed;
+        bottom: 1.4rem;
+        right: 1rem;
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        pointer-events: none;
+      }
+
+      .toast {
+        padding: 0.55rem 0.85rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.78rem;
+        font-weight: 600;
+        box-shadow: 0 8px 22px oklch(10% 0.02 252 / 0.25);
+      }
+
+      .toast--emerald { border-left: 3px solid var(--emerald); }
+      .toast--amber   { border-left: 3px solid var(--amber); }
+      .toast--coral   { border-left: 3px solid var(--coral); }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after, ::view-transition-old(root), ::view-transition-new(root) {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    }
+
+    /* ==========================================================================
+       6. UTILIDADES
+       ========================================================================== */
+    @layer utilities {
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .hidden       { display: none !important; }
+      .text-right   { text-align: right; }
+      .text-muted   { color: var(--ink-secondary); }
+      .text-cobalt  { color: var(--cobalt); }
+      .text-emerald { color: var(--emerald); }
+      .text-amber   { color: var(--amber); }
+      .text-coral   { color: var(--coral); }
+      .row-between  { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell" class="app-shell" data-collapsed="false">
+    <!-- ======================================================================
+         SIDEBAR IZQUIERDO COLAPSABLE (ROL ADMIN — BLUEPRINT TÉCNICO)
+         ====================================================================== -->
+    <aside class="sidebar" aria-label="Navegación de Administrador">
+      <div class="sb-header">
+        <div class="sb-brand-block">
+          <div class="sb-brand-id">
+            <span class="brand-mark" aria-hidden="true">ME</span>
+            <div class="sb-text">
+              <div style="font-weight:800; font-size:0.9rem; line-height:1.15;">Mini-ERP <span class="mono text-cobalt" style="font-size:0.72rem;">v1.0.0</span></div>
+              <div class="mono text-muted" style="font-size:0.7rem;">ADMIN · admin@local</div>
+            </div>
+          </div>
+          <button type="button" id="btn-collapse" class="btn btn--sm btn--ghost" aria-label="Colapsar barra lateral" title="Colapsar barra lateral">⇄</button>
+        </div>
+
+        <button type="button" id="btn-health-pop" class="badge badge--emerald mono" popovertarget="pop-health" style="width:100%; justify-content:space-between; cursor:pointer;">
+          <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="health-short">SQLite WAL · 200 OK</span>
+          </span>
+          <span class="sb-health-detail" id="health-ms">0.8 ms</span>
+        </button>
+      </div>
+
+      <div class="sb-scroll">
+        <!-- Grupo 1: Administración (5 vistas completas) -->
+        <div>
+          <div class="sb-section-label">
+            <span>Administración</span>
+            <span>A-01..05</span>
+          </div>
+          <nav class="sb-nav-list" aria-label="Vistas administrativas">
+            <button type="button" class="sb-nav-btn" data-view="panel" aria-current="page">
+              <span>📊 <span class="sb-text">Panel Gerencial</span></span>
+              <span class="sb-text mono" style="font-size:0.68rem;">Alt+1</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="alertas">
+              <span>⚡ <span class="sb-text">Alertas &lt; 5 ms</span></span>
+              <span id="sb-alert-badge" class="badge badge--coral mono">6</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="backups">
+              <span>💾 <span class="sb-text">Backups 3-2-1</span></span>
+              <span class="sb-text badge badge--emerald mono">GFS</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="codigos">
+              <span>🏷 <span class="sb-text">Códigos &amp; FTS5</span></span>
+              <span class="sb-text mono" style="font-size:0.68rem;">Alt+4</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="sistema">
+              <span>🛡 <span class="sb-text">Sistema &amp; RBAC</span></span>
+              <span class="sb-text mono" style="font-size:0.68rem;">Alt+5</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Grupo 2: Módulos Operativos (accesos rápidos con estado en vivo) -->
+        <div class="sb-group-ops">
+          <div class="sb-section-label">
+            <span>Módulos Operativos</span>
+            <span>LAN</span>
+          </div>
+          <div class="sb-nav-list">
+            <button type="button" class="sb-nav-btn" data-op-route="/admin/compras" data-op-name="Compras & Costos" data-op-info="Carga de facturas con cascada multiplicativa y localStorage.">
+              <span>🧾 <span class="sb-text">Compras &amp; Costos</span></span>
+              <span class="sb-op-status">1 borrador</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-op-route="/admin/proveedores" data-op-name="Proveedores" data-op-info="Cuentas corrientes de proveedores y comparador por Costo Aterrizado.">
+              <span>🚚 <span class="sb-text">Proveedores</span></span>
+              <span class="sb-op-status">4 activos</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-op-route="/admin/remarcador" data-op-name="Remarcador & CSV" data-op-info="Remarcación atómica RUBRO/MARCA Half-Up e importación CSV All-or-Nothing.">
+              <span>📐 <span class="sb-text">Remarcador &amp; CSV</span></span>
+              <span class="sb-op-status">Half-Up</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-op-route="/caja/panel" data-op-name="Cabina de Caja" data-op-info="Turno #18 abierto (CAJA-01), cobro atómico multi-medio y Arqueo Ciego.">
+              <span>💵 <span class="sb-text">Cabina de Caja</span></span>
+              <span class="sb-op-status text-emerald">T#18 ON</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-op-route="/pos/panel" data-op-name="Mostrador POS" data-op-info="Búsqueda FTS5 + escáner USB HID y envío de pedidos a cola SSE.">
+              <span>🛒 <span class="sb-text">Mostrador POS</span></span>
+              <span class="sb-op-status text-amber">2 en cola</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         COLUMNA PRINCIPAL (TOPBAR + 5 VISTAS DEL ADMINISTRADOR)
+         ====================================================================== -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+            <span id="breadcrumb" class="mono" style="font-weight:800; font-size:0.82rem;">ADMIN / PANEL GERENCIAL</span>
+            <span id="http-route-pill" class="badge badge--cobalt mono">GET /admin/panel?periodo=hoy</span>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <span class="badge mono" title="Cookie de sesión segura en servidor">Sesión 11h 42m · HttpOnly</span>
+            <button type="button" id="btn-shortcuts-pop" class="btn btn--sm" popovertarget="pop-shortcuts">
+              Atajos <kbd>?</kbd>
+            </button>
+            <button type="button" id="btn-theme" class="btn btn--sm" aria-label="Alternar Papel Técnico o Plano Nocturno">
+              Papel Técnico <kbd>T</kbd>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- ==================================================================
+             VISTA 1: PANEL GERENCIAL (/admin/panel)
+             ================================================================== -->
+        <section id="view-panel" aria-label="Panel Gerencial">
+          <div class="row-between" style="margin-bottom:0.8rem;">
+            <div>
+              <h1 style="font-size:1.15rem;">Panel Gerencial · Control Financiero Exacto</h1>
+              <p class="text-muted" style="font-size:0.78rem;">Separación contable entre Ventas Devengadas y Dinero Real Percibido (enteros i64 en centavos ARS)</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+              <button type="button" id="btn-dev-pop" class="btn btn--sm btn--ghost text-cobalt" popovertarget="pop-devengado">
+                ⓘ Devengado vs Percibido
+              </button>
+              <div class="seg-group" role="group" aria-label="Selector de período">
+                <button type="button" class="seg-btn" data-period="hoy" aria-pressed="true">Hoy</button>
+                <button type="button" class="seg-btn" data-period="7d" aria-pressed="false">Últimos 7 días</button>
+                <button type="button" class="seg-btn" data-period="mes" aria-pressed="false">Mes actual</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6 Tarjetas KPI alineadas con CSS Subgrid -->
+          <div id="kpi-grid" class="kpi-grid"></div>
+
+          <!-- Gráfico SVG Puro + Medios de Pago + Monitor de Turnos -->
+          <div class="dash-split" style="margin-top:0.9rem;">
+            <article class="panel">
+              <div class="panel-head">
+                <h2 class="panel-title">Comparativa Devengado vs. Percibido Real (SVG)</h2>
+                <div style="display:flex; gap:0.7rem; font-size:0.73rem;">
+                  <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span class="dot text-cobalt"></span>Devengado</span>
+                  <span style="display:inline-flex; align-items:center; gap:0.3rem;"><span class="dot text-emerald"></span>Percibido</span>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="svg-chart-wrap"></div>
+                <div id="chart-tooltip" class="chart-tooltip mono" aria-live="polite">
+                  Pasá el cursor o enfocá una barra con teclado para inspeccionar el período.
+                </div>
+              </div>
+            </article>
+
+            <div style="display:flex; flex-direction:column; gap:0.9rem;">
+              <article class="panel">
+                <div class="panel-head">
+                  <h2 class="panel-title">Desglose de Medios Percibidos</h2>
+                  <span class="badge badge--emerald mono">CAJA REAL</span>
+                </div>
+                <div id="pay-breakdown" class="panel-body" style="gap:0.65rem;"></div>
+              </article>
+
+              <article class="panel">
+                <div class="panel-head">
+                  <h2 class="panel-title">Monitor de Turnos de Caja Activos</h2>
+                  <span class="badge badge--amber mono">ARQUEO CIEGO</span>
+                </div>
+                <div class="panel-body" style="gap:0.5rem;">
+                  <div class="row-between" style="font-size:0.8rem;">
+                    <strong>Turno #18 · CAJA-01 (M. Gómez)</strong>
+                    <span class="badge badge--emerald">ABIERTO</span>
+                  </div>
+                  <div class="row-between text-muted" style="font-size:0.75rem;">
+                    <span>Apertura: <span class="mono">06:00</span> · Ventas: <span class="mono">19</span></span>
+                    <span>Efectivo teórico: <span class="mono blind-blur" aria-label="Oculto por regla de arqueo ciego">$ 482.100,00</span></span>
+                  </div>
+                  <div class="text-muted" style="font-size:0.72rem;">
+                    🔒 Protegido por regla de Arqueo Ciego: el efectivo teórico solo se revela al confirmar el cierre.
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 2: ALERTAS OPERATIVAS < 5 ms (/admin/alertas)
+             ================================================================== -->
+        <section id="view-alertas" class="hidden" aria-label="Alertas Operativas">
+          <div id="alerts-shell" class="panel alerts-shell">
+            <div class="panel-head">
+              <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <h1 class="panel-title">Alertas Operativas en Tiempo Real</h1>
+                <span id="alert-latency" class="badge badge--emerald mono">INV-PERF-01 · Consulta: 1.4 ms</span>
+              </div>
+              <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                <button type="button" id="btn-open-umbrales" class="btn btn--sm">⚙ Configurar Umbrales</button>
+                <button type="button" id="btn-eval-alertas" class="btn btn--sm btn--cobalt">Evaluar estados ahora <kbd>R</kbd></button>
+              </div>
+            </div>
+
+            <div class="panel-body">
+              <div id="alert-summary-strip" class="alert-summary-strip"></div>
+
+              <div class="row-between">
+                <div class="seg-group" role="group" aria-label="Filtrar alertas">
+                  <button type="button" class="seg-btn" data-af="TODAS" aria-pressed="true">Todas</button>
+                  <button type="button" class="seg-btn" data-af="STOCK_NEGATIVO" aria-pressed="false">Stock Negativo</button>
+                  <button type="button" class="seg-btn" data-af="STOCK_BAJO" aria-pressed="false">Stock Bajo</button>
+                  <button type="button" class="seg-btn" data-af="SIN_ROTACION" aria-pressed="false">Sin Rotación</button>
+                  <button type="button" class="seg-btn" data-af="INACTIVO" aria-pressed="false">Inactivos</button>
+                </div>
+                <span id="umbrales-label" class="mono text-muted" style="font-size:0.73rem;"></span>
+              </div>
+
+              <!-- Acordeones exclusivos nativos <details name="admin-alertas"> -->
+              <div id="alerts-accordions" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 3: BACKUPS 3-2-1 Y RETENCIÓN GFS (/admin/backups)
+             ================================================================== -->
+        <section id="view-backups" class="hidden" aria-label="Backups 3-2-1 y Retención GFS">
+          <div class="arch-grid">
+            <article class="arch-card">
+              <span class="panel-title">Destino Local</span>
+              <strong class="mono text-cobalt">./data/backups</strong>
+            </article>
+            <article class="arch-card">
+              <span class="panel-title">Copia Externa 3-2-1</span>
+              <strong class="mono text-emerald">E:\backups-erp (OK)</strong>
+            </article>
+            <article class="arch-card">
+              <span class="panel-title">Política Retención GFS</span>
+              <strong class="mono">7d / 4s / 12m</strong>
+            </article>
+            <article class="arch-card">
+              <span class="panel-title">Scheduler Automático</span>
+              <strong class="mono">03:00 UTC diario</strong>
+            </article>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h1 class="panel-title">Consola de Ejecución en Vivo · Pipeline 6 Fases</h1>
+              <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+                <button type="button" id="btn-sim-409" class="btn btn--sm btn--coral">Simular Concurrencia (409 Conflict)</button>
+                <button type="button" id="btn-run-bkp" class="btn btn--sm btn--cobalt">Ejecutar Backup 3-2-1 Ahora</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="bkp-pipeline" class="pipeline-grid">
+                <div class="pipe-step" data-p="1"><strong class="mono">1. Snapshot RO</strong><span class="text-muted">Fuera de DbWriter</span><span class="mono pipe-ms">—</span></div>
+                <div class="pipe-step" data-p="2"><strong class="mono">2. VACUUM INTO</strong><span class="text-muted">Atómico compacto</span><span class="mono pipe-ms">—</span></div>
+                <div class="pipe-step" data-p="3"><strong class="mono">3. integrity_check</strong><span class="text-muted">PRAGMA SQLite</span><span class="mono pipe-ms">—</span></div>
+                <div class="pipe-step" data-p="4"><strong class="mono">4. foreign_key_check</strong><span class="text-muted">0 violaciones</span><span class="mono pipe-ms">—</span></div>
+                <div class="pipe-step" data-p="5"><strong class="mono">5. Conteo Ventas</strong><span class="text-muted">No decreciente</span><span class="mono pipe-ms">—</span></div>
+                <div class="pipe-step" data-p="6"><strong class="mono">6. Copia 3-2-1 &amp; GFS</strong><span class="text-muted">USB + Poda GFS</span><span class="mono pipe-ms">—</span></div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="tech-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha / Hora</th>
+                      <th>Origen</th>
+                      <th class="text-right">Tamaño</th>
+                      <th class="text-right">Ventas</th>
+                      <th>Integridad</th>
+                      <th>Copia 3-2-1</th>
+                      <th>GFS</th>
+                      <th class="text-right">Inspector</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bkp-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 4: CÓDIGOS DE CATÁLOGO Y BÚSQUEDA FTS5 (/admin/codigos)
+             ================================================================== -->
+        <section id="view-codigos" class="hidden" aria-label="Códigos de Catálogo y FTS5">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h1 class="panel-title">Matriz de Códigos Múltiples &amp; Búsqueda FTS5 Trigram</h1>
+              </div>
+              <button type="button" id="btn-open-code-dlg" class="btn btn--sm btn--cobalt">+ Asociar Código</button>
+            </div>
+            <div class="panel-body">
+              <div class="row-between">
+                <input id="fts-input" class="ctrl" type="search" style="flex:1; min-width:240px;" placeholder="Buscar sin tildes ni ñ (ej. cano, tornillo) o código exacto EAN-13 / SKU...">
+                <span id="fts-meta" class="badge badge--cobalt mono">10 productos · prioridad código exacto</span>
+              </div>
+
+              <div class="table-wrap">
+                <table class="tech-table">
+                  <thead>
+                    <tr>
+                      <th>Producto / Rubro</th>
+                      <th>Estado</th>
+                      <th>Códigos Asociados (SKU / EAN-13 / OTRO)</th>
+                      <th class="text-right">Stock</th>
+                      <th class="text-right">Precio ARS</th>
+                    </tr>
+                  </thead>
+                  <tbody id="codes-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 5: SISTEMA, RBAC E INVARIANTES (/admin/sistema)
+             ================================================================== -->
+        <section id="view-sistema" class="hidden" aria-label="Sistema, RBAC e Invariantes">
+          <article class="panel">
+            <div class="panel-head">
+              <h1 class="panel-title">6 Invariantes No Negociables (SOURCE_OF_TRUTH.md)</h1>
+              <button type="button" id="btn-check-health" class="btn btn--sm btn--emerald">Verificar /health ahora</button>
+            </div>
+            <div class="panel-body">
+              <div id="invariants-grid" class="inv-grid"></div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Usuarios, Roles RBAC y Sesiones Activas (HttpOnly; SameSite=Lax)</h2>
+              <span class="badge mono">TTL: 12h · Argon2id</span>
+            </div>
+            <div class="panel-body">
+              <div class="table-wrap">
+                <table class="tech-table">
+                  <thead>
+                    <tr>
+                      <th>Usuario</th>
+                      <th>Rol RBAC</th>
+                      <th>Tope Descuento</th>
+                      <th>Sesión / Cookie</th>
+                      <th>Estado</th>
+                      <th class="text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sessions-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Especificaciones del Binario · Variables de Entorno (src/config.rs)</h2>
+              <span class="badge mono">erp-mini v1.0.0 · Rust 2021</span>
+            </div>
+            <div class="panel-body">
+              <div class="table-wrap">
+                <table class="tech-table">
+                  <thead>
+                    <tr>
+                      <th>Variable</th>
+                      <th>Valor Activo</th>
+                      <th>Propósito Operativo</th>
+                    </tr>
+                  </thead>
+                  <tbody id="env-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>Mini-ERP v1.0.0 · Consola de Administrador (Blueprint Técnico) · 100% Offline sin CDN</span>
+        <span class="mono">MWG: @layer · Nesting · oklch/light-dark · Subgrid · @container · :has() · AnchorPos · Popover · &lt;details name&gt; · &lt;dialog&gt; · ViewTransitions</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       POPOVERS NATIVOS CON CSS ANCHOR POSITIONING
+       ======================================================================== -->
+  <div id="pop-health" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Inspector Rápido · GET /health</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-health" popovertargetaction="hide">✕</button>
+    </div>
+    <div class="mono" style="font-size:0.74rem; display:flex; flex-direction:column; gap:0.3rem;">
+      <div><strong>HTTP:</strong> <span class="text-emerald">200 OK</span> · Latencia: <span id="pop-health-ms">0.8 ms</span></div>
+      <div><strong>PRAGMA journal_mode:</strong> WAL</div>
+      <div><strong>PRAGMA synchronous:</strong> FULL</div>
+      <div><strong>PRAGMA foreign_keys:</strong> ON</div>
+      <div><strong>Escritor Único:</strong> BEGIN IMMEDIATE (serializado)</div>
+      <div><strong>Pool Lectura:</strong> PRAGMA query_only = ON</div>
+    </div>
+  </div>
+
+  <div id="pop-devengado" popover="hint">
+    <strong style="font-size:0.84rem;">Devengado vs. Dinero Real Percibido</strong>
+    <p class="text-muted" style="font-size:0.75rem; margin-top:0.35rem;">
+      <strong>Devengado</strong> contabiliza toda factura emitida (incluyendo ventas a Cuenta Corriente). <strong>Percibido</strong> refleja únicamente dinero efectivamente ingresado en Caja/Banco + cobros de CC.
+    </p>
+  </div>
+
+  <div id="pop-shortcuts" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Mapa de Atajos (Keyboard-First)</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-shortcuts" popovertargetaction="hide">✕</button>
+    </div>
+    <div style="display:grid; grid-template-columns:auto 1fr; gap:0.38rem 0.75rem; font-size:0.76rem; align-items:center;">
+      <kbd>Alt+1..5</kbd><span>Cambiar entre las 5 vistas de Admin</span>
+      <kbd>R</kbd><span>Reevaluar alertas operativas (en Alertas)</span>
+      <kbd>T</kbd><span>Alternar Papel Técnico / Plano Nocturno</span>
+      <kbd>?</kbd><span>Abrir / cerrar este mapa de atajos</span>
+      <kbd>Esc</kbd><span>Cerrar diálogos o popovers activos</span>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODALES NATIVOS <dialog>
+       ======================================================================== -->
+  <!-- 1. Configurar Umbrales (config_comercio) -->
+  <dialog id="dlg-umbrales" aria-labelledby="dlg-umb-title">
+    <div class="dlg-head">
+      <h3 id="dlg-umb-title" style="font-size:0.92rem;">Configurar Umbrales (config_comercio)</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-umbrales">✕</button>
+    </div>
+    <form id="form-umbrales" class="dlg-body" novalidate>
+      <div class="field">
+        <label for="u-sinrot">Días para SIN_ROTACION (15 a 365)</label>
+        <input id="u-sinrot" class="ctrl mono" type="number" min="15" max="365" required>
+      </div>
+      <div class="field">
+        <label for="u-inact">Días para INACTIVO (60 a 730)</label>
+        <input id="u-inact" class="ctrl mono" type="number" min="60" max="730" required>
+      </div>
+      <div class="field">
+        <label for="u-stockmin">Stock mínimo global de referencia (1 a 500)</label>
+        <input id="u-stockmin" class="ctrl mono" type="number" min="1" max="500" required>
+      </div>
+      <div class="field">
+        <label for="u-tol">Tolerancia de Arqueo Ciego ARS (0 a 50000)</label>
+        <input id="u-tol" class="ctrl mono" type="number" min="0" max="50000" required>
+      </div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-umbrales">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--cobalt">Guardar en config_comercio</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 2. Inspector Técnico de Backup -->
+  <dialog id="dlg-bkp-inspect" aria-labelledby="dlg-bkp-title">
+    <div class="dlg-head">
+      <h3 id="dlg-bkp-title" style="font-size:0.92rem;">Inspector Técnico de Backup</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-bkp-inspect">✕</button>
+    </div>
+    <div id="dlg-bkp-body" class="dlg-body"></div>
+  </dialog>
+
+  <!-- 3. Alta de Código de Producto (SKU / EAN-13 / OTRO) -->
+  <dialog id="dlg-code" aria-labelledby="dlg-code-title">
+    <div class="dlg-head">
+      <h3 id="dlg-code-title" style="font-size:0.92rem;">Asociar Código a Producto</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-code">✕</button>
+    </div>
+    <form id="form-code" class="dlg-body" novalidate>
+      <div class="field">
+        <label for="c-prod">Producto</label>
+        <select id="c-prod" class="ctrl" required></select>
+      </div>
+      <div class="field">
+        <label for="c-tipo">Tipo de Código</label>
+        <select id="c-tipo" class="ctrl mono" required>
+          <option value="EAN-13">EAN-13 (13 dígitos + verificador)</option>
+          <option value="SKU">SKU (normaliza a MAYÚSCULAS)</option>
+          <option value="OTRO">OTRO (Proveedor / Interno)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="c-val">Valor del Código</label>
+        <input id="c-val" class="ctrl mono" type="text" required minlength="3" placeholder="Ej. 7791234000992 o FER-999">
+      </div>
+      <div id="code-http-err" class="badge badge--coral hidden" data-http-err="false" role="alert" style="padding:0.45rem 0.65rem; white-space:normal;"></div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-code">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--cobalt">Guardar Código</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 4. Confirmación con PIN Supervisor (1234) -->
+  <dialog id="dlg-pin" aria-labelledby="dlg-pin-title">
+    <div class="dlg-head">
+      <h3 id="dlg-pin-title" style="font-size:0.92rem;">Confirmación PIN Supervisor (Argon2id)</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-pin">✕</button>
+    </div>
+    <form id="form-pin" class="dlg-body" novalidate>
+      <p id="pin-msg" class="text-muted" style="font-size:0.78rem;"></p>
+      <div class="field">
+        <label for="pin-input">PIN Supervisor (4 dígitos · demo: <span class="mono">1234</span>)</label>
+        <input id="pin-input" class="ctrl mono" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required placeholder="••••">
+      </div>
+      <div id="pin-err" class="text-coral" style="font-size:0.74rem; min-height:1.1em;"></div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-pin">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--coral">Autorizar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 5. Modal Informativo de Módulo Operativo -->
+  <dialog id="dlg-op" aria-labelledby="dlg-op-title">
+    <div class="dlg-head">
+      <h3 id="dlg-op-title" style="font-size:0.92rem;">Módulo Operativo LAN</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-op">✕</button>
+    </div>
+    <div id="dlg-op-body" class="dlg-body"></div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. UTILIDADES MONETARIAS EXACTAS (i64 CENTAVOS, CERO FLOATS)
+         ====================================================================== */
+      function formatARS(centavos) {
+        const neg = centavos < 0;
+        const abs = Math.abs(Math.trunc(centavos));
+        const ent = Math.floor(abs / 100);
+        const dec = String(abs % 100).padStart(2, "0");
+        const miles = String(ent).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        return `${neg ? "- " : ""}$ ${miles},${dec}`;
+      }
+
+      function formatBP(bp) {
+        const ent = Math.floor(bp / 100);
+        const dec = String(bp % 100).padStart(2, "0");
+        return `${ent},${dec}%`;
+      }
+
+      function normalizeFTS(str) {
+        return str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ñ/g, "n").trim();
+      }
+
+      // Validación real de formato EAN-13 (13 dígitos + dígito verificador)
+      function isValidEAN13(code) {
+        if (!/^\d{13}$/.test(code)) return false;
+        let sum = 0;
+        for (let i = 0; i < 12; i++) {
+          sum += Number(code[i]) * (i % 2 === 0 ? 1 : 3);
+        }
+        const check = (10 - (sum % 10)) % 10;
+        return check === Number(code[12]);
+      }
+
+      function withVT(fn) {
+        if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          document.startViewTransition(fn);
+        } else {
+          fn();
+        }
+      }
+
+      function toast(msg, tone = "emerald") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast toast--${tone}`;
+        el.textContent = msg;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function nowHHMM() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      /* ======================================================================
+         2. ESTADO GLOBAL Y DATOS REALISTAS ARGENTINOS
+         ====================================================================== */
+      const PERIOD_DATA = {
+        hoy: {
+          tickets: 47, devoluciones: 2,
+          devengado: 124580000,
+          efectivo: 48200000, transf: 28400000, debito: 14600000, credito: 11200000, cobrosCC: 8400000,
+          costoSnapshot: 84120000,
+          ccSaldo: 68450000, ccVencidos: 4,
+          egresosCompras: 41800000, pagosProv: 15000000,
+          series: [
+            { label: "08-10h", dev: 19200000, per: 16400000 },
+            { label: "10-12h", dev: 34800000, per: 30100000 },
+            { label: "12-14h", dev: 22100000, per: 19800000 },
+            { label: "14-16h", dev: 26400000, per: 24200000 },
+            { label: "16-18h", dev: 22080000, per: 20300000 }
+          ]
+        },
+        "7d": {
+          tickets: 312, devoluciones: 9,
+          devengado: 842560000,
+          efectivo: 325000000, transf: 192000000, debito: 98400000, credito: 81200000, cobrosCC: 64500000,
+          costoSnapshot: 564500000,
+          ccSaldo: 68450000, ccVencidos: 4,
+          egresosCompras: 392000000, pagosProv: 185000000,
+          series: [
+            { label: "Sáb", dev: 148000000, per: 132000000 },
+            { label: "Lun", dev: 129500000, per: 115200000 },
+            { label: "Mar", dev: 135200000, per: 121800000 },
+            { label: "Mié", dev: 119800000, per: 108400000 },
+            { label: "Jue", dev: 185480000, per: 172900000 },
+            { label: "Vie", dev: 124580000, per: 110800000 }
+          ]
+        },
+        mes: {
+          tickets: 1184, devoluciones: 31,
+          devengado: 3184200000,
+          efectivo: 1210000000, transf: 742000000, debito: 388000000, credito: 312000000, cobrosCC: 268000000,
+          costoSnapshot: 2117500000,
+          ccSaldo: 68450000, ccVencidos: 4,
+          egresosCompras: 1645000000, pagosProv: 940000000,
+          series: [
+            { label: "Sem 1", dev: 785000000, per: 718000000 },
+            { label: "Sem 2", dev: 862400000, per: 789000000 },
+            { label: "Sem 3", dev: 912200000, per: 834000000 },
+            { label: "Sem 4", dev: 624600000, per: 579000000 }
+          ]
+        }
+      };
+
+      const state = {
+        view: "panel",
+        period: "hoy",
+        alertFilter: "TODAS",
+        ftsQuery: "",
+        backupRunning: false,
+        config: { diasSinRotacion: 60, diasInactivo: 180, stockMinGlobal: 10, toleranciaArqueoPesos: 500 },
+        products: [
+          { id: 1, nombre: "Llave de Paso Esférica 1/2\" Bronce", rubro: "SANITARIOS", stock: -3, min: 8, precioCentavos: 735000, estado: "ACTIVO", diasSinVenta: 0, codigos: [{ id: 101, tipo: "SKU", valor: "SAN-115", principal: true }, { id: 102, tipo: "EAN-13", valor: "7791234000077", principal: false }] },
+          { id: 2, nombre: "Cable Unipolar 2.5mm Normalizado 100m", rubro: "ELECTRICIDAD", stock: 3, min: 8, precioCentavos: 5290000, estado: "ACTIVO", diasSinVenta: 1, codigos: [{ id: 103, tipo: "SKU", valor: "ELE-204", principal: true }, { id: 104, tipo: "EAN-13", valor: "7791234000046", principal: false }] },
+          { id: 3, nombre: "Disco de Corte Metal 115x1.0mm Tyrolit", rubro: "FERRETERIA", stock: 7, min: 30, precioCentavos: 185000, estado: "ACTIVO", diasSinVenta: 0, codigos: [{ id: 105, tipo: "SKU", valor: "FER-089", principal: true }, { id: 106, tipo: "EAN-13", valor: "7791234000084", principal: false }, { id: 107, tipo: "OTRO", valor: "TYR-115-10", principal: false }] },
+          { id: 4, nombre: "Taladro Percutor 650W Industrial", rubro: "FERRETERIA", stock: 5, min: 2, precioCentavos: 8450000, estado: "SIN_ROTACION", diasSinVenta: 78, codigos: [{ id: 108, tipo: "SKU", valor: "FER-210", principal: true }, { id: 109, tipo: "EAN-13", valor: "7791234000015", principal: false }] },
+          { id: 5, nombre: "Adhesivo Vinílico Carpintero 1kg", rubro: "PINTURERIA", stock: 12, min: 4, precioCentavos: 640000, estado: "INACTIVO", diasSinVenta: 215, codigos: [{ id: 110, tipo: "SKU", valor: "ADH-014", principal: true }] },
+          { id: 6, nombre: "Caño Termofusión 25mm PN20 x4m", rubro: "SANITARIOS", stock: 24, min: 10, precioCentavos: 920000, estado: "ACTIVO", diasSinVenta: 2, codigos: [{ id: 111, tipo: "SKU", valor: "SAN-108", principal: true }, { id: 112, tipo: "EAN-13", valor: "7791234000039", principal: false }] },
+          { id: 7, nombre: "Tornillo Autoperforante T1 8x1 (x100)", rubro: "FERRETERIA", stock: 42, min: 15, precioCentavos: 485000, estado: "ACTIVO", diasSinVenta: 0, codigos: [{ id: 113, tipo: "SKU", valor: "FER-042", principal: true }, { id: 114, tipo: "EAN-13", valor: "7791234000022", principal: false }] },
+          { id: 8, nombre: "Disyuntor Diferencial 2x25A 30mA SICA", rubro: "ELECTRICIDAD", stock: 9, min: 4, precioCentavos: 2640000, estado: "ACTIVO", diasSinVenta: 4, codigos: [{ id: 115, tipo: "SKU", valor: "ELE-219", principal: true }, { id: 116, tipo: "EAN-13", valor: "7791234000053", principal: false }] },
+          { id: 9, nombre: "Látex Interior Mate Blanco 20L", rubro: "PINTURERIA", stock: 6, min: 3, precioCentavos: 6890000, estado: "ACTIVO", diasSinVenta: 68, codigos: [{ id: 117, tipo: "SKU", valor: "PIN-305", principal: true }, { id: 118, tipo: "EAN-13", valor: "7791234000060", principal: false }] },
+          { id: 10, nombre: "Candado Bronce Macizo 50mm", rubro: "FERRETERIA", stock: 4, min: 3, precioCentavos: 1120000, estado: "ACTIVO", diasSinVenta: 192, codigos: [{ id: 119, tipo: "SKU", valor: "SEG-044", principal: true }] }
+        ],
+        backups: [
+          { id: "BKP-20261218-0300", fecha: "18/12/2026 03:00", origen: "SCHEDULER", mb: "18,4 MB", ventas: 14820, integridad: "OK", externo: "E:\\backups-erp", gfs: "DIARIO", sha256: "8f4b2c19a7e04d1f9b2c18a30f91d4a2c8e1b09f3a7c5e12d4b8a901c2e3f491" },
+          { id: "BKP-20261217-0300", fecha: "17/12/2026 03:00", origen: "SCHEDULER", mb: "18,2 MB", ventas: 14773, integridad: "OK", externo: "E:\\backups-erp", gfs: "DIARIO", sha256: "3a91e4b2c8f10d4e2a7b9c1f0e3d5a8b7c2e4f1a9d0b3c5e7f8a1b2c3d4e44c2" },
+          { id: "BKP-20261214-0300", fecha: "14/12/2026 03:00", origen: "CLI", mb: "17,9 MB", ventas: 14510, integridad: "OK", externo: "E:\\backups-erp", gfs: "SEMANAL", sha256: "c7d019f4a2b81e3c5d7f9a0b2c4e6f8a1b3d5e7f9a0c2e4b6d8f0a2c4e6b7e10" },
+          { id: "BKP-20261201-0300", fecha: "01/12/2026 03:00", origen: "SCHEDULER", mb: "16,8 MB", ventas: 13636, integridad: "OK", externo: "E:\\backups-erp", gfs: "MENSUAL", sha256: "5e22b8a1d9043c7e1f5a9b3d7c1e5f9a3b7d1c5e9f3a7b1d5c9e3f7a1b5d2f99" }
+        ],
+        sessions: [
+          { id: "ses-01", user: "admin", role: "ADMIN", topeDesc: "Sin tope", cookie: "erp_session=9f4a…8c1e (HttpOnly; Lax)", active: true },
+          { id: "ses-02", user: "m.gomez", role: "CAJA", topeDesc: "5% (PIN > 5%)", cookie: "erp_session=3b1c…4d2a (HttpOnly; Lax)", active: true },
+          { id: "ses-03", user: "l.perez", role: "VENDEDOR", topeDesc: "0% (Solo PIN)", cookie: "erp_session=7e8d…1a9f (HttpOnly; Lax)", active: true }
+        ]
+      };
+
+      /* ======================================================================
+         3. VISTA 1: PANEL GERENCIAL
+         ====================================================================== */
+      function renderPanel() {
+        const d = PERIOD_DATA[state.period];
+        const percibido = d.efectivo + d.transf + d.debito + d.credito + d.cobrosCC;
+        const brecha = d.devengado - percibido;
+        const margen = d.devengado - d.costoSnapshot;
+        const margenBP = Math.floor((margen * 10000 + Math.floor(d.devengado / 2)) / d.devengado);
+        const ticketMedio = Math.floor(d.devengado / d.tickets);
+
+        const kpis = [
+          { cls: "", title: "1. Ventas Devengadas", badge: "DEVENGADO", badgeCls: "badge--cobalt", val: formatARS(d.devengado), fl: "Facturación emitida total", fr: "Incluye CC" },
+          { cls: "kpi-card--emerald", title: "2. Dinero Real Percibido", badge: "CAJA REAL", badgeCls: "badge--emerald", val: formatARS(percibido), fl: "Efectivo + Bancos + Cobros CC", fr: `Brecha: ${formatARS(brecha)}` },
+          { cls: "kpi-card--emerald", title: "3. Margen Bruto Real", badge: formatBP(margenBP), badgeCls: "badge--emerald", val: formatARS(margen), fl: "costo_unitario_snapshot", fr: `Costo: ${formatARS(d.costoSnapshot)}` },
+          { cls: "", title: "4. Ticket Promedio & Ops", badge: `${d.tickets} ventas`, badgeCls: "", val: formatARS(ticketMedio), fl: "Devoluciones neteadas", fr: `${d.devoluciones} devol.` },
+          { cls: "kpi-card--amber", title: "5. Cartera Cuenta Corriente", badge: `${d.ccVencidos} vencidos`, badgeCls: "badge--amber", val: formatARS(d.ccSaldo), fl: "Boletas de Cuenta Corriente", fr: `Cobrado: ${formatARS(d.cobrosCC)}` },
+          { cls: "kpi-card--coral", title: "6. Egresos & Compras", badge: "PROVEEDORES", badgeCls: "badge--coral", val: formatARS(d.egresosCompras + d.pagosProv), fl: `Facturas: ${formatARS(d.egresosCompras)}`, fr: `Pagos: ${formatARS(d.pagosProv)}` }
+        ];
+
+        document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
+          <article class="kpi-card ${k.cls}">
+            <div class="row-between">
+              <span class="panel-title">${k.title}</span>
+              <span class="badge ${k.badgeCls} mono">${k.badge}</span>
+            </div>
+            <div class="kpi-val">${k.val}</div>
+            <div class="kpi-foot">
+              <span>${k.fl}</span>
+              <span class="mono">${k.fr}</span>
+            </div>
+          </article>
+        `).join("");
+
+        // Gráfico SVG Puro
+        const maxV = Math.max(...d.series.map(s => Math.max(s.dev, s.per)));
+        const W = 540, H = 200, padL = 16, padT = 14, padB = 28;
+        const ch = H - padT - padB;
+        const gw = (W - padL * 2) / d.series.length;
+        const bw = Math.min(26, gw * 0.32);
+
+        const bars = d.series.map((s, i) => {
+          const cx = padL + i * gw + gw / 2;
+          const hd = Math.max(4, Math.round((s.dev / maxV) * ch));
+          const hp = Math.max(4, Math.round((s.per / maxV) * ch));
+          return `
+            <g class="bar-group" tabindex="0" role="button"
+               aria-label="${s.label}: Devengado ${formatARS(s.dev)}, Percibido ${formatARS(s.per)}"
+               data-lbl="${s.label}" data-dev="${s.dev}" data-per="${s.per}">
+              <rect x="${cx - bw - 2}" y="${padT + ch - hd}" width="${bw}" height="${hd}" rx="3" fill="var(--cobalt)"></rect>
+              <rect x="${cx + 2}" y="${padT + ch - hp}" width="${bw}" height="${hp}" rx="3" fill="var(--emerald)"></rect>
+              <text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--ink-secondary)" font-family="var(--font-mono)">${s.label}</text>
+            </g>
+          `;
+        }).join("");
+
+        const wrap = document.getElementById("svg-chart-wrap");
+        wrap.innerHTML = `
+          <svg viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Gráfico Devengado vs Percibido">
+            <line x1="${padL}" y1="${padT + ch}" x2="${W - padL}" y2="${padT + ch}" stroke="var(--border-subtle)" stroke-width="1"></line>
+            ${bars}
+          </svg>
+        `;
+
+        const tip = document.getElementById("chart-tooltip");
+        wrap.querySelectorAll(".bar-group").forEach(g => {
+          const show = () => {
+            const dv = Number(g.dataset.dev), pv = Number(g.dataset.per);
+            tip.innerHTML = `
+              <strong>${g.dataset.lbl}</strong>
+              <span class="text-cobalt">Devengado: ${formatARS(dv)}</span>
+              <span class="text-emerald">Percibido: ${formatARS(pv)}</span>
+              <span class="text-amber">Brecha CC: ${formatARS(dv - pv)}</span>
+            `;
+          };
+          g.addEventListener("mouseenter", show);
+          g.addEventListener("focus", show);
+        });
+
+        // Desglose de Medios de Pago Percibidos
+        const medios = [
+          { lbl: "Efectivo en Caja", val: d.efectivo, col: "var(--emerald)" },
+          { lbl: "Transferencia / QR", val: d.transf, col: "var(--cobalt)" },
+          { lbl: "Tarjeta Débito", val: d.debito, col: "var(--cobalt)" },
+          { lbl: "Crédito (con recargo BP)", val: d.credito, col: "var(--amber)" },
+          { lbl: "Cobros Cuenta Corriente", val: d.cobrosCC, col: "var(--emerald)" }
+        ];
+        document.getElementById("pay-breakdown").innerHTML = medios.map(m => {
+          const pct = Math.round((m.val * 100) / percibido);
+          return `
+            <div>
+              <div class="row-between" style="font-size:0.76rem;">
+                <strong>${m.lbl}</strong>
+                <span class="mono">${formatARS(m.val)} (${pct}%)</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${m.col};"></div></div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      /* ======================================================================
+         4. VISTA 2: ALERTAS OPERATIVAS < 5 ms
+         ====================================================================== */
+      function getAlertGroups() {
+        const neg = state.products.filter(p => p.stock < 0);
+        const low = state.products.filter(p => p.stock >= 0 && p.stock < p.min && p.estado === "ACTIVO");
+        const sinRot = state.products.filter(p => p.estado === "SIN_ROTACION");
+        const inact = state.products.filter(p => p.estado === "INACTIVO");
+        return { neg, low, sinRot, inact, total: neg.length + low.length + sinRot.length + inact.length };
+      }
+
+      function renderAlertas() {
+        const g = getAlertGroups();
+        document.getElementById("sb-alert-badge").textContent = String(g.total);
+        document.getElementById("umbrales-label").textContent =
+          `Umbrales: ${state.config.diasSinRotacion}d SIN_ROTACION · ${state.config.diasInactivo}d INACTIVO · Tolerancia ${formatARS(state.config.toleranciaArqueoPesos * 100)}`;
+
+        document.getElementById("alert-summary-strip").innerHTML = `
+          <div class="mini-stat"><span class="text-coral" style="font-weight:700;">Stock Negativo</span><strong class="mono text-coral">${g.neg.length}</strong></div>
+          <div class="mini-stat"><span class="text-amber" style="font-weight:700;">Stock Bajo</span><strong class="mono text-amber">${g.low.length}</strong></div>
+          <div class="mini-stat"><span class="text-cobalt" style="font-weight:700;">Sin Rotación</span><strong class="mono text-cobalt">${g.sinRot.length}</strong></div>
+          <div class="mini-stat"><span class="text-muted" style="font-weight:700;">Inactivos</span><strong class="mono">${g.inact.length}</strong></div>
+        `;
+
+        const sections = [
+          {
+            key: "STOCK_NEGATIVO", title: "1. Stock Negativo Permitido (Reposición Urgente)", badge: "badge--coral",
+            items: g.neg, isNeg: true,
+            renderRow: p => `
+              <div class="alert-row" data-stock-neg-active="true">
+                <div><strong>${p.nombre}</strong> <span class="mono text-muted">(${p.codigos[0].valor})</span></div>
+                <div style="display:flex; align-items:center; gap:0.5rem;">
+                  <span class="badge badge--coral mono">Stock: ${p.stock} u</span>
+                  <span class="text-muted" style="font-size:0.74rem;">Vendido bajo 0 en mostrador</span>
+                </div>
+              </div>`
+          },
+          {
+            key: "STOCK_BAJO", title: "2. Stock Bajo / Punto de Pedido", badge: "badge--amber",
+            items: g.low, isNeg: false,
+            renderRow: p => `
+              <div class="alert-row">
+                <div><strong>${p.nombre}</strong> <span class="mono text-muted">(${p.codigos[0].valor})</span></div>
+                <span class="badge badge--amber mono">Stock: ${p.stock} / Mín: ${p.min}</span>
+              </div>`
+          },
+          {
+            key: "SIN_ROTACION", title: "3. Productos SIN_ROTACION (Visibles en FTS5)", badge: "badge--cobalt",
+            items: g.sinRot, isNeg: false,
+            renderRow: p => `
+              <div class="alert-row">
+                <div>
+                  <strong>${p.nombre}</strong> <span class="mono text-muted">(${p.codigos[0].valor})</span>
+                  <div class="text-muted" style="font-size:0.73rem;">${p.diasSinVenta} días sin ventas · Indexado en productos_fts</div>
+                </div>
+                <div style="display:flex; gap:0.4rem;">
+                  <button type="button" class="btn btn--sm" data-mark-inactive="${p.id}">Marcar Inactivo</button>
+                </div>
+              </div>`
+          },
+          {
+            key: "INACTIVO", title: "4. Productos INACTIVO (Excluidos de Mostrador)", badge: "",
+            items: g.inact, isNeg: false,
+            renderRow: p => `
+              <div class="alert-row">
+                <div>
+                  <strong>${p.nombre}</strong> <span class="mono text-muted">(${p.codigos[0].valor})</span>
+                  <div class="text-muted" style="font-size:0.73rem;">${p.diasSinVenta} días sin movimiento · Oculto en POS</div>
+                </div>
+                <button type="button" class="btn btn--sm btn--emerald" data-reactivate="${p.id}">Reactivar</button>
+              </div>`
+          }
+        ].filter(s => state.alertFilter === "TODAS" || state.alertFilter === s.key);
+
+        document.getElementById("alerts-accordions").innerHTML = sections.map((sec, idx) => `
+          <details class="alert-acc" name="admin-alertas" ${idx === 0 ? "open" : ""}>
+            <summary>
+              <span>${sec.title}</span>
+              <span class="badge ${sec.badge} mono">${sec.items.length} ítems ▾</span>
+            </summary>
+            <div class="alert-rows">
+              ${sec.items.length === 0
+                ? `<div class="alert-row text-muted">Sin alertas en esta categoría.</div>`
+                : sec.items.map(sec.renderRow).join("")
+              }
+            </div>
+          </details>
+        `).join("");
+      }
+
+      function evaluateStates() {
+        let count = 0;
+        for (const p of state.products) {
+          if (p.estado === "ACTIVO" && p.diasSinVenta >= state.config.diasInactivo) {
+            p.estado = "INACTIVO";
+            count++;
+          } else if (p.estado === "ACTIVO" && p.diasSinVenta >= state.config.diasSinRotacion) {
+            p.estado = "SIN_ROTACION";
+            count++;
+          }
+        }
+        document.getElementById("alert-latency").textContent = "INV-PERF-01 · Consulta: 1.2 ms";
+        withVT(() => { renderAlertas(); renderCodigos(); });
+        toast(count > 0 ? `Evaluación completada: ${count} productos transicionados.` : "Sin nuevas transiciones pendientes.", count > 0 ? "amber" : "emerald");
+      }
+
+      /* ======================================================================
+         5. VISTA 3: BACKUPS 3-2-1 Y GFS
+         ====================================================================== */
+      function renderBackups() {
+        document.getElementById("bkp-tbody").innerHTML = state.backups.map(b => `
+          <tr>
+            <td class="mono">${b.fecha}</td>
+            <td><span class="badge mono">${b.origen}</span></td>
+            <td class="text-right mono">${b.mb}</td>
+            <td class="text-right mono">${b.ventas.toLocaleString("es-AR")}</td>
+            <td><span class="badge badge--emerald mono">${b.integridad}</span></td>
+            <td class="mono text-muted" style="font-size:0.73rem;">${b.externo}</td>
+            <td><span class="badge ${b.gfs === "MENSUAL" ? "badge--cobalt" : b.gfs === "SEMANAL" ? "badge--amber" : ""} mono">${b.gfs}</span></td>
+            <td class="text-right"><button type="button" class="btn btn--sm" data-inspect-bkp="${b.id}">Inspeccionar</button></td>
+          </tr>
+        `).join("");
+      }
+
+      function runBackupPipeline() {
+        if (state.backupRunning) {
+          toast("409 Conflict: ya existe un backup 3-2-1 en ejecución.", "coral");
+          return;
+        }
+        state.backupRunning = true;
+        const steps = document.querySelectorAll("#bkp-pipeline .pipe-step");
+        steps.forEach(s => { s.removeAttribute("data-state"); s.querySelector(".pipe-ms").textContent = "…"; });
+        const times = ["4 ms", "38 ms", "19 ms", "6 ms", "2 ms", "44 ms"];
+
+        let i = 0;
+        const next = () => {
+          if (i > 0) {
+            steps[i - 1].setAttribute("data-state", "ok");
+            steps[i - 1].querySelector(".pipe-ms").textContent = `✓ ${times[i - 1]}`;
+          }
+          if (i < steps.length) {
+            steps[i].setAttribute("data-state", "running");
+            i++;
+            setTimeout(next, 320);
+          } else {
+            state.backupRunning = false;
+            const hhmm = nowHHMM();
+            const prevVentas = state.backups[0]?.ventas || 14820;
+            const newBkp = {
+              id: `BKP-20261218-${hhmm.replace(":", "")}`,
+              fecha: `18/12/2026 ${hhmm}`,
+              origen: "MANUAL_UI",
+              mb: "18,5 MB",
+              ventas: prevVentas + 3,
+              integridad: "OK",
+              externo: "E:\\backups-erp",
+              gfs: "DIARIO",
+              sha256: `${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`.padEnd(64, "a").slice(0, 64)
+            };
+            state.backups.unshift(newBkp);
+            withVT(renderBackups);
+            toast(`Backup ${newBkp.id} completado e íntegro (113 ms).`, "emerald");
+          }
+        };
+        next();
+      }
+
+      /* ======================================================================
+         6. VISTA 4: CÓDIGOS DE CATÁLOGO Y BÚSQUEDA FTS5
+         ====================================================================== */
+      function renderCodigos() {
+        const q = normalizeFTS(state.ftsQuery);
+        let list = state.products;
+        if (q) {
+          const exact = list.filter(p => p.codigos.some(c => normalizeFTS(c.valor) === q));
+          if (exact.length > 0) {
+            list = exact;
+          } else {
+            list = list.filter(p => {
+              const hay = normalizeFTS(`${p.nombre} ${p.rubro} ${p.codigos.map(c => c.valor).join(" ")}`);
+              return q.split(/\s+/).every(t => hay.includes(t));
+            });
+          }
+        }
+        document.getElementById("fts-meta").textContent = `${list.length} de ${state.products.length} productos · FTS5`;
+
+        const tbody = document.getElementById("codes-tbody");
+        if (list.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-muted" style="text-align:center; padding:1.4rem;">Sin coincidencias en productos_fts.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = list.map(p => {
+          const stCls = p.estado === "ACTIVO" ? "badge--emerald" : p.estado === "SIN_ROTACION" ? "badge--amber" : "";
+          return `
+            <tr>
+              <td>
+                <strong>${p.nombre}</strong>
+                <div class="mono text-muted" style="font-size:0.7rem;">${p.rubro}</div>
+              </td>
+              <td><span class="badge ${stCls} mono">${p.estado}</span></td>
+              <td>
+                <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                  ${p.codigos.map(c => `
+                    <span class="badge ${c.principal ? "badge--cobalt" : ""} mono">
+                      ${c.tipo}: ${c.valor}
+                      ${c.principal ? "" : `<button type="button" class="btn--ghost text-coral" style="border:none; padding:0 0.15rem; font-weight:800;" data-del-code="${p.id}:${c.id}" aria-label="Eliminar código ${c.valor}">×</button>`}
+                    </span>
+                  `).join("")}
+                </div>
+              </td>
+              <td class="text-right mono ${p.stock < 0 ? "text-coral" : ""}">${p.stock} u</td>
+              <td class="text-right mono"><strong>${formatARS(p.precioCentavos)}</strong></td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      /* ======================================================================
+         7. VISTA 5: SISTEMA, RBAC E INVARIANTES
+         ====================================================================== */
+      function renderSistema() {
+        const invs = [
+          { code: "INV-DB-01", desc: "SQLite WAL + synchronous=FULL + foreign_keys=ON + FTS5 verificados fail-fast.", st: "VERIFICADO" },
+          { code: "INV-DB-02", desc: "Escritor único serializado (BEGIN IMMEDIATE) separado del pool lectura (query_only=ON).", st: "VERIFICADO" },
+          { code: "INV-DB-03", desc: "idempotency_key (UNIQUE) obligatorio en ventas, devoluciones, CC y compras.", st: "VERIFICADO" },
+          { code: "INV-MONEY-01/02", desc: "Cero f32/f64 en dinero, tasas o stock; redondeo Half-Up (MidpointAwayFromZero).", st: "VERIFICADO" },
+          { code: "INV-PERF-01", desc: "Desnormalización transaccional atómica para consultas de alertas en < 5 ms.", st: "1.4 ms OK" },
+          { code: "INV-SEC-01", desc: "RBAC, topes de descuento y expiración de sesión validados en backend (Argon2id).", st: "ACTIVO" }
+        ];
+        document.getElementById("invariants-grid").innerHTML = invs.map(v => `
+          <article class="inv-card">
+            <div class="row-between">
+              <strong class="mono text-cobalt">${v.code}</strong>
+              <span class="badge badge--emerald mono">${v.st}</span>
+            </div>
+            <p class="text-muted" style="font-size:0.76rem;">${v.desc}</p>
+            <span class="mono text-emerald" style="font-size:0.7rem;">✓ Compuerta Unchained OK</span>
+          </article>
+        `).join("");
+
+        document.getElementById("sessions-tbody").innerHTML = state.sessions.map(s => `
+          <tr>
+            <td class="mono"><strong>${s.user}</strong></td>
+            <td><span class="badge ${s.role === "ADMIN" ? "badge--cobalt" : ""} mono">${s.role}</span></td>
+            <td class="mono">${s.topeDesc}</td>
+            <td class="mono text-muted" style="font-size:0.73rem;">${s.cookie}</td>
+            <td><span class="badge ${s.active ? "badge--emerald" : "badge--coral"} mono">${s.active ? "ACTIVA" : "REVOCADA"}</span></td>
+            <td class="text-right">
+              <button type="button" class="btn btn--sm btn--coral" data-revoke-ses="${s.id}" ${!s.active || s.role === "ADMIN" ? "disabled" : ""}>Revocar Sesión</button>
+            </td>
+          </tr>
+        `).join("");
+
+        const envs = [
+          ["ERP_DB_PATH", "./data/erp-mini.db", "Ruta al archivo SQLite principal"],
+          ["ERP_BIND_ADDR", "0.0.0.0:3000", "Dirección y puerto HTTP LAN"],
+          ["ERP_BUSY_TIMEOUT_MS", "5000", "Timeout de espera del escritor único (ms)"],
+          ["ERP_SESSION_TTL_HOURS", "12", "Duración de sesiones en servidor"],
+          ["ERP_HID_MAX_INTERVAL_MS", "65", "Umbral entre teclas para lector USB HID"],
+          ["ERP_BACKUP_DIR", "./data/backups", "Directorio local de backups 3-2-1"],
+          ["ERP_BACKUP_EXTERNAL_DIR", "E:\\backups-erp", "Copia externa USB / sincronizada"],
+          ["ERP_BACKUP_SCHEDULE_HOUR", "3", "Hora UTC diaria de backup automático"]
+        ];
+        document.getElementById("env-tbody").innerHTML = envs.map(([k, v, d]) => `
+          <tr>
+            <td class="mono text-cobalt"><strong>${k}</strong></td>
+            <td class="mono">${v}</td>
+            <td class="text-muted">${d}</td>
+          </tr>
+        `).join("");
+      }
+
+      /* ======================================================================
+         8. NAVEGACIÓN, MODALES Y EVENTOS
+         ====================================================================== */
+      const VIEW_META = {
+        panel:   { bc: "ADMIN / PANEL GERENCIAL", route: () => `GET /admin/panel?periodo=${state.period}` },
+        alertas: { bc: "ADMIN / ALERTAS < 5 MS", route: () => "GET /admin/alertas" },
+        backups: { bc: "ADMIN / BACKUPS 3-2-1 & GFS", route: () => "GET /admin/backups" },
+        codigos: { bc: "ADMIN / CÓDIGOS & FTS5", route: () => "GET /admin/codigos" },
+        sistema: { bc: "ADMIN / SISTEMA & RBAC", route: () => "GET /admin/sistema" }
+      };
+
+      function switchView(v) {
+        state.view = v;
+        withVT(() => {
+          ["panel", "alertas", "backups", "codigos", "sistema"].forEach(id => {
+            document.getElementById(`view-${id}`).classList.toggle("hidden", id !== v);
+          });
+          document.querySelectorAll(".sb-nav-btn[data-view]").forEach(b => {
+            if (b.dataset.view === v) b.setAttribute("aria-current", "page");
+            else b.removeAttribute("aria-current");
+          });
+          document.getElementById("breadcrumb").textContent = VIEW_META[v].bc;
+          document.getElementById("http-route-pill").textContent = VIEW_META[v].route();
+        });
+      }
+
+      let pendingPinAction = null;
+      function askPin(reason, cb) {
+        pendingPinAction = cb;
+        document.getElementById("pin-msg").textContent = reason;
+        document.getElementById("pin-err").textContent = "";
+        const inp = document.getElementById("pin-input");
+        inp.value = "";
+        inp.setCustomValidity("");
+        document.getElementById("dlg-pin").showModal();
+        inp.focus();
+      }
+
+      document.addEventListener("click", e => {
+        const nav = e.target.closest(".sb-nav-btn[data-view]");
+        if (nav) { switchView(nav.dataset.view); return; }
+
+        const op = e.target.closest(".sb-nav-btn[data-op-route]");
+        if (op) {
+          document.getElementById("dlg-op-body").innerHTML = `
+            <div class="badge badge--cobalt mono">GET ${op.dataset.opRoute}</div>
+            <p style="font-size:0.82rem;"><strong>${op.dataset.opName}:</strong> ${op.dataset.opInfo}</p>
+            <p class="text-muted" style="font-size:0.75rem;">En el monolito Rust/Axum, esta ruta renderiza su plantilla MiniJinja dedicada con RBAC validado en servidor.</p>
+            <div class="row-between" style="justify-content:flex-end;">
+              <button type="button" class="btn btn--sm btn--cobalt" data-close-dlg="dlg-op">Cerrar</button>
+            </div>
+          `;
+          document.getElementById("dlg-op").showModal();
+          return;
+        }
+
+        const pBtn = e.target.closest(".seg-btn[data-period]");
+        if (pBtn) {
+          document.querySelectorAll(".seg-btn[data-period]").forEach(b => b.setAttribute("aria-pressed", "false"));
+          pBtn.setAttribute("aria-pressed", "true");
+          state.period = pBtn.dataset.period;
+          document.getElementById("http-route-pill").textContent = VIEW_META.panel.route();
+          withVT(renderPanel);
+          return;
+        }
+
+        const afBtn = e.target.closest(".seg-btn[data-af]");
+        if (afBtn) {
+          document.querySelectorAll(".seg-btn[data-af]").forEach(b => b.setAttribute("aria-pressed", "false"));
+          afBtn.setAttribute("aria-pressed", "true");
+          state.alertFilter = afBtn.dataset.af;
+          withVT(renderAlertas);
+          return;
+        }
+
+        const reactBtn = e.target.closest("[data-reactivate]");
+        if (reactBtn) {
+          const p = state.products.find(x => x.id === Number(reactBtn.dataset.reactivate));
+          if (p) {
+            p.estado = "ACTIVO"; p.diasSinVenta = 0;
+            withVT(() => { renderAlertas(); renderCodigos(); });
+            toast(`Producto "${p.nombre}" reactivado a ACTIVO.`, "emerald");
+          }
+          return;
+        }
+
+        const inactBtn = e.target.closest("[data-mark-inactive]");
+        if (inactBtn) {
+          const p = state.products.find(x => x.id === Number(inactBtn.dataset.markInactive));
+          if (p) {
+            p.estado = "INACTIVO";
+            withVT(() => { renderAlertas(); renderCodigos(); });
+            toast(`Producto "${p.nombre}" marcado INACTIVO.`, "amber");
+          }
+          return;
+        }
+
+        const inspBkp = e.target.closest("[data-inspect-bkp]");
+        if (inspBkp) {
+          const b = state.backups.find(x => x.id === inspBkp.dataset.inspectBkp);
+          if (b) {
+            document.getElementById("dlg-bkp-body").innerHTML = `
+              <div class="mono" style="font-size:0.76rem; display:flex; flex-direction:column; gap:0.35rem;">
+                <div><strong>ID:</strong> ${b.id} (${b.origen})</div>
+                <div><strong>Fecha:</strong> ${b.fecha} · <strong>GFS:</strong> ${b.gfs}</div>
+                <div><strong>Ventas verificadas:</strong> ${b.ventas.toLocaleString("es-AR")} (no decreciente ✓)</div>
+                <div><strong>PRAGMA integrity_check:</strong> ok · <strong>foreign_key_check:</strong> 0 violaciones</div>
+                <div style="word-break:break-all;"><strong>SHA-256:</strong> ${b.sha256}</div>
+              </div>
+              <div class="row-between" style="justify-content:flex-end;">
+                <button type="button" class="btn btn--sm btn--cobalt" data-close-dlg="dlg-bkp-inspect">Cerrar</button>
+              </div>
+            `;
+            document.getElementById("dlg-bkp-inspect").showModal();
+          }
+          return;
+        }
+
+        const delCode = e.target.closest("[data-del-code]");
+        if (delCode) {
+          const [pid, cid] = delCode.dataset.delCode.split(":").map(Number);
+          const p = state.products.find(x => x.id === pid);
+          if (p) {
+            p.codigos = p.codigos.filter(c => c.id !== cid);
+            renderCodigos();
+            toast("Código secundario eliminado (DELETE /admin/productos/codigos).", "amber");
+          }
+          return;
+        }
+
+        const revBtn = e.target.closest("[data-revoke-ses]");
+        if (revBtn) {
+          const s = state.sessions.find(x => x.id === revBtn.dataset.revokeSes);
+          if (s) {
+            askPin(`Revocar la sesión activa de "${s.user}" (${s.role}) requiere PIN Supervisor.`, () => {
+              s.active = false;
+              renderSistema();
+              toast(`Sesión de ${s.user} revocada en servidor.`, "coral");
+            });
+          }
+          return;
+        }
+
+        const closeBtn = e.target.closest("[data-close-dlg]");
+        if (closeBtn) { document.getElementById(closeBtn.dataset.closeDlg).close(); }
+      });
+
+      document.getElementById("btn-collapse").addEventListener("click", () => {
+        const sh = document.getElementById("app-shell");
+        sh.setAttribute("data-collapsed", String(sh.getAttribute("data-collapsed") !== "true"));
+      });
+
+      document.getElementById("btn-theme").addEventListener("click", e => {
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const next = isLight ? "dark" : "light";
+        withVT(() => {
+          document.documentElement.setAttribute("data-theme", next);
+          e.target.innerHTML = `${next === "light" ? "Papel Técnico" : "Plano Nocturno"} <kbd>T</kbd>`;
+        });
+      });
+
+      document.getElementById("btn-eval-alertas").addEventListener("click", evaluateStates);
+      document.getElementById("btn-run-bkp").addEventListener("click", runBackupPipeline);
+      document.getElementById("btn-sim-409").addEventListener("click", () => {
+        toast("409 Conflict: ejecución concurrente de backup rechazada por lock idempotente.", "coral");
+      });
+
+      document.getElementById("btn-open-umbrales").addEventListener("click", () => {
+        document.getElementById("u-sinrot").value = state.config.diasSinRotacion;
+        document.getElementById("u-inact").value = state.config.diasInactivo;
+        document.getElementById("u-stockmin").value = state.config.stockMinGlobal;
+        document.getElementById("u-tol").value = state.config.toleranciaArqueoPesos;
+        document.getElementById("dlg-umbrales").showModal();
+      });
+
+      document.getElementById("form-umbrales").addEventListener("submit", e => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+        state.config.diasSinRotacion = Number(document.getElementById("u-sinrot").value);
+        state.config.diasInactivo = Number(document.getElementById("u-inact").value);
+        state.config.stockMinGlobal = Number(document.getElementById("u-stockmin").value);
+        state.config.toleranciaArqueoPesos = Number(document.getElementById("u-tol").value);
+        document.getElementById("dlg-umbrales").close();
+        renderAlertas();
+        toast("Umbrales guardados en config_comercio.", "emerald");
+      });
+
+      // Alta de Código de Producto con 422 EAN-13 y 409 Conflict
+      document.getElementById("btn-open-code-dlg").addEventListener("click", () => {
+        const sel = document.getElementById("c-prod");
+        sel.innerHTML = state.products.map(p => `<option value="${p.id}">${p.codigos[0].valor} · ${p.nombre}</option>`).join("");
+        document.getElementById("c-val").value = "";
+        const err = document.getElementById("code-http-err");
+        err.classList.add("hidden");
+        err.setAttribute("data-http-err", "false");
+        document.getElementById("dlg-code").showModal();
+      });
+
+      document.getElementById("form-code").addEventListener("submit", e => {
+        e.preventDefault();
+        const prodId = Number(document.getElementById("c-prod").value);
+        const tipo = document.getElementById("c-tipo").value;
+        const valEl = document.getElementById("c-val");
+        let val = valEl.value.trim();
+        if (tipo === "SKU") val = val.toUpperCase();
+
+        const err = document.getElementById("code-http-err");
+        const setErr = msg => {
+          err.textContent = msg;
+          err.classList.remove("hidden");
+          err.setAttribute("data-http-err", "true");
+        };
+
+        if (tipo === "EAN-13" && !isValidEAN13(val)) {
+          setErr("422 Unprocessable Entity: EAN-13 inválido (debe tener 13 dígitos y dígito verificador correcto).");
+          valEl.setCustomValidity("EAN-13 inválido");
+          valEl.reportValidity();
+          return;
+        }
+        valEl.setCustomValidity("");
+
+        const owner = state.products.find(p => p.codigos.some(c => normalizeFTS(c.valor) === normalizeFTS(val)));
+        if (owner) {
+          setErr(`409 Conflict: El código "${val}" ya pertenece al producto "${owner.nombre}" (${owner.codigos[0].valor}).`);
+          return;
+        }
+
+        const target = state.products.find(p => p.id === prodId);
+        target.codigos.push({ id: Date.now(), tipo, valor: val, principal: false });
+        err.classList.add("hidden");
+        err.setAttribute("data-http-err", "false");
+        document.getElementById("dlg-code").close();
+        renderCodigos();
+        toast(`Código ${tipo} "${val}" asociado a ${target.nombre}.`, "emerald");
+      });
+
+      document.getElementById("c-val").addEventListener("input", e => {
+        e.target.setCustomValidity("");
+        const err = document.getElementById("code-http-err");
+        err.classList.add("hidden");
+        err.setAttribute("data-http-err", "false");
+      });
+
+      document.getElementById("fts-input").addEventListener("input", e => {
+        state.ftsQuery = e.target.value;
+        renderCodigos();
+      });
+
+      document.getElementById("form-pin").addEventListener("submit", e => {
+        e.preventDefault();
+        const inp = document.getElementById("pin-input");
+        if (inp.value !== "1234") {
+          document.getElementById("pin-err").textContent = "PIN incorrecto (demo Argon2id: 1234).";
+          inp.setCustomValidity("PIN inválido");
+          inp.reportValidity();
+          return;
+        }
+        inp.setCustomValidity("");
+        document.getElementById("dlg-pin").close();
+        if (pendingPinAction) { pendingPinAction(); pendingPinAction = null; }
+      });
+
+      document.getElementById("btn-check-health").addEventListener("click", () => {
+        const ms = (0.6 + Math.random() * 0.5).toFixed(1);
+        document.getElementById("health-ms").textContent = `${ms} ms`;
+        document.getElementById("pop-health-ms").textContent = `${ms} ms`;
+        toast(`GET /health → 200 OK · SQLite WAL verificado en ${ms} ms`, "emerald");
+      });
+
+      // Atajos globales de teclado
+      document.addEventListener("keydown", e => {
+        const tag = document.activeElement?.tagName;
+        const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+        if (e.altKey && e.key >= "1" && e.key <= "5") {
+          e.preventDefault();
+          const map = ["panel", "alertas", "backups", "codigos", "sistema"];
+          switchView(map[Number(e.key) - 1]);
+          return;
+        }
+        if (inField) return;
+        const k = e.key.toLowerCase();
+        if (k === "r" && state.view === "alertas") { e.preventDefault(); evaluateStates(); }
+        else if (k === "t") { e.preventDefault(); document.getElementById("btn-theme").click(); }
+        else if (e.key === "?") { e.preventDefault(); document.getElementById("pop-shortcuts").togglePopover(); }
+      });
+
+      // Render inicial
+      renderPanel();
+      renderAlertas();
+      renderBackups();
+      renderCodigos();
+      renderSistema();
+    })();
+  </script>
+</body>
+</html>

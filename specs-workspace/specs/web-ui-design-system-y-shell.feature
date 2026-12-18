@@ -6,7 +6,7 @@ Feature: Design System offline-first y App Shell de la Web UI
       Given un núcleo de persistencia iniciado sobre disco real
 
     Scenario: Un vendedor autenticado visualiza solo su módulo operativo y el cierre de sesión
-      Given un usuario autenticado con rol "vendedor"
+      Given un usuario autenticado con rol "cajero"
       When solicita la vista principal de su área web
       Then la respuesta HTML incluye el App Shell con enlace al módulo POS
       And la navegación del App Shell oculta enlaces administrativos
@@ -34,12 +34,12 @@ Feature: Design System offline-first y App Shell de la Web UI
       And establece la cookie de sesión HttpOnly
 
       Examples:
-        | rol      | destino      |
-        | admin    | /admin/panel |
-        | vendedor | /pos/panel   |
+        | rol    | destino      |
+        | admin  | /admin/panel |
+        | cajero | /caja/panel  |
 
     Scenario: El ingreso sin cabecera HTMX mantiene la respuesta JSON para clientes API
-      Given un operador registrado con rol "vendedor"
+      Given un operador registrado con rol "cajero"
       When envía las credenciales sin cabecera HTMX
       Then la respuesta devuelve estado exitoso con cuerpo JSON del operador autenticado
 

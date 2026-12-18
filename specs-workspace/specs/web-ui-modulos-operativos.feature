@@ -29,7 +29,7 @@ Feature: Rediseño operativo de la Web UI sobre el Design System
       Given un núcleo de persistencia iniciado sobre disco real
 
     Scenario: El Mostrador POS presenta diseño dividido en dos columnas
-      Given un usuario autenticado con rol "vendedor"
+      Given un usuario autenticado con rol "cajero"
       When solicita la vista de "Mostrador POS"
       Then la vista organiza el buscador en la columna principal del diseño dividido
       And ubica el resumen del Pedido POS en la columna secundaria

@@ -41,7 +41,7 @@ async fn setup_harness() -> Harness {
         .execute(move |conn| {
             conn.execute(
                 "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
-                 VALUES ('vendedor1', ?1, 'VENDEDOR', 1, 100)",
+                 VALUES ('vendedor1', ?1, 'CAJA', 1, 100)",
                 [&pass_hash],
             )?;
             conn.execute(
@@ -161,13 +161,13 @@ async fn flujo_mostrador_creacion_validaciones_y_ui_estatica() {
     assert_eq!(stock, 5000);
     assert_eq!(movs, 0);
 
-    // Escenario 2: rechazo por superar tope de descuento del vendedor
+    // Escenario 2: rechazo por superar tope de descuento de CAJA (500 bp)
     let (status_tope, _) = post_json(
         &h.app,
         "/pos/pedidos",
         &h.vend_cookie,
         json!({
-            "items": [{ "producto_id": h.prod_frac_id, "cantidad_mili": 1000, "descuento_bp": 200 }]
+            "items": [{ "producto_id": h.prod_frac_id, "cantidad_mili": 1000, "descuento_bp": 600 }]
         }),
     )
     .await;
@@ -306,7 +306,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
     let p = pedidos_repo::crear_pedido_con_ts(
         &h.db,
         h.vend_id,
-        Role::Vendedor,
+        Role::Caja,
         NuevoPedidoInput {
             items: vec![ItemPedidoInput {
                 producto_id: h.prod_frac_id,
@@ -436,7 +436,7 @@ async fn cobro_atomico_precio_congelado_idempotencia_y_pin_supervisor() {
     let p2 = pedidos_repo::crear_pedido_con_ts(
         &h.db,
         h.vend_id,
-        Role::Vendedor,
+        Role::Caja,
         NuevoPedidoInput {
             items: vec![ItemPedidoInput {
                 producto_id: h.prod_frac_id,
@@ -544,7 +544,7 @@ async fn cancelaciones_por_rol_y_abandono_10_min() {
     let p2 = pedidos_repo::crear_pedido_con_ts(
         &h.db,
         h.vend_id,
-        Role::Vendedor,
+        Role::Caja,
         NuevoPedidoInput {
             items: vec![ItemPedidoInput {
                 producto_id: h.prod_frac_id,
@@ -561,7 +561,7 @@ async fn cancelaciones_por_rol_y_abandono_10_min() {
         .await
         .unwrap();
 
-    // Vendedor dueño no puede cancelar si está EN_PROCESO
+    // Operador CAJA sin lock titular no puede cancelar si está EN_PROCESO (409 Conflict)
     let (r_vend_proc, _) = post_json(
         &h.app,
         &format!("/pos/pedidos/{p2_id}/cancelar"),
@@ -569,7 +569,7 @@ async fn cancelaciones_por_rol_y_abandono_10_min() {
         json!({}),
     )
     .await;
-    assert_eq!(r_vend_proc, StatusCode::FORBIDDEN);
+    assert_eq!(r_vend_proc, StatusCode::CONFLICT);
 
     // Otra terminal de caja no puede cancelar si bloqueo sigue vigente
     let (r_otra_caja, _) = post_json(
@@ -585,7 +585,7 @@ async fn cancelaciones_por_rol_y_abandono_10_min() {
     let p3 = pedidos_repo::crear_pedido_con_ts(
         &h.db,
         h.vend_id,
-        Role::Vendedor,
+        Role::Caja,
         NuevoPedidoInput {
             items: vec![ItemPedidoInput {
                 producto_id: h.prod_frac_id,

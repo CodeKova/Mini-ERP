@@ -268,14 +268,10 @@ mod tests {
         create_user(&db, "cajero1", "caja123", None, Role::Caja)
             .await
             .unwrap();
-        create_user(&db, "vend1", "vend123", None, Role::Vendedor)
-            .await
-            .unwrap();
 
         let app = build_router(AppState::new(db, config, TemplateEngine::new().unwrap()));
 
         let cookie_caja = login_cookie(&app, "cajero1", "caja123").await;
-        let cookie_vend = login_cookie(&app, "vend1", "vend123").await;
         let cookie_admin = login_cookie(&app, "admin", "admin123").await;
 
         for (uri, method) in [
@@ -283,7 +279,7 @@ mod tests {
             ("/admin/proveedores", "GET"),
             ("/admin/productos/1/comparador", "GET"),
         ] {
-            for c in [&cookie_caja, &cookie_vend] {
+            for c in [&cookie_caja] {
                 let res = app
                     .clone()
                     .oneshot(

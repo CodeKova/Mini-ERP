@@ -105,6 +105,5 @@ Feature: Dashboard gerencial, alertas en menos de 5 ms, estados de producto y ba
       Then el acceso administrativo es denegado por falta de permisos RBAC
 
       Examples:
-        | rol      |
-        | CAJA     |
-        | VENDEDOR |
+        | rol  |
+        | CAJA |
