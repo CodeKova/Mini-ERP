@@ -108,6 +108,7 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
         "Códigos" => "/admin/codigos",
         "Sistema" => "/admin/sistema",
         "Compras y Precios" => "/admin/compras",
+        "Proveedores" => "/admin/proveedores",
         "Mostrador POS" => "/pos/panel",
         "Panel de Caja" => "/caja/panel",
         "Cuentas Corrientes" => "/caja/cuentas-corrientes",
@@ -119,6 +120,40 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
     let cookie = world.session_cookie.clone().expect("session_cookie");
     let (status, _) = request_html(world, uri, Some(&cookie), false).await;
     assert_eq!(status, StatusCode::OK);
+}
+
+#[when("el administrador consulta el comparador HTMX del producto")]
+async fn when_admin_queries_htmx_comparador(world: &mut ErpWorld) {
+    let prod_id = world.producto_id.expect("producto_id");
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let uri = format!("/admin/productos/{prod_id}/comparador");
+    let (status, _) = request_html(world, &uri, Some(&cookie), true).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[then("el fragmento del comparador muestra la tabla Blueprint ordenada con Beta primero")]
+fn then_comparador_fragment_shows_beta_first(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("table-wrap"), "Falta .table-wrap en fragmento");
+    assert!(html.contains("tech-table"), "Falta .tech-table en fragmento");
+    assert!(
+        html.contains(r#"scope="col""#),
+        "Falta scope=\"col\" en fragmento"
+    );
+    assert!(html.contains("num"), "Falta clase .num en fragmento");
+    let pos_beta = html.find("Proveedor Beta").expect("falta Proveedor Beta");
+    let pos_alfa = html.find("Proveedor Alfa").expect("falta Proveedor Alfa");
+    assert!(
+        pos_beta < pos_alfa,
+        "Proveedor Beta debe aparecer antes que Proveedor Alfa"
+    );
+}
+
+#[when(expr = "intenta acceder a la vista administrativa {string}")]
+async fn when_attempts_admin_route(world: &mut ErpWorld, ruta: String) {
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    world.dash_rbac_statuses.clear();
+    request_html(world, &ruta, Some(&cookie), false).await;
 }
 
 #[then("la respuesta HTML incluye el App Shell con navegación gerencial completa:")]

@@ -5,12 +5,11 @@
 
 ## Active Increment
 
-1. **`ui-blueprint-compras-proveedores-remarcador`** (Tier 2 — depende de `ui-blueprint-consola-administrador`): migrar `/admin/compras`, `/admin/proveedores`, comparador por Costo Aterrizado y Remarcador Masivo/CSV a la gramática Blueprint Técnico.
+1. **`ui-blueprint-wcag-fallbacks-y-limpieza`** (Tier 1 — depende de `ui-blueprint-terminal-cajero` y `ui-blueprint-compras-proveedores-remarcador`): auditoría WCAG 2.2 AA en ambos temas, verificación de fallbacks declarativos `@supports not (...)` y cierre de deuda visual.
 
 ## Next Increment
 
-2. **`ui-blueprint-wcag-fallbacks-y-limpieza`** (Tier 1 — depende de `ui-blueprint-terminal-cajero` y `ui-blueprint-compras-proveedores-remarcador`): auditoría WCAG 2.2 AA en ambos temas, verificación de fallbacks declarativos `@supports not (...)` y cierre de deuda visual.
-3. **`admin-sistema-usuarios-caja-y-pin`** (Tier 3 — depende de `ui-blueprint-consola-administrador`): ampliación de `GET /admin/sistema` con CRUD de usuarios `CAJA` y rotación de PIN Supervisor desde la UI.
+2. **`admin-sistema-usuarios-caja-y-pin`** (Tier 3 — depende de `ui-blueprint-consola-administrador`): ampliación de `GET /admin/sistema` con CRUD de usuarios `CAJA` y rotación de PIN Supervisor desde la UI.
 
 ### Open Questions
 
@@ -18,7 +17,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `OQ-NEXT-01` | Alcance del CRUD de usuarios `CAJA` y de la rotación de PIN Supervisor desde `GET /admin/sistema`. | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Antes de iniciar `/spec-propose` de la ampliación de `/admin/sistema`. |
 | `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
-| `OQ-NEXT-03` | ¿El comparador por Costo Aterrizado y el Remarcador Masivo/CSV requieren vistas nuevas en `docs/design/blueprint-admin.html` o se derivan de la gramática existente? | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Antes de promover a `now`. |
+| `OQ-NEXT-03` | **Resuelto (2026-12-18):** El comparador por Costo Aterrizado y el Remarcador Masivo/CSV se derivan de la gramática Blueprint Técnico existente (`static/app.css`, `templates/components/macros.html`) sin agregar vistas nuevas en `docs/design/blueprint-admin.html` (`1A 2A 3A 4A 5A`). | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Cerrado en `spec-propose`. |
 | `OQ-NEXT-04` | Herramienta y procedimiento offline de auditoría WCAG 2.2 AA (automática vs. revisión manual) y umbral de aceptación en ambos temas. | `ui-blueprint-wcag-fallbacks-y-limpieza` | Tech Lead | Antes de promover a `now`. |
 
 ## Future Possibilities
@@ -56,3 +55,4 @@
 - [x] ui-blueprint-tokens-shell-y-login (archived 2026-12-18)
 - [x] ui-blueprint-terminal-cajero (archived 2026-12-18)
 - [x] ui-blueprint-consola-administrador (archived 2026-12-18)
+- [x] ui-blueprint-compras-proveedores-remarcador (archived 2026-12-18)

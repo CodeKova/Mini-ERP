@@ -195,9 +195,28 @@ async fn comparador_proveedores_handler(
     State(state): State<AppState>,
     RequireAdmin(_user): RequireAdmin,
     Path(producto_id): Path<i64>,
+    headers: HeaderMap,
 ) -> Response {
+    let is_htmx = headers
+        .get("HX-Request")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+
     match proveedores_repo::comparar_proveedores_por_producto(&state.db, producto_id).await {
-        Ok(items) => (StatusCode::OK, Json(items)).into_response(),
+        Ok(items) => {
+            if is_htmx {
+                match state
+                    .templates
+                    .render_admin_comparador_fragment(producto_id, &items)
+                {
+                    Ok(html) => Html(html).into_response(),
+                    Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            } else {
+                (StatusCode::OK, Json(items)).into_response()
+            }
+        }
         Err(e) => compras_error_to_response(e),
     }
 }

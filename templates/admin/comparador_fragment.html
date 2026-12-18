@@ -1,0 +1,39 @@
+{% from "components/macros.html" import badge %}
+<div class="comparador-result">
+  <h3 id="comparador-title" class="panel-subtitle">Comparativa por Costo Aterrizado — Producto #{{ producto_id }}</h3>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="comparador-title">
+    <table class="tech-table data-table data-table--compact">
+      <thead>
+        <tr>
+          <th scope="col">Proveedor</th>
+          <th scope="col">Comprobante</th>
+          <th scope="col" class="num">Costo Neto</th>
+          <th scope="col" class="num">Flete</th>
+          <th scope="col" class="num">IVA</th>
+          <th scope="col" class="num">Costo Aterrizado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>
+            {{ item.razon_social }}
+            {% if loop.first %}
+              {{ badge("Mejor costo", "emerald") }}
+            {% endif %}
+          </td>
+          <td class="mono">{{ item.tipo_comp }} {{ item.nro_comp }}</td>
+          <td class="num">{{ item.costo_neto_centavos | ars }}</td>
+          <td class="num">{{ item.flete_bp | pct_bp }}</td>
+          <td class="num">{{ item.iva_bp | pct_bp }}</td>
+          <td class="num"><strong>{{ item.costo_aterrizado_centavos | ars }}</strong></td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="empty-state">Sin compras registradas para comparar este producto.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

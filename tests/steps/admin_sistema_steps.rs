@@ -79,6 +79,8 @@ fn then_sensitive_action_uses_native_dialog(world: &mut ErpWorld, accion: String
         "ejecutar backup manual" => "dlg-ejecutar-backup",
         "reactivar producto sin rotación" => "dlg-reactivar-producto",
         "eliminar código asociado" => "dlg-eliminar-codigo",
+        "aplicar remarcación masiva" => "dlg-confirmar-remarcador",
+        "importar catálogo CSV" => "dlg-confirmar-csv",
         other => panic!("acción sensible desconocida: {other}"),
     };
     assert!(

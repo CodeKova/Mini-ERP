@@ -108,12 +108,12 @@
       const row = document.createElement("div");
       row.className = "compra-item-row";
       row.innerHTML =
-        `<label>Producto ID <input class="num" type="number" min="1" data-idx="${idx}" data-field="producto_id" value="${item.producto_id}"></label>` +
-        `<label>Bultos <input class="num" type="number" min="1" data-idx="${idx}" data-field="cantidad_bultos" value="${item.cantidad_bultos}"></label>` +
-        `<label>Unid/Bulto <input class="num" type="number" min="1" data-idx="${idx}" data-field="unidades_por_bulto" value="${item.unidades_por_bulto}"></label>` +
-        `<label>Costo Neto ($) <input class="num" type="text" inputmode="decimal" data-idx="${idx}" data-field="costo_neto_centavos" data-scale="2" value="${formatIntDecimal(item.costo_neto_centavos, 2)}"></label>` +
-        `<label>IVA (%) <input class="num" type="text" inputmode="decimal" data-idx="${idx}" data-field="iva_bp" data-scale="2" value="${formatIntDecimal(item.iva_bp, 2)}"></label>` +
-        `<label>Flete (%) <input class="num" type="text" inputmode="decimal" data-idx="${idx}" data-field="flete_bp" data-scale="2" value="${formatIntDecimal(item.flete_bp, 2)}"></label>`;
+        `<label>Producto ID <input class="ctrl num" type="number" min="1" data-idx="${idx}" data-field="producto_id" value="${item.producto_id}"></label>` +
+        `<label>Bultos <input class="ctrl num" type="number" min="1" data-idx="${idx}" data-field="cantidad_bultos" value="${item.cantidad_bultos}"></label>` +
+        `<label>Unid/Bulto <input class="ctrl num" type="number" min="1" data-idx="${idx}" data-field="unidades_por_bulto" value="${item.unidades_por_bulto}"></label>` +
+        `<label>Costo Neto ($) <input class="ctrl num" type="text" inputmode="decimal" data-idx="${idx}" data-field="costo_neto_centavos" data-scale="2" value="${formatIntDecimal(item.costo_neto_centavos, 2)}"></label>` +
+        `<label>IVA (%) <input class="ctrl num" type="text" inputmode="decimal" data-idx="${idx}" data-field="iva_bp" data-scale="2" value="${formatIntDecimal(item.iva_bp, 2)}"></label>` +
+        `<label>Flete (%) <input class="ctrl num" type="text" inputmode="decimal" data-idx="${idx}" data-field="flete_bp" data-scale="2" value="${formatIntDecimal(item.flete_bp, 2)}"></label>`;
       grid.appendChild(row);
     });
   }

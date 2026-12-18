@@ -1,29 +1,28 @@
 {% extends "base.html" %}
+{% from "components/macros.html" import badge %}
 {% block title %}Compras y Precios — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
-  <section class="panel">
-    <header class="page-header">
+  <section class="panel" aria-labelledby="compras-title">
+    <header class="panel-head page-header">
       <div>
-        <h1>Compras, Precios y Anulación</h1>
-        <p>Administrador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <h1 id="compras-title" class="panel-title">Compras, Precios y Anulación</h1>
+        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+      </div>
+      <div class="kbd-legend" aria-label="Atajos de teclado">
+        <span><kbd>F2</kbd> Comprobante</span>
+        <span><kbd>F8</kbd> Agregar Ítem</span>
+        <span><kbd>F9</kbd> Confirmar Factura</span>
+        <span><kbd>Esc</kbd> Cerrar diálogo</span>
       </div>
     </header>
 
-    <div class="card">
-      <div class="card-header-actions">
-        <h2>Nueva Factura de Compra</h2>
-        <div class="kbd-legend" aria-label="Atajos de teclado">
-          <span><kbd>F2</kbd> Comprobante</span>
-          <span><kbd>F8</kbd> Agregar Ítem</span>
-          <span><kbd>F9</kbd> Confirmar Factura</span>
-          <span><kbd>Esc</kbd> Cerrar diálogo</span>
-        </div>
-      </div>
+    <div class="panel-body">
+      <h2>Nueva Factura de Compra</h2>
       <form id="compra-factura-form" class="form-grid">
         <div class="field">
           <label for="compra-proveedor">Proveedor</label>
-          <select name="proveedor_id" id="compra-proveedor" required>
+          <select name="proveedor_id" id="compra-proveedor" class="ctrl" required>
             {% for p in proveedores %}
             <option value="{{ p.id }}">{{ p.razon_social }}</option>
             {% endfor %}
@@ -31,7 +30,7 @@
         </div>
         <div class="field">
           <label for="compra-tipo">Tipo</label>
-          <select name="tipo_comp" id="compra-tipo">
+          <select name="tipo_comp" id="compra-tipo" class="ctrl">
             <option value="A">A</option>
             <option value="B">B</option>
             <option value="C">C</option>
@@ -40,18 +39,18 @@
         </div>
         <div class="field">
           <label for="compra-nro">Número</label>
-          <input type="text" name="nro_comp" id="compra-nro" data-shortcut-f2 required>
+          <input class="ctrl mono" type="text" name="nro_comp" id="compra-nro" data-shortcut-f2 required>
         </div>
         <div class="field">
           <label for="compra-ganancia">Ganancia Encabezado (%)</label>
-          <input class="num" type="text" inputmode="decimal" name="ganancia_encabezado_pct" id="compra-ganancia" value="30,00" placeholder="Ej: 30,00">
+          <input class="ctrl num" type="text" inputmode="decimal" name="ganancia_encabezado_pct" id="compra-ganancia" value="30,00" placeholder="Ej: 30,00">
         </div>
         <div class="field">
           <label for="compra-percepciones">Percepciones ($)</label>
-          <input class="num" type="text" inputmode="decimal" name="percepciones_pesos" id="compra-percepciones" value="0,00" placeholder="Ej: 0,00">
+          <input class="ctrl num" type="text" inputmode="decimal" name="percepciones_pesos" id="compra-percepciones" value="0,00" placeholder="Ej: 0,00">
         </div>
 
-        <h3>Ítems (Bultos enteros)</h3>
+        <h3 class="panel-subtitle">Ítems (Bultos enteros)</h3>
         <div id="compra-items-grid"></div>
         <div class="actions-row">
           <button type="button" id="compra-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (F8)</button>
@@ -60,20 +59,20 @@
       </form>
     </div>
 
-    <div id="compra-feedback" class="alert" aria-live="polite"></div>
+    <div id="compra-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div class="card">
-      <h2>Últimas Facturas de Compra</h2>
-      <div class="table-wrap">
-        <table class="data-table data-table--compact">
+    <div class="panel-body">
+      <h2 id="tabla-compras-title">Últimas Facturas de Compra</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-compras-title">
+        <table class="tech-table data-table data-table--compact">
           <thead>
             <tr>
-              <th class="num">ID</th>
-              <th>Proveedor</th>
-              <th>Comprobante</th>
-              <th class="num">Total</th>
-              <th class="num">Saldo</th>
-              <th>Estado</th>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Proveedor</th>
+              <th scope="col">Comprobante</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col" class="num">Saldo</th>
+              <th scope="col">Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -86,11 +85,11 @@
               <td class="num">{{ f.saldo_pendiente_centavos | ars }}</td>
               <td>
                 {% if f.estado == "PAGADA" %}
-                  <span class="badge badge-success">{{ f.estado }}</span>
+                  <span class="badge badge-success badge--emerald">{{ f.estado }}</span>
                 {% elif f.estado == "ANULADA" %}
-                  <span class="badge badge-danger">{{ f.estado }}</span>
+                  <span class="badge badge-danger badge--coral">{{ f.estado }}</span>
                 {% else %}
-                  <span class="badge badge-warning">{{ f.estado }}</span>
+                  <span class="badge badge-warning badge--amber">{{ f.estado }}</span>
                 {% endif %}
               </td>
             </tr>

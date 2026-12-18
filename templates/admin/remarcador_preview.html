@@ -1,13 +1,13 @@
 <div class="preview-summary">
-  <p>Productos afectados: <strong>{{ preview.cantidad_productos }}</strong> (Porcentaje: <strong class="num">{{ preview.porcentaje_bp | pct_bp }}</strong>)</p>
-  <div class="table-wrap">
-    <table class="data-table data-table--compact">
+  <p id="remarcador-preview-title">Productos afectados: <strong class="num">{{ preview.cantidad_productos }}</strong> (Porcentaje: <strong class="num">{{ preview.porcentaje_bp | pct_bp }}</strong>)</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="remarcador-preview-title">
+    <table class="tech-table data-table data-table--compact">
       <thead>
         <tr>
-          <th>Producto</th>
-          <th class="num">Precio Actual</th>
-          <th class="num">Precio Nuevo</th>
-          <th class="num">Variación</th>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Precio Actual</th>
+          <th scope="col" class="num">Precio Nuevo</th>
+          <th scope="col" class="num">Variación</th>
         </tr>
       </thead>
       <tbody>
@@ -33,9 +33,9 @@
     <input type="hidden" name="idempotency_key" value="rem-{{ preview.porcentaje_bp }}-{{ preview.cantidad_productos }}">
     <div class="field">
       <label for="rem-motivo">Motivo de remarcación</label>
-      <input id="rem-motivo" type="text" name="motivo" required placeholder="Ej: Actualización lista proveedor">
+      <input id="rem-motivo" class="ctrl" type="text" name="motivo" required placeholder="Ej: Actualización lista proveedor">
     </div>
-    <button type="button" class="btn btn-primary" data-modal-open="modal-confirmar-remarcador">Aplicar Remarcación Masiva</button>
+    <button type="button" class="btn btn-primary" data-modal-open="dlg-confirmar-remarcador">Aplicar Remarcación Masiva</button>
   </form>
   {% endif %}
 </div>
