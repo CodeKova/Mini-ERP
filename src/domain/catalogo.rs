@@ -1,4 +1,7 @@
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
+use std::str::FromStr;
 use thiserror::Error;
 
 use crate::db::DbError;
@@ -61,10 +64,47 @@ pub struct ProductoConCodigos {
     pub nombre: String,
     pub precio_venta_centavos: i64,
     pub stock_mili: i64,
+    pub stock_minimo_mili: i64,
     pub unidad_medida: String,
     pub permite_fraccion: bool,
+    pub rubro_id: Option<i64>,
+    pub rubro_nombre: Option<String>,
+    pub marca_id: Option<i64>,
+    pub marca_nombre: Option<String>,
     pub activo: bool,
     pub codigos: Vec<CodigoProductoDetalle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CrearProductoRapidoInput {
+    pub nombre: String,
+    pub precio_venta_centavos: i64,
+    pub permite_fraccion: bool,
+    pub stock_mili: i64,
+    pub stock_minimo_mili: i64,
+    pub rubro_id: Option<i64>,
+    pub marca_id: Option<i64>,
+    pub activo: bool,
+    pub codigo_inicial: Option<NuevoCodigoInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActualizarProductoCatalogoInput {
+    pub nombre: String,
+    pub precio_venta_centavos: i64,
+    pub permite_fraccion: bool,
+    pub stock_mili: i64,
+    pub stock_minimo_mili: i64,
+    pub rubro_id: Option<i64>,
+    pub marca_id: Option<i64>,
+    pub activo: bool,
+    pub usuario_id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EditarCodigoInput {
+    pub codigo: String,
+    pub tipo: TipoCodigo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +171,8 @@ pub struct ProductoCategorias {
 pub enum CatalogoError {
     #[error("producto no encontrado o inactivo")]
     ProductoNoEncontrado,
+    #[error("datos de producto inválidos: {0}")]
+    ProductoInvalido(String),
     #[error("código no encontrado")]
     CodigoNoEncontrado,
     #[error("código inválido: {0}")]
@@ -217,6 +259,74 @@ pub fn normalizar_y_validar_codigo(codigo: &str, tipo: TipoCodigo) -> Result<Str
     Ok(norm)
 }
 
+fn normalizar_numero_humano(raw: &str) -> Result<Decimal, CatalogoError> {
+    let cleaned = raw.trim().trim_start_matches('$').trim();
+    if cleaned.is_empty() {
+        return Err(CatalogoError::ProductoInvalido(
+            "el valor numérico no puede estar vacío".to_string(),
+        ));
+    }
+
+    let last_dot = cleaned.rfind('.');
+    let last_comma = cleaned.rfind(',');
+    let normalized = match (last_dot, last_comma) {
+        (Some(d), Some(c)) if c > d => cleaned.replace('.', "").replace(',', "."),
+        (Some(_), Some(_)) => cleaned.replace(',', ""),
+        (None, Some(_)) => cleaned.replace(',', "."),
+        _ => cleaned.to_string(),
+    };
+
+    Decimal::from_str(&normalized)
+        .map_err(|_| CatalogoError::ProductoInvalido(format!("número inválido: '{raw}'")))
+}
+
+/// Parsea un precio humano en `$ ARS` (ej. `"1.500,50"` o `"1500.50"`) a centavos (`i64`) sin floats.
+pub fn parsear_precio_ars(raw: &str) -> Result<i64, CatalogoError> {
+    let dec = normalizar_numero_humano(raw)?;
+    if dec.is_sign_negative() {
+        return Err(CatalogoError::ProductoInvalido(
+            "el precio no puede ser negativo".to_string(),
+        ));
+    }
+    let scaled = dec
+        .checked_mul(Decimal::from(100_i64))
+        .ok_or_else(|| CatalogoError::ProductoInvalido("precio fuera de rango".to_string()))?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    scaled
+        .to_i64()
+        .ok_or_else(|| CatalogoError::ProductoInvalido("precio fuera de rango".to_string()))
+}
+
+/// Parsea la modalidad de venta humana (`"UN"` vs `"Por peso g"` / `"KG"` / `"g"`).
+pub fn parsear_modalidad_catalogo(raw: &str) -> Result<bool, CatalogoError> {
+    match raw.trim().to_ascii_uppercase().as_str() {
+        "UN" | "UNIDAD" | "POR UNIDAD" | "POR UNIDAD (UN)" | "FALSE" | "0" => Ok(false),
+        "KG" | "G" | "GR" | "GRAMOS" | "FRACCION" | "POR PESO" | "POR PESO G"
+        | "POR PESO (G)" | "TRUE" | "1" => Ok(true),
+        other => Err(CatalogoError::ProductoInvalido(format!(
+            "modalidad inválida: '{other}'"
+        ))),
+    }
+}
+
+/// Parsea una cantidad de stock humano según modalidad (`UN` -> `* 1000`, `Por peso g` -> `1:1`) sin floats.
+pub fn parsear_stock_humano(raw: &str, permite_fraccion: bool) -> Result<i64, CatalogoError> {
+    let dec = normalizar_numero_humano(raw)?;
+    if dec.is_sign_negative() {
+        return Err(CatalogoError::ProductoInvalido(
+            "el stock no puede ser negativo".to_string(),
+        ));
+    }
+    let factor = if permite_fraccion { 1_i64 } else { 1000_i64 };
+    let scaled = dec
+        .checked_mul(Decimal::from(factor))
+        .ok_or_else(|| CatalogoError::ProductoInvalido("stock fuera de rango".to_string()))?
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero);
+    scaled
+        .to_i64()
+        .ok_or_else(|| CatalogoError::ProductoInvalido("stock fuera de rango".to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +365,28 @@ mod tests {
         assert!(matches!(
             normalizar_y_validar_codigo(&"A".repeat(65), TipoCodigo::Otro),
             Err(CatalogoError::CodigoInvalido(_))
+        ));
+    }
+
+    #[test]
+    fn parseo_precio_modalidad_y_stock_humano_sin_floats() {
+        assert_eq!(parsear_precio_ars("4000,00").unwrap(), 400_000);
+        assert_eq!(parsear_precio_ars("$ 1.500,50").unwrap(), 150_050);
+        assert_eq!(parsear_precio_ars("250.50").unwrap(), 25_050);
+        assert!(matches!(
+            parsear_precio_ars("-10,00"),
+            Err(CatalogoError::ProductoInvalido(_))
+        ));
+
+        assert!(!parsear_modalidad_catalogo("UN").unwrap());
+        assert!(parsear_modalidad_catalogo("Por peso g").unwrap());
+        assert!(parsear_modalidad_catalogo("KG").unwrap());
+
+        assert_eq!(parsear_stock_humano("25", false).unwrap(), 25_000);
+        assert_eq!(parsear_stock_humano("1500", true).unwrap(), 1_500);
+        assert!(matches!(
+            parsear_stock_humano("-1", false),
+            Err(CatalogoError::ProductoInvalido(_))
         ));
     }
 }

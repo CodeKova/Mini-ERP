@@ -1,3 +1,4 @@
+pub mod admin_catalogo_steps;
 pub mod admin_sistema_steps;
 pub mod api_ingesta_steps;
 pub mod mcp_ingesta_steps;

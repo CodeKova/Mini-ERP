@@ -1,0 +1,89 @@
+<tr id="producto-row-{{ p.id }}">
+  <td class="num">#{{ p.id }}</td>
+  <th scope="row">
+    <div><strong>{{ p.nombre }}</strong></div>
+    <div class="text-muted">
+      <small>{% if p.rubro_nombre %}{{ p.rubro_nombre }}{% else %}Sin rubro{% endif %} · {% if p.marca_nombre %}{{ p.marca_nombre }}{% else %}Sin marca{% endif %}</small>
+    </div>
+  </th>
+  <td class="num">{{ p.precio_venta_centavos | ars }}</td>
+  <td>
+    {% if p.permite_fraccion %}
+      <span class="badge badge--cobalt">Por peso g</span>
+    {% else %}
+      <span class="badge">UN</span>
+    {% endif %}
+  </td>
+  <td class="num">{{ p.stock_mili | cantidad_humana(p.permite_fraccion) }}</td>
+  <td>
+    {% if p.activo %}
+      <span class="badge badge--emerald">Activo</span>
+    {% else %}
+      <span class="badge badge--coral">Inactivo</span>
+    {% endif %}
+  </td>
+  <td>
+    {% if p.codigos %}
+      <ul class="codigo-list">
+        {% for c in p.codigos %}
+        <li>
+          <span class="mono num">{{ c.codigo }}</span>
+          <span class="badge">{{ c.tipo }}</span>
+          <button type="button"
+                  class="btn btn--sm btn-secondary"
+                  data-modal-open="dlg-editar-codigo"
+                  data-action-url="/admin/productos/{{ p.id }}/codigos/{{ c.id }}/editar"
+                  data-row-target="#producto-row-{{ p.id }}"
+                  data-codigo="{{ c.codigo }}"
+                  data-tipo="{{ c.tipo }}"
+                  data-target-label="{{ c.codigo }} de {{ p.nombre }}">
+            Editar
+          </button>
+          <button type="button"
+                  class="btn btn--sm btn-danger btn-touch"
+                  data-modal-open="dlg-eliminar-codigo"
+                  data-action-url="/admin/productos/{{ p.id }}/codigos/{{ c.id }}/eliminar"
+                  data-row-target="#producto-row-{{ p.id }}"
+                  data-target-label="{{ c.codigo }} ({{ c.tipo }}) de {{ p.nombre }}">
+            Eliminar
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <span class="empty-state">Sin códigos</span>
+    {% endif %}
+    <form method="post"
+          action="/admin/productos/{{ p.id }}/codigos"
+          hx-post="/admin/productos/{{ p.id }}/codigos"
+          hx-target="#producto-row-{{ p.id }}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="find button[type='submit']"
+          class="form-grid">
+      <input type="text" name="codigo" placeholder="Nuevo código" maxlength="64" required aria-label="Nuevo código para {{ p.nombre }}">
+      <select name="tipo" aria-label="Tipo de código">
+        <option value="SKU">SKU</option>
+        <option value="EAN13">EAN13</option>
+        <option value="OTRO">OTRO</option>
+      </select>
+      <button type="submit" class="btn btn-primary btn--sm btn-touch">Asociar</button>
+    </form>
+  </td>
+  <td>
+    <button type="button"
+            class="btn btn--sm btn-secondary btn-touch"
+            data-modal-open="dlg-editar-producto"
+            data-action-url="/admin/productos/{{ p.id }}/actualizar"
+            data-row-target="#producto-row-{{ p.id }}"
+            data-prod-nombre="{{ p.nombre }}"
+            data-prod-precio="{{ p.precio_venta_centavos | ars_input }}"
+            data-prod-modalidad="{% if p.permite_fraccion %}Por peso g{% else %}UN{% endif %}"
+            data-prod-stock="{{ p.stock_mili | cantidad_input(p.permite_fraccion) }}"
+            data-prod-stock-min="{{ p.stock_minimo_mili | cantidad_input(p.permite_fraccion) }}"
+            data-prod-rubro-id="{% if p.rubro_id %}{{ p.rubro_id }}{% endif %}"
+            data-prod-marca-id="{% if p.marca_id %}{{ p.marca_id }}{% endif %}"
+            data-prod-activo="{% if p.activo %}true{% else %}false{% endif %}">
+      Editar producto
+    </button>
+  </td>
+</tr>

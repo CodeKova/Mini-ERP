@@ -39,6 +39,26 @@ fn es_fraccion_verdadero(val: Option<&minijinja::Value>) -> bool {
     }
 }
 
+pub fn formatear_centavos_input(centavos: i64) -> String {
+    let sign = if centavos < 0 { "-" } else { "" };
+    let abs = centavos.unsigned_abs();
+    let ent = abs / 100;
+    let dec = abs % 100;
+    format!("{sign}{ent},{dec:02}")
+}
+
+pub fn formatear_cantidad_input(mili: i64, permite_fraccion: bool) -> String {
+    if permite_fraccion {
+        mili.to_string()
+    } else if mili % 1000 == 0 {
+        (mili / 1000).to_string()
+    } else {
+        let sign = if mili < 0 { "-" } else { "" };
+        let abs = mili.unsigned_abs();
+        format!("{sign}{},{:03}", abs / 1000, abs % 1000)
+    }
+}
+
 pub fn formatear_cantidad_humana(mili: i64, permite_fraccion: bool) -> String {
     if permite_fraccion {
         let signo = if mili < 0 { "-" } else { "" };
@@ -56,12 +76,19 @@ impl TemplateEngine {
     pub fn new() -> Result<Self, minijinja::Error> {
         let mut env = Environment::new();
         env.add_filter("ars", |v: i64| formatear_centavos_ars(Centavos(v)));
+        env.add_filter("ars_input", |v: i64| formatear_centavos_input(v));
         env.add_filter("pct_bp", |v: i64| formatear_bp_ar(BasisPoints(v)));
         env.add_filter("mili", |v: i64| formatear_mili_ar(MiliUnidades(v)));
         env.add_filter(
             "cantidad_humana",
             |v: i64, permite_fraccion: Option<minijinja::Value>| {
                 formatear_cantidad_humana(v, es_fraccion_verdadero(permite_fraccion.as_ref()))
+            },
+        );
+        env.add_filter(
+            "cantidad_input",
+            |v: i64, permite_fraccion: Option<minijinja::Value>| {
+                formatear_cantidad_input(v, es_fraccion_verdadero(permite_fraccion.as_ref()))
             },
         );
         env.add_filter("unidad_humana", |permite_fraccion: minijinja::Value| {
@@ -112,6 +139,14 @@ impl TemplateEngine {
         env.add_template(
             "admin/codigos.html",
             include_str!("../../templates/admin/codigos.html"),
+        )?;
+        env.add_template(
+            "admin/_codigos_tabla.html",
+            include_str!("../../templates/admin/_codigos_tabla.html"),
+        )?;
+        env.add_template(
+            "admin/_codigos_row.html",
+            include_str!("../../templates/admin/_codigos_row.html"),
         )?;
         env.add_template(
             "admin/compras.html",
@@ -235,14 +270,36 @@ impl TemplateEngine {
         rol: &str,
         productos: &[crate::domain::catalogo::ProductoConCodigos],
         filtro: &str,
+        rubros: &[crate::domain::catalogo::CategoriaItem],
+        marcas: &[crate::domain::catalogo::CategoriaItem],
     ) -> Result<String, minijinja::Error> {
         self.env.get_template("admin/codigos.html")?.render(context!(
             username => username,
             rol => rol,
             active_nav => "codigos",
             productos => productos,
-            filtro => filtro
+            filtro => filtro,
+            rubros => rubros,
+            marcas => marcas
         ))
+    }
+
+    pub fn render_admin_codigos_tabla(
+        &self,
+        productos: &[crate::domain::catalogo::ProductoConCodigos],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_codigos_tabla.html")?
+            .render(context!(productos => productos))
+    }
+
+    pub fn render_admin_codigos_row(
+        &self,
+        producto: &crate::domain::catalogo::ProductoConCodigos,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_codigos_row.html")?
+            .render(context!(p => producto))
     }
 
     pub fn render_arqueo_admin(

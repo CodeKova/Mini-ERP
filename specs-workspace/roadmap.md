@@ -6,9 +6,6 @@
 
 ## Active Increment
 
-1. **`admin-catalogo-codigos-tiempo-real`** *(Depende de: `ux-reactividad-htmx-y-unidades-humanas` archivado — [POS_OPERATIVO_V3.md §2 D6](../POS_OPERATIVO_V3.md))*
-   - Panel interactivo `/admin/codigos` con búsqueda en vivo, alta rápida de producto + código, edición en tiempo real de características (`nombre`, `precio`, modalidad `UN` vs `Por peso g`, `stock`, `categoría`, `activo`) y gestión en vivo de códigos múltiples con actualización atómica de `productos_fts`.
-
 ## Next Increment
 
 - **`pos-codigos-balanza-ean13`**: Parseo automático en el lector USB HID de códigos EAN-13 de balanza (`2x...`, 1.722 filas detectadas en `catalogo.csv`) para extraer PLU y peso en gramos o importe.
@@ -66,3 +63,4 @@
 - [x] ux-reactividad-htmx-y-unidades-humanas (archived 2026-12-18)
 - [x] medios-pago-costos-configurables (archived 2026-12-18)
 - [x] pos-mostrador-operativo-y-cobro-directo (archived 2026-12-18)
+- [x] admin-catalogo-codigos-tiempo-real (archived 2026-12-18)

@@ -3,8 +3,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::caja_repo::with_savepoint;
 use crate::db::{Database, DbError};
 use crate::domain::catalogo::{
-    normalizar_texto_busqueda, normalizar_y_validar_codigo, AsignarCategoriasInput,
-    CatalogoError, CategoriaItem, CodigoProductoDetalle, NuevaCategoriaInput, NuevoCodigoInput,
+    normalizar_texto_busqueda, normalizar_y_validar_codigo, ActualizarProductoCatalogoInput,
+    AsignarCategoriasInput, CatalogoError, CategoriaItem, CodigoProductoDetalle,
+    CrearProductoRapidoInput, EditarCodigoInput, NuevaCategoriaInput, NuevoCodigoInput,
     ProductoBusquedaItem, ProductoCategorias, ProductoConCodigos, TipoCategoria,
     DEFAULT_SEARCH_LIMIT,
 };
@@ -284,85 +285,541 @@ pub async fn buscar_por_codigo_exacto(
     res
 }
 
+const ADMIN_CATALOGO_LIMIT: usize = 200;
+
+fn map_producto_con_codigos(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProductoConCodigos> {
+    let permite_fraccion_int: i64 = row.get(6)?;
+    let activo_int: i64 = row.get(11)?;
+    Ok(ProductoConCodigos {
+        id: row.get(0)?,
+        nombre: row.get(1)?,
+        precio_venta_centavos: row.get(2)?,
+        stock_mili: row.get(3)?,
+        stock_minimo_mili: row.get(4)?,
+        unidad_medida: row.get(5)?,
+        permite_fraccion: permite_fraccion_int != 0,
+        rubro_id: row.get(7)?,
+        rubro_nombre: row.get(8)?,
+        marca_id: row.get(9)?,
+        marca_nombre: row.get(10)?,
+        activo: activo_int != 0,
+        codigos: Vec::new(),
+    })
+}
+
+fn cargar_codigos_producto_sync(
+    conn: &Connection,
+    producto_id: i64,
+) -> rusqlite::Result<Vec<CodigoProductoDetalle>> {
+    let mut code_stmt = conn.prepare(
+        "SELECT id, producto_id, codigo, tipo
+         FROM producto_codigos
+         WHERE producto_id = ?1
+         ORDER BY id ASC",
+    )?;
+    let rows = code_stmt.query_map([producto_id], |row| {
+        Ok(CodigoProductoDetalle {
+            id: row.get(0)?,
+            producto_id: row.get(1)?,
+            codigo: row.get(2)?,
+            tipo: row.get(3)?,
+        })
+    })?;
+    rows.collect()
+}
+
+fn cargar_producto_con_codigos_sync(
+    conn: &Connection,
+    producto_id: i64,
+) -> Result<Option<ProductoConCodigos>, rusqlite::Error> {
+    let prod = conn
+        .query_row(
+            "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.stock_minimo_mili,
+                    p.unidad_medida, p.permite_fraccion, p.categoria_id, cr.nombre, p.marca_id,
+                    cm.nombre, p.activo
+             FROM productos p
+             LEFT JOIN categorias cr ON cr.id = p.categoria_id
+             LEFT JOIN categorias cm ON cm.id = p.marca_id
+             WHERE p.id = ?1",
+            [producto_id],
+            map_producto_con_codigos,
+        )
+        .optional()?;
+
+    let Some(mut prod) = prod else {
+        return Ok(None);
+    };
+    prod.codigos = cargar_codigos_producto_sync(conn, prod.id)?;
+    Ok(Some(prod))
+}
+
+fn validar_categoria_tipo_sync(
+    conn: &Connection,
+    cat_id: i64,
+    tipo_esperado: &str,
+) -> Result<(), CatalogoError> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT nombre, tipo FROM categorias WHERE id = ?1",
+            [cat_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    match row {
+        None => Err(CatalogoError::CategoriaNoEncontrado),
+        Some((nom, tipo)) if tipo != tipo_esperado => {
+            Err(CatalogoError::CategoriaTipoIncompatible(format!(
+                "la categoría '{nom}' es de tipo {tipo}, se esperaba {tipo_esperado}"
+            )))
+        }
+        Some(_) => Ok(()),
+    }
+}
+
+pub async fn obtener_producto_con_codigos(
+    db: &Database,
+    producto_id: i64,
+) -> Result<ProductoConCodigos, CatalogoError> {
+    let res: Result<ProductoConCodigos, CatalogoError> = db
+        .reader()
+        .query(move |conn| {
+            match cargar_producto_con_codigos_sync(conn, producto_id)? {
+                Some(prod) => Ok(Ok(prod)),
+                None => Ok(Err(CatalogoError::ProductoNoEncontrado)),
+            }
+        })
+        .await?;
+    res
+}
+
 pub async fn listar_productos_con_codigos(
     db: &Database,
     filtro: Option<&str>,
 ) -> Result<Vec<ProductoConCodigos>, CatalogoError> {
-    let filtro_norm = filtro.map(normalizar_texto_busqueda).unwrap_or_default();
-    let filtro_code = filtro.map(|s| s.trim().to_ascii_uppercase()).unwrap_or_default();
+    let raw_filtro = filtro.unwrap_or_default().to_string();
+    let filtro_norm = normalizar_texto_busqueda(&raw_filtro);
+    let filtro_code = raw_filtro.trim().to_ascii_uppercase();
 
     db.reader()
         .query(move |conn| {
-            let mut stmt = if filtro_norm.is_empty() {
-                conn.prepare(
-                    "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.unidad_medida, p.permite_fraccion, p.activo
-                     FROM productos p
-                     ORDER BY p.activo DESC, p.nombre ASC
-                     LIMIT 200",
-                )?
-            } else {
-                conn.prepare(
-                    "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.unidad_medida, p.permite_fraccion, p.activo
-                     FROM productos p
-                     WHERE p.nombre_normalizado LIKE ?1 ESCAPE '\\'
-                        OR EXISTS (
-                            SELECT 1 FROM producto_codigos pc
-                            WHERE pc.producto_id = p.id AND pc.codigo LIKE ?2 ESCAPE '\\'
-                        )
-                     ORDER BY p.activo DESC, p.nombre ASC
-                     LIMIT 200",
-                )?
-            };
-
-            let map_prod = |row: &rusqlite::Row<'_>| -> rusqlite::Result<ProductoConCodigos> {
-                let permite_fraccion_int: i64 = row.get(5)?;
-                let activo_int: i64 = row.get(6)?;
-                Ok(ProductoConCodigos {
-                    id: row.get(0)?,
-                    nombre: row.get(1)?,
-                    precio_venta_centavos: row.get(2)?,
-                    stock_mili: row.get(3)?,
-                    unidad_medida: row.get(4)?,
-                    permite_fraccion: permite_fraccion_int != 0,
-                    activo: activo_int != 0,
-                    codigos: Vec::new(),
-                })
-            };
-
             let mut productos: Vec<ProductoConCodigos> = if filtro_norm.is_empty() {
-                stmt.query_map([], map_prod)?
-                    .collect::<Result<Vec<_>, _>>()?
+                let mut stmt = conn.prepare(
+                    "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.stock_minimo_mili,
+                            p.unidad_medida, p.permite_fraccion, p.categoria_id, cr.nombre, p.marca_id,
+                            cm.nombre, p.activo
+                     FROM productos p
+                     LEFT JOIN categorias cr ON cr.id = p.categoria_id
+                     LEFT JOIN categorias cm ON cm.id = p.marca_id
+                     ORDER BY p.activo DESC, p.nombre ASC
+                     LIMIT ?1",
+                )?;
+                let rows = stmt
+                    .query_map([ADMIN_CATALOGO_LIMIT as i64], map_producto_con_codigos)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                rows
             } else {
-                let like_n = format!("%{}%", escape_like_pattern(&filtro_norm));
-                let like_c = format!("%{}%", escape_like_pattern(&filtro_code));
-                stmt.query_map(params![like_n, like_c], map_prod)?
-                    .collect::<Result<Vec<_>, _>>()?
-            };
+                let mut results = Vec::new();
+                let exact_hit = conn
+                    .query_row(
+                        "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.stock_minimo_mili,
+                                p.unidad_medida, p.permite_fraccion, p.categoria_id, cr.nombre, p.marca_id,
+                                cm.nombre, p.activo
+                         FROM producto_codigos pc
+                         JOIN productos p ON p.id = pc.producto_id
+                         LEFT JOIN categorias cr ON cr.id = p.categoria_id
+                         LEFT JOIN categorias cm ON cm.id = p.marca_id
+                         WHERE pc.codigo = ?1
+                         LIMIT 1",
+                        [filtro_code.as_str()],
+                        map_producto_con_codigos,
+                    )
+                    .optional()?;
 
-            let mut code_stmt = conn.prepare(
-                "SELECT id, producto_id, codigo, tipo
-                 FROM producto_codigos
-                 WHERE producto_id = ?1
-                 ORDER BY id ASC",
-            )?;
+                let exact_id = if let Some(hit) = exact_hit {
+                    let id = hit.id;
+                    results.push(hit);
+                    id
+                } else {
+                    -1
+                };
+
+                let remaining = (ADMIN_CATALOGO_LIMIT.saturating_sub(results.len())) as i64;
+                if remaining > 0 {
+                    let tokens: Vec<&str> = filtro_norm.split_whitespace().collect();
+                    let fts_tokens: Vec<&str> = tokens
+                        .iter()
+                        .copied()
+                        .filter(|t| t.chars().count() >= 3)
+                        .collect();
+                    let short_tokens: Vec<&str> = tokens
+                        .iter()
+                        .copied()
+                        .filter(|t| t.chars().count() < 3)
+                        .collect();
+
+                    if fts_tokens.is_empty() {
+                        let like_n = format!("%{}%", escape_like_pattern(&filtro_norm));
+                        let like_c = format!("%{}%", escape_like_pattern(&filtro_code));
+                        let mut stmt = conn.prepare(
+                            "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.stock_minimo_mili,
+                                    p.unidad_medida, p.permite_fraccion, p.categoria_id, cr.nombre, p.marca_id,
+                                    cm.nombre, p.activo
+                             FROM productos p
+                             LEFT JOIN categorias cr ON cr.id = p.categoria_id
+                             LEFT JOIN categorias cm ON cm.id = p.marca_id
+                             WHERE p.id != ?1
+                               AND (
+                                   p.nombre_normalizado LIKE ?2 ESCAPE '\\'
+                                   OR EXISTS (
+                                       SELECT 1 FROM producto_codigos pc
+                                       WHERE pc.producto_id = p.id AND pc.codigo LIKE ?3 ESCAPE '\\'
+                                   )
+                               )
+                             ORDER BY p.activo DESC, p.nombre ASC
+                             LIMIT ?4",
+                        )?;
+                        let rows = stmt.query_map(
+                            params![exact_id, like_n, like_c, remaining],
+                            map_producto_con_codigos,
+                        )?;
+                        for row in rows {
+                            results.push(row?);
+                        }
+                    } else {
+                        let fts_query = construir_query_fts5(&fts_tokens);
+                        let fetch_limit = if short_tokens.is_empty() {
+                            remaining
+                        } else {
+                            (ADMIN_CATALOGO_LIMIT * 2) as i64
+                        };
+                        let mut stmt = conn.prepare(
+                            "SELECT p.id, p.nombre, p.precio_venta_centavos, p.stock_mili, p.stock_minimo_mili,
+                                    p.unidad_medida, p.permite_fraccion, p.categoria_id, cr.nombre, p.marca_id,
+                                    cm.nombre, p.activo
+                             FROM productos_fts f
+                             JOIN productos p ON p.id = f.producto_id
+                             LEFT JOIN categorias cr ON cr.id = p.categoria_id
+                             LEFT JOIN categorias cm ON cm.id = p.marca_id
+                             WHERE productos_fts MATCH ?1
+                               AND p.id != ?2
+                             ORDER BY p.activo DESC, bm25(productos_fts), p.nombre ASC
+                             LIMIT ?3",
+                        )?;
+                        let rows = stmt.query_map(
+                            params![fts_query, exact_id, fetch_limit],
+                            map_producto_con_codigos,
+                        )?;
+                        for row in rows {
+                            let mut item = row?;
+                            if !short_tokens.is_empty() {
+                                item.codigos = cargar_codigos_producto_sync(conn, item.id)?;
+                                let nom_norm = normalizar_texto_busqueda(&item.nombre);
+                                let all_short_match = short_tokens.iter().all(|t| {
+                                    nom_norm.contains(t)
+                                        || item
+                                            .codigos
+                                            .iter()
+                                            .any(|c| normalizar_texto_busqueda(&c.codigo).contains(t))
+                                });
+                                if !all_short_match {
+                                    continue;
+                                }
+                            }
+                            results.push(item);
+                            if results.len() >= ADMIN_CATALOGO_LIMIT {
+                                break;
+                            }
+                        }
+                    }
+                }
+                results
+            };
 
             for p in &mut productos {
-                p.codigos = code_stmt
-                    .query_map([p.id], |row| {
-                        Ok(CodigoProductoDetalle {
-                            id: row.get(0)?,
-                            producto_id: row.get(1)?,
-                            codigo: row.get(2)?,
-                            tipo: row.get(3)?,
-                        })
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
+                if p.codigos.is_empty() {
+                    p.codigos = cargar_codigos_producto_sync(conn, p.id)?;
+                }
             }
 
             Ok(productos)
         })
         .await
         .map_err(CatalogoError::Db)
+}
+
+pub async fn crear_producto_rapido(
+    db: &Database,
+    usuario_id: i64,
+    input: CrearProductoRapidoInput,
+) -> Result<ProductoConCodigos, CatalogoError> {
+    let nombre = input.nombre.trim().to_string();
+    if nombre.is_empty() {
+        return Err(CatalogoError::ProductoInvalido(
+            "el nombre del producto no puede estar vacío".to_string(),
+        ));
+    }
+    if input.precio_venta_centavos < 0 {
+        return Err(CatalogoError::ProductoInvalido(
+            "el precio no puede ser negativo".to_string(),
+        ));
+    }
+    if input.stock_mili < 0 || input.stock_minimo_mili < 0 {
+        return Err(CatalogoError::ProductoInvalido(
+            "el stock y stock mínimo no pueden ser negativos".to_string(),
+        ));
+    }
+
+    let codigo_inicial = match input.codigo_inicial {
+        Some(cod) => {
+            let norm = normalizar_y_validar_codigo(&cod.codigo, cod.tipo)?;
+            Some((norm, cod.tipo.as_str().to_string()))
+        }
+        None => None,
+    };
+
+    let nombre_norm = normalizar_texto_busqueda(&nombre);
+    let unidad_medida = if input.permite_fraccion { "KG" } else { "UN" };
+    let permite_fraccion_int = if input.permite_fraccion { 1_i64 } else { 0_i64 };
+    let activo_int = if input.activo { 1_i64 } else { 0_i64 };
+
+    let res: ProductoConCodigos = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_crear_producto_rapido", |c| -> Result<ProductoConCodigos, CatalogoError> {
+                if let Some(rubro_id) = input.rubro_id {
+                    validar_categoria_tipo_sync(c, rubro_id, "RUBRO")?;
+                }
+                if let Some(marca_id) = input.marca_id {
+                    validar_categoria_tipo_sync(c, marca_id, "MARCA")?;
+                }
+
+                c.execute(
+                    "INSERT INTO productos (
+                        nombre, nombre_normalizado, unidad_medida, permite_fraccion,
+                        stock_mili, stock_minimo_mili, precio_venta_centavos,
+                        categoria_id, marca_id, activo, creado_ts
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, unixepoch())",
+                    params![
+                        nombre,
+                        nombre_norm,
+                        unidad_medida,
+                        permite_fraccion_int,
+                        input.stock_mili,
+                        input.stock_minimo_mili,
+                        input.precio_venta_centavos,
+                        input.rubro_id,
+                        input.marca_id,
+                        activo_int
+                    ],
+                )?;
+                let producto_id = c.last_insert_rowid();
+
+                if input.stock_mili > 0 {
+                    c.execute(
+                        "INSERT INTO stock_movimientos (
+                            producto_id, cantidad_mili, motivo, referencia_tipo, referencia_id, usuario_id, creado_ts
+                         ) VALUES (?1, ?2, 'ALTA_CATALOGO', 'PRODUCTO', ?1, ?3, unixepoch())",
+                        params![producto_id, input.stock_mili, usuario_id],
+                    )?;
+                }
+
+                if let Some((codigo_norm, tipo_str)) = codigo_inicial {
+                    let owner: Option<(i64, String)> = c
+                        .query_row(
+                            "SELECT pc.producto_id, p.nombre
+                             FROM producto_codigos pc
+                             JOIN productos p ON p.id = pc.producto_id
+                             WHERE pc.codigo = ?1
+                             LIMIT 1",
+                            [codigo_norm.as_str()],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()?;
+                    if let Some((owner_id, owner_nombre)) = owner {
+                        return Err(CatalogoError::CodigoDuplicado {
+                            codigo: codigo_norm,
+                            producto_id: owner_id,
+                            producto_nombre: owner_nombre,
+                        });
+                    }
+                    c.execute(
+                        "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, ?2, ?3)",
+                        params![producto_id, codigo_norm, tipo_str],
+                    )?;
+                }
+
+                let prod = cargar_producto_con_codigos_sync(c, producto_id)?
+                    .ok_or(CatalogoError::ProductoNoEncontrado)?;
+                Ok(prod)
+            })
+        })
+        .await??;
+
+    Ok(res)
+}
+
+pub async fn actualizar_producto_catalogo(
+    db: &Database,
+    producto_id: i64,
+    input: ActualizarProductoCatalogoInput,
+) -> Result<ProductoConCodigos, CatalogoError> {
+    let nombre = input.nombre.trim().to_string();
+    if nombre.is_empty() {
+        return Err(CatalogoError::ProductoInvalido(
+            "el nombre del producto no puede estar vacío".to_string(),
+        ));
+    }
+    if input.precio_venta_centavos < 0 {
+        return Err(CatalogoError::ProductoInvalido(
+            "el precio no puede ser negativo".to_string(),
+        ));
+    }
+    if input.stock_mili < 0 || input.stock_minimo_mili < 0 {
+        return Err(CatalogoError::ProductoInvalido(
+            "el stock y stock mínimo no pueden ser negativos".to_string(),
+        ));
+    }
+
+    let nombre_norm = normalizar_texto_busqueda(&nombre);
+    let unidad_medida = if input.permite_fraccion { "KG" } else { "UN" };
+    let permite_fraccion_int = if input.permite_fraccion { 1_i64 } else { 0_i64 };
+    let activo_int = if input.activo { 1_i64 } else { 0_i64 };
+
+    let res: ProductoConCodigos = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_actualizar_producto", |c| -> Result<ProductoConCodigos, CatalogoError> {
+                let stock_actual: Option<i64> = c
+                    .query_row(
+                        "SELECT stock_mili FROM productos WHERE id = ?1",
+                        [producto_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+                let Some(stock_actual) = stock_actual else {
+                    return Err(CatalogoError::ProductoNoEncontrado);
+                };
+
+                if let Some(rubro_id) = input.rubro_id {
+                    validar_categoria_tipo_sync(c, rubro_id, "RUBRO")?;
+                }
+                if let Some(marca_id) = input.marca_id {
+                    validar_categoria_tipo_sync(c, marca_id, "MARCA")?;
+                }
+
+                c.execute(
+                    "UPDATE productos
+                     SET nombre = ?1,
+                         nombre_normalizado = ?2,
+                         precio_venta_centavos = ?3,
+                         permite_fraccion = ?4,
+                         unidad_medida = ?5,
+                         stock_mili = ?6,
+                         stock_minimo_mili = ?7,
+                         categoria_id = ?8,
+                         marca_id = ?9,
+                         activo = ?10
+                     WHERE id = ?11",
+                    params![
+                        nombre,
+                        nombre_norm,
+                        input.precio_venta_centavos,
+                        permite_fraccion_int,
+                        unidad_medida,
+                        input.stock_mili,
+                        input.stock_minimo_mili,
+                        input.rubro_id,
+                        input.marca_id,
+                        activo_int,
+                        producto_id
+                    ],
+                )?;
+
+                let delta_stock = input.stock_mili - stock_actual;
+                if delta_stock != 0 {
+                    c.execute(
+                        "INSERT INTO stock_movimientos (
+                            producto_id, cantidad_mili, motivo, referencia_tipo, referencia_id, usuario_id, creado_ts
+                         ) VALUES (?1, ?2, 'AJUSTE_CATALOGO', 'PRODUCTO', ?1, ?3, unixepoch())",
+                        params![producto_id, delta_stock, input.usuario_id],
+                    )?;
+                }
+
+                let prod = cargar_producto_con_codigos_sync(c, producto_id)?
+                    .ok_or(CatalogoError::ProductoNoEncontrado)?;
+                Ok(prod)
+            })
+        })
+        .await??;
+
+    Ok(res)
+}
+
+pub async fn editar_codigo_producto(
+    db: &Database,
+    producto_id: i64,
+    codigo_id: i64,
+    input: EditarCodigoInput,
+) -> Result<CodigoProductoDetalle, CatalogoError> {
+    let codigo_norm = normalizar_y_validar_codigo(&input.codigo, input.tipo)?;
+    let tipo_str = input.tipo.as_str().to_string();
+
+    let res: CodigoProductoDetalle = db
+        .writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_editar_codigo", |c| -> Result<CodigoProductoDetalle, CatalogoError> {
+                let owner_id: Option<i64> = c
+                    .query_row(
+                        "SELECT producto_id FROM producto_codigos WHERE id = ?1",
+                        [codigo_id],
+                        |r| r.get(0),
+                    )
+                    .optional()?;
+
+                match owner_id {
+                    None => return Err(CatalogoError::CodigoNoEncontrado),
+                    Some(owner) if owner != producto_id => {
+                        return Err(CatalogoError::CodigoNoPertenece);
+                    }
+                    Some(_) => {}
+                }
+
+                let conflict: Option<(i64, String)> = c
+                    .query_row(
+                        "SELECT pc.producto_id, p.nombre
+                         FROM producto_codigos pc
+                         JOIN productos p ON p.id = pc.producto_id
+                         WHERE pc.codigo = ?1 AND pc.id != ?2
+                         LIMIT 1",
+                        params![codigo_norm, codigo_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+
+                if let Some((conflict_id, conflict_nombre)) = conflict {
+                    return Err(CatalogoError::CodigoDuplicado {
+                        codigo: codigo_norm,
+                        producto_id: conflict_id,
+                        producto_nombre: conflict_nombre,
+                    });
+                }
+
+                c.execute(
+                    "UPDATE producto_codigos SET codigo = ?1, tipo = ?2 WHERE id = ?3 AND producto_id = ?4",
+                    params![codigo_norm, tipo_str, codigo_id, producto_id],
+                )?;
+
+                Ok(CodigoProductoDetalle {
+                    id: codigo_id,
+                    producto_id,
+                    codigo: codigo_norm,
+                    tipo: tipo_str,
+                })
+            })
+        })
+        .await??;
+
+    Ok(res)
 }
 
 pub async fn agregar_codigo_producto(
@@ -873,5 +1330,124 @@ mod tests {
         // Bloqueo al eliminar categoría en uso
         let del_uso = eliminar_categoria(&db, rubro.id).await;
         assert!(matches!(del_uso, Err(CatalogoError::CategoriaEnUso(_))));
+    }
+
+    #[tokio::test]
+    async fn alta_rapida_edicion_ajuste_stock_y_editar_codigo_fts5() {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("cat_admin.db"), 5000).unwrap();
+        let admin = crate::auth::session::create_user(&db, "admin_cat", "Admin1234!", None, crate::auth::rbac::Role::Admin)
+            .await
+            .unwrap();
+
+        let prod = crear_producto_rapido(
+            &db,
+            admin,
+            CrearProductoRapidoInput {
+                nombre: "Pan Lactal Artesanal".to_string(),
+                precio_venta_centavos: 400_000,
+                permite_fraccion: true,
+                stock_mili: 1500,
+                stock_minimo_mili: 500,
+                rubro_id: None,
+                marca_id: None,
+                activo: true,
+                codigo_inicial: Some(NuevoCodigoInput {
+                    codigo: "7791234567890".to_string(),
+                    tipo: TipoCodigo::Ean13,
+                }),
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(prod.unidad_medida, "KG");
+        assert!(prod.permite_fraccion);
+        assert_eq!(prod.codigos.len(), 1);
+        let cod_id = prod.codigos[0].id;
+
+        // Rollback atómico por código duplicado
+        let dup = crear_producto_rapido(
+            &db,
+            admin,
+            CrearProductoRapidoInput {
+                nombre: "Esmalte 1L".to_string(),
+                precio_venta_centavos: 100_000,
+                permite_fraccion: false,
+                stock_mili: 1000,
+                stock_minimo_mili: 0,
+                rubro_id: None,
+                marca_id: None,
+                activo: true,
+                codigo_inicial: Some(NuevoCodigoInput {
+                    codigo: "7791234567890".to_string(),
+                    tipo: TipoCodigo::Ean13,
+                }),
+            },
+        )
+        .await;
+        assert!(matches!(dup, Err(CatalogoError::CodigoDuplicado { .. })));
+        let no_creado = listar_productos_con_codigos(&db, Some("Esmalte")).await.unwrap();
+        assert!(no_creado.is_empty());
+
+        // Editar código dispara trigger FTS5
+        let editado = editar_codigo_producto(
+            &db,
+            prod.id,
+            cod_id,
+            EditarCodigoInput {
+                codigo: "  pan-alt-1  ".to_string(),
+                tipo: TipoCodigo::Otro,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(editado.codigo, "PAN-ALT-1");
+
+        assert!(buscar_por_codigo_exacto(&db, "7791234567890", true).await.is_err());
+        assert_eq!(
+            buscar_por_codigo_exacto(&db, "PAN-ALT-1", true).await.unwrap().id,
+            prod.id
+        );
+
+        // Actualizar producto y desactivar -> sigue visible en admin
+        let act = actualizar_producto_catalogo(
+            &db,
+            prod.id,
+            ActualizarProductoCatalogoInput {
+                nombre: "Pan Lactal Integral".to_string(),
+                precio_venta_centavos: 450_000,
+                permite_fraccion: false,
+                stock_mili: 25_000,
+                stock_minimo_mili: 5_000,
+                rubro_id: None,
+                marca_id: None,
+                activo: false,
+                usuario_id: admin,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!act.activo);
+        assert_eq!(act.unidad_medida, "UN");
+
+        let en_admin = listar_productos_con_codigos(&db, Some("PAN-ALT-1")).await.unwrap();
+        assert_eq!(en_admin.len(), 1);
+        assert!(!en_admin[0].activo);
+
+        let pid = prod.id;
+        let mov_delta: i64 = db
+            .reader()
+            .query(move |c| {
+                c.query_row(
+                    "SELECT cantidad_mili FROM stock_movimientos WHERE producto_id = ?1 AND motivo = 'AJUSTE_CATALOGO'",
+                    [pid],
+                    |r| r.get(0),
+                )
+                .map_err(DbError::Sqlite)
+            })
+            .await
+            .unwrap();
+        assert_eq!(mov_delta, 23_500);
     }
 }
