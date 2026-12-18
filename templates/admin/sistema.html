@@ -62,6 +62,108 @@
     </div>
 
     <div class="panel-body">
+      <div class="row-between">
+        <h2 id="tabla-usuarios-caja-title">Operadores CAJA</h2>
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-modal-open="dlg-crear-caja">
+          Nuevo operador CAJA
+        </button>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-usuarios-caja-title">
+        <table class="tech-table">
+          <thead>
+            <tr>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Usuario</th>
+              <th scope="col">Estado</th>
+              <th scope="col" class="num">Sesiones activas</th>
+              <th scope="col" class="num">Alta (Unix)</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in usuarios_caja %}
+              <tr>
+                <td class="num">#{{ u.id }}</td>
+                <td class="mono"><strong>{{ u.username }}</strong></td>
+                <td>
+                  {% if u.activo %}
+                    {{ badge("ACTIVO", "emerald") }}
+                  {% else %}
+                    {{ badge("INACTIVO", "coral") }}
+                  {% endif %}
+                </td>
+                <td class="num">{{ u.sesiones_activas }}</td>
+                <td class="num">{{ u.creado_ts }}</td>
+                <td>
+                  <div class="actions-row">
+                    <button
+                      type="button"
+                      class="btn btn--sm btn-ghost"
+                      data-modal-open="dlg-reset-password-caja"
+                      data-action-url="/admin/sistema/usuarios/{{ u.id }}/password"
+                      data-target-label="{{ u.username }}">
+                      Resetear clave
+                    </button>
+                    {% if u.activo %}
+                      <button
+                        type="button"
+                        class="btn btn--sm btn-danger"
+                        data-modal-open="dlg-estado-caja"
+                        data-action-url="/admin/sistema/usuarios/{{ u.id }}/estado"
+                        data-target-label="Desactivar a {{ u.username }}"
+                        data-target-activo="0">
+                        Desactivar
+                      </button>
+                    {% else %}
+                      <button
+                        type="button"
+                        class="btn btn--sm btn-primary"
+                        data-modal-open="dlg-estado-caja"
+                        data-action-url="/admin/sistema/usuarios/{{ u.id }}/estado"
+                        data-target-label="Activar a {{ u.username }}"
+                        data-target-activo="1">
+                        Activar
+                      </button>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="6" class="empty-state">No hay operadores CAJA registrados.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-body">
+      <div class="row-between">
+        <div>
+          <h2>Seguridad de Supervisor (PIN Argon2id)</h2>
+          <p class="text-muted">
+            Estado actual:
+            {% if tiene_pin_supervisor %}
+              {{ badge("Configurado", "emerald") }}
+            {% else %}
+              {{ badge("Pendiente de configurar", "amber") }}
+            {% endif %}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-modal-open="dlg-rotar-pin">
+          Rotar PIN Supervisor
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-body">
       <h2 id="tabla-sesiones-title">Sesiones Activas y Recientes</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-sesiones-title">
         <table class="tech-table">
@@ -180,6 +282,111 @@
     <div class="modal-actions">
       <button type="button" class="btn btn-ghost" data-modal-close="dlg-revocar-sesion">Cancelar</button>
       <button type="submit" class="btn btn-danger" hx-disabled-elt="this">Confirmar revocación</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-crear-caja" class="modal" aria-labelledby="dlg-crear-caja-title">
+  <form method="post" action="/admin/sistema/usuarios" hx-post="/admin/sistema/usuarios" hx-target="#sistema-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-crear-caja-title">Nuevo operador CAJA</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <div class="field">
+        <label for="crear-caja-username">Usuario (3–32 caracteres)</label>
+        <input id="crear-caja-username" name="username" type="text" minlength="3" maxlength="32" pattern="[a-zA-Z0-9_.-]{3,32}" autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="crear-caja-password">Contraseña (mínimo 6 caracteres)</label>
+        <input id="crear-caja-password" name="password" type="password" minlength="6" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="crear-caja-pin">PIN Supervisor (Argon2id)</label>
+        <input id="crear-caja-pin" name="pin_supervisor" type="password" inputmode="numeric" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-crear-caja">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Crear operador CAJA</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-estado-caja" class="modal" aria-labelledby="dlg-estado-caja-title">
+  <form method="post" action="/admin/sistema/usuarios/0/estado" hx-post="/admin/sistema/usuarios/0/estado" hx-target="#sistema-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <input type="hidden" name="activo" value="0">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-estado-caja-title">Confirmar cambio de estado</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <p>Acción: <strong data-modal-target-label>operador seleccionado</strong>. Si desactivás la cuenta, se revocarán sus sesiones activas.</p>
+      <div class="field">
+        <label for="estado-caja-pin">PIN Supervisor (Argon2id)</label>
+        <input id="estado-caja-pin" name="pin_supervisor" type="password" inputmode="numeric" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="estado-caja-detalle">Motivo (opcional)</label>
+        <input id="estado-caja-detalle" name="detalle" type="text" maxlength="120" placeholder="Ej: Cambio de turno">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-estado-caja">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-reset-password-caja" class="modal" aria-labelledby="dlg-reset-password-caja-title">
+  <form method="post" action="/admin/sistema/usuarios/0/password" hx-post="/admin/sistema/usuarios/0/password" hx-target="#sistema-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-reset-password-caja-title">Resetear contraseña de operador CAJA</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <p>Operador: <strong data-modal-target-label>operador seleccionado</strong>. Se revocarán sus sesiones activas.</p>
+      <div class="field">
+        <label for="reset-caja-password">Nueva contraseña (mínimo 6 caracteres)</label>
+        <input id="reset-caja-password" name="new_password" type="password" minlength="6" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="reset-caja-pin">PIN Supervisor (Argon2id)</label>
+        <input id="reset-caja-pin" name="pin_supervisor" type="password" inputmode="numeric" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-reset-password-caja">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Actualizar contraseña</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-rotar-pin" class="modal" aria-labelledby="dlg-rotar-pin-title">
+  <form method="post" action="/admin/sistema/pin-supervisor" hx-post="/admin/sistema/pin-supervisor" hx-target="#sistema-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-rotar-pin-title">Rotar PIN Supervisor</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <div class="field">
+        <label for="rotar-current-password">Contraseña actual del ADMIN</label>
+        <input id="rotar-current-password" name="current_password" type="password" autocomplete="current-password" required>
+      </div>
+      {% if tiene_pin_supervisor %}
+        <div class="field">
+          <label for="rotar-current-pin">PIN Supervisor actual</label>
+          <input id="rotar-current-pin" name="current_pin" type="password" inputmode="numeric" autocomplete="off" required>
+        </div>
+      {% endif %}
+      <div class="field">
+        <label for="rotar-new-pin">Nuevo PIN Supervisor (4–8 dígitos)</label>
+        <input id="rotar-new-pin" name="new_pin" type="password" inputmode="numeric" pattern="\d{4,8}" minlength="4" maxlength="8" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="rotar-confirm-pin">Confirmar nuevo PIN Supervisor</label>
+        <input id="rotar-confirm-pin" name="confirm_pin" type="password" inputmode="numeric" pattern="\d{4,8}" minlength="4" maxlength="8" autocomplete="off" required>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-rotar-pin">Cancelar</button>
+      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Guardar nuevo PIN</button>
     </div>
   </form>
 </dialog>

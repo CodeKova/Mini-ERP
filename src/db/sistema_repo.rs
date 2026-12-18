@@ -55,6 +55,43 @@ pub struct AdminAuditoriaRow {
     pub creado_ts: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UsuarioCajaRow {
+    pub id: i64,
+    pub username: String,
+    pub activo: bool,
+    pub creado_ts: i64,
+    pub sesiones_activas: i64,
+}
+
+#[derive(Debug, Error)]
+pub enum UsuarioGestionError {
+    #[error("username inválido (3 a 32 caracteres alfanuméricos, _, - o .)")]
+    UsernameInvalido,
+    #[error("ya existe un usuario con ese username")]
+    UsernameDuplicado,
+    #[error("usuario no encontrado")]
+    NoEncontrado,
+    #[error("no se permite mutar cuentas administrativas desde el CRUD de operadores CAJA")]
+    ObjetivoProtegido,
+    #[error("error de base de datos: {0}")]
+    Db(#[from] DbError),
+}
+
+impl From<rusqlite::Error> for UsuarioGestionError {
+    fn from(value: rusqlite::Error) -> Self {
+        Self::Db(DbError::Sqlite(value))
+    }
+}
+
+pub fn validar_username_caja(username: &str) -> bool {
+    let len = username.len();
+    (3..=32).contains(&len)
+        && username
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
 #[derive(Debug, Error)]
 pub enum RevocarSesionError {
     #[error("sesión no encontrada")]
@@ -306,6 +343,269 @@ pub async fn revocar_sesion_con_auditoria(
         })
 }
 
+/// Lista operadores con rol `CAJA` sin exponer hashes de contraseña ni PIN.
+pub async fn listar_usuarios_caja(db: &Database) -> Result<Vec<UsuarioCajaRow>, DbError> {
+    let now = now_unix_ts();
+    db.reader()
+        .query(move |conn| {
+            let mut stmt = conn.prepare(
+                "SELECT u.id, u.username, u.activo, u.creado_ts,
+                        (SELECT COUNT(*) FROM sesiones s
+                         WHERE s.usuario_id = u.id AND s.revocada_ts IS NULL AND s.expira_ts > ?1) AS sesiones_activas
+                 FROM usuarios u
+                 WHERE u.rol = 'CAJA'
+                 ORDER BY u.username ASC",
+            )?;
+            let rows = stmt
+                .query_map([now], |r| {
+                    let activo_int: i64 = r.get(2)?;
+                    Ok(UsuarioCajaRow {
+                        id: r.get(0)?,
+                        username: r.get(1)?,
+                        activo: activo_int == 1,
+                        creado_ts: r.get(3)?,
+                        sesiones_activas: r.get(4)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+}
+
+/// Obtiene `(password_hash, pin_supervisor_hash)` de un `ADMIN` activo para validar rotación de PIN.
+pub async fn obtener_credenciales_admin(
+    db: &Database,
+    admin_user_id: i64,
+) -> Result<Option<(String, Option<String>)>, DbError> {
+    db.reader()
+        .query(move |conn| {
+            let row = conn
+                .query_row(
+                    "SELECT password_hash, pin_supervisor_hash
+                     FROM usuarios
+                     WHERE id = ?1 AND rol = 'ADMIN' AND activo = 1",
+                    [admin_user_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            Ok(row)
+        })
+        .await
+}
+
+/// Crea un operador `CAJA` en transacción `BEGIN IMMEDIATE` y registra `CREAR_USUARIO_CAJA` en `admin_auditoria`.
+pub async fn crear_usuario_caja_con_auditoria(
+    db: &Database,
+    actor_user_id: i64,
+    username: &str,
+    password_hash: &str,
+    detalle: Option<String>,
+) -> Result<i64, UsuarioGestionError> {
+    let uname = username.trim().to_string();
+    if !validar_username_caja(&uname) {
+        return Err(UsuarioGestionError::UsernameInvalido);
+    }
+    let pwd_hash = password_hash.to_string();
+    let now = now_unix_ts();
+
+    db.writer()
+        .execute(move |conn| {
+            match conn.execute(
+                "INSERT INTO usuarios (username, password_hash, pin_supervisor_hash, rol, activo, creado_ts)
+                 VALUES (?1, ?2, NULL, 'CAJA', 1, ?3)",
+                rusqlite::params![uname, pwd_hash, now],
+            ) {
+                Ok(_) => {}
+                Err(rusqlite::Error::SqliteFailure(err, _))
+                    if err.code == rusqlite::ErrorCode::ConstraintViolation =>
+                {
+                    return Err(DbError::Migration("__USERNAME_DUPLICADO__".to_string()));
+                }
+                Err(e) => return Err(DbError::Sqlite(e)),
+            }
+
+            let new_id = conn.last_insert_rowid();
+            let audit_detalle = detalle.or_else(|| Some(format!("Alta operador CAJA '{uname}'")));
+            conn.execute(
+                "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                 VALUES (?1, 'CREAR_USUARIO_CAJA', 'USUARIO', ?2, ?3, ?4)",
+                rusqlite::params![actor_user_id, new_id.to_string(), audit_detalle, now],
+            )?;
+            Ok(new_id)
+        })
+        .await
+        .map_err(|err| match &err {
+            DbError::Migration(tag) if tag == "__USERNAME_DUPLICADO__" => {
+                UsuarioGestionError::UsernameDuplicado
+            }
+            _ => UsuarioGestionError::Db(err),
+        })
+}
+
+/// Activa o desactiva un usuario `CAJA` en `BEGIN IMMEDIATE`; al desactivar revoca sus sesiones activas.
+pub async fn cambiar_estado_usuario_caja_con_auditoria(
+    db: &Database,
+    actor_user_id: i64,
+    target_user_id: i64,
+    activo: bool,
+    detalle: Option<String>,
+) -> Result<(), UsuarioGestionError> {
+    let now = now_unix_ts();
+    let activo_int: i64 = if activo { 1 } else { 0 };
+    let accion = if activo {
+        "ACTIVAR_USUARIO_CAJA"
+    } else {
+        "DESACTIVAR_USUARIO_CAJA"
+    };
+
+    db.writer()
+        .execute(move |conn| {
+            let rol: Option<String> = conn
+                .query_row(
+                    "SELECT rol FROM usuarios WHERE id = ?1",
+                    [target_user_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+
+            let Some(rol) = rol else {
+                return Err(DbError::Migration("__NO_ENCONTRADO__".to_string()));
+            };
+            if rol != "CAJA" {
+                return Err(DbError::Migration("__OBJETIVO_PROTEGIDO__".to_string()));
+            }
+
+            conn.execute(
+                "UPDATE usuarios SET activo = ?1 WHERE id = ?2 AND rol = 'CAJA'",
+                rusqlite::params![activo_int, target_user_id],
+            )?;
+
+            if !activo {
+                conn.execute(
+                    "UPDATE sesiones SET revocada_ts = ?1 WHERE usuario_id = ?2 AND revocada_ts IS NULL",
+                    rusqlite::params![now, target_user_id],
+                )?;
+            }
+
+            conn.execute(
+                "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                 VALUES (?1, ?2, 'USUARIO', ?3, ?4, ?5)",
+                rusqlite::params![
+                    actor_user_id,
+                    accion,
+                    target_user_id.to_string(),
+                    detalle,
+                    now
+                ],
+            )?;
+
+            Ok(())
+        })
+        .await
+        .map_err(|err| match &err {
+            DbError::Migration(tag) if tag == "__NO_ENCONTRADO__" => {
+                UsuarioGestionError::NoEncontrado
+            }
+            DbError::Migration(tag) if tag == "__OBJETIVO_PROTEGIDO__" => {
+                UsuarioGestionError::ObjetivoProtegido
+            }
+            _ => UsuarioGestionError::Db(err),
+        })
+}
+
+/// Resetea la contraseña de un usuario `CAJA` y revoca atómicamente sus sesiones activas.
+pub async fn resetear_password_usuario_caja_con_auditoria(
+    db: &Database,
+    actor_user_id: i64,
+    target_user_id: i64,
+    new_password_hash: &str,
+    detalle: Option<String>,
+) -> Result<(), UsuarioGestionError> {
+    let now = now_unix_ts();
+    let pwd_hash = new_password_hash.to_string();
+
+    db.writer()
+        .execute(move |conn| {
+            let rol: Option<String> = conn
+                .query_row(
+                    "SELECT rol FROM usuarios WHERE id = ?1",
+                    [target_user_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+
+            let Some(rol) = rol else {
+                return Err(DbError::Migration("__NO_ENCONTRADO__".to_string()));
+            };
+            if rol != "CAJA" {
+                return Err(DbError::Migration("__OBJETIVO_PROTEGIDO__".to_string()));
+            }
+
+            conn.execute(
+                "UPDATE usuarios SET password_hash = ?1 WHERE id = ?2 AND rol = 'CAJA'",
+                rusqlite::params![pwd_hash, target_user_id],
+            )?;
+
+            conn.execute(
+                "UPDATE sesiones SET revocada_ts = ?1 WHERE usuario_id = ?2 AND revocada_ts IS NULL",
+                rusqlite::params![now, target_user_id],
+            )?;
+
+            let audit_detalle = detalle.or_else(|| Some("Reset de contraseña operador CAJA".to_string()));
+            conn.execute(
+                "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                 VALUES (?1, 'RESETEAR_PASSWORD_CAJA', 'USUARIO', ?2, ?3, ?4)",
+                rusqlite::params![actor_user_id, target_user_id.to_string(), audit_detalle, now],
+            )?;
+
+            Ok(())
+        })
+        .await
+        .map_err(|err| match &err {
+            DbError::Migration(tag) if tag == "__NO_ENCONTRADO__" => {
+                UsuarioGestionError::NoEncontrado
+            }
+            DbError::Migration(tag) if tag == "__OBJETIVO_PROTEGIDO__" => {
+                UsuarioGestionError::ObjetivoProtegido
+            }
+            _ => UsuarioGestionError::Db(err),
+        })
+}
+
+/// Actualiza `pin_supervisor_hash` del `ADMIN` y registra `ROTAR_PIN_SUPERVISOR` sin exponer secretos.
+pub async fn rotar_pin_supervisor_con_auditoria(
+    db: &Database,
+    actor_user_id: i64,
+    new_pin_hash: &str,
+) -> Result<(), DbError> {
+    let now = now_unix_ts();
+    let pin_hash = new_pin_hash.to_string();
+
+    db.writer()
+        .execute(move |conn| {
+            let updated = conn.execute(
+                "UPDATE usuarios SET pin_supervisor_hash = ?1 WHERE id = ?2 AND rol = 'ADMIN' AND activo = 1",
+                rusqlite::params![pin_hash, actor_user_id],
+            )?;
+            if updated == 0 {
+                return Err(DbError::Migration("admin no encontrado o inactivo".to_string()));
+            }
+            conn.execute(
+                "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                 VALUES (?1, 'ROTAR_PIN_SUPERVISOR', 'USUARIO', ?2, ?3, ?4)",
+                rusqlite::params![
+                    actor_user_id,
+                    actor_user_id.to_string(),
+                    "Rotación de PIN Supervisor",
+                    now
+                ],
+            )?;
+            Ok(())
+        })
+        .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +695,104 @@ mod tests {
         assert_eq!(auditoria.len(), 1);
         assert_eq!(auditoria[0].accion, "REVOCAR_SESION");
         assert_eq!(auditoria[0].objetivo_id, sesion_caja.sesion_id.to_string());
+    }
+
+    #[tokio::test]
+    async fn crud_usuarios_caja_y_rotacion_pin_con_auditoria() {
+        use crate::auth::password::{hash_secret, verify_secret};
+        use crate::auth::session::{validate_session, verify_supervisor_pin};
+
+        let (_dir, db) = setup_db().await;
+        let admin_id = create_user(&db, "admin_crud", "Admin#2026", Some("1234"), Role::Admin)
+            .await
+            .expect("crear admin");
+
+        let hash1 = hash_secret("ClaveCaja#1").expect("hash1");
+        let caja_id = crear_usuario_caja_con_auditoria(
+            &db,
+            admin_id,
+            "caja_t2",
+            &hash1,
+            None,
+        )
+        .await
+        .expect("crear caja");
+
+        // Username duplicado -> UsernameDuplicado
+        let dup_err = crear_usuario_caja_con_auditoria(&db, admin_id, "caja_t2", &hash1, None)
+            .await
+            .expect_err("duplicado debe fallar");
+        assert!(matches!(dup_err, UsuarioGestionError::UsernameDuplicado));
+
+        // Login y verificación de sesión activa en listar_usuarios_caja
+        let (_u_caja, tok1) = authenticate_user(&db, "caja_t2", "ClaveCaja#1", 12)
+            .await
+            .expect("login caja");
+        let lista = listar_usuarios_caja(&db).await.expect("listar");
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].username, "caja_t2");
+        assert!(lista[0].activo);
+        assert_eq!(lista[0].sesiones_activas, 1);
+
+        // Protección de ADMIN
+        let prot_err =
+            cambiar_estado_usuario_caja_con_auditoria(&db, admin_id, admin_id, false, None)
+                .await
+                .expect_err("no debe mutar ADMIN");
+        assert!(matches!(prot_err, UsuarioGestionError::ObjetivoProtegido));
+
+        // Desactivar revoca sesiones
+        cambiar_estado_usuario_caja_con_auditoria(
+            &db,
+            admin_id,
+            caja_id,
+            false,
+            Some("Fin de turno".to_string()),
+        )
+        .await
+        .expect("desactivar");
+        assert!(validate_session(&db, &tok1).await.is_err());
+
+        // Reactivar y resetear password revoca nueva sesión
+        cambiar_estado_usuario_caja_con_auditoria(&db, admin_id, caja_id, true, None)
+            .await
+            .expect("reactivar");
+        let (_u_caja2, tok2) = authenticate_user(&db, "caja_t2", "ClaveCaja#1", 12)
+            .await
+            .expect("login caja 2");
+        let hash2 = hash_secret("ClaveCaja#2").expect("hash2");
+        resetear_password_usuario_caja_con_auditoria(&db, admin_id, caja_id, &hash2, None)
+            .await
+            .expect("reset password");
+        assert!(validate_session(&db, &tok2).await.is_err());
+        assert!(authenticate_user(&db, "caja_t2", "ClaveCaja#2", 12)
+            .await
+            .is_ok());
+
+        // Rotar PIN Supervisor
+        let new_pin_hash = hash_secret("5678").expect("pin hash");
+        rotar_pin_supervisor_con_auditoria(&db, admin_id, &new_pin_hash)
+            .await
+            .expect("rotar pin");
+        assert!(verify_supervisor_pin(&db, admin_id, "5678").await.unwrap());
+        assert!(!verify_supervisor_pin(&db, admin_id, "1234").await.unwrap());
+
+        let (stored_pwd, stored_pin) = obtener_credenciales_admin(&db, admin_id)
+            .await
+            .unwrap()
+            .expect("creds admin");
+        assert!(verify_secret("Admin#2026", &stored_pwd).unwrap());
+        assert!(stored_pin.is_some());
+
+        let auditoria = listar_auditoria_admin(&db, 20).await.unwrap();
+        let acciones: Vec<&str> = auditoria.iter().map(|a| a.accion.as_str()).collect();
+        assert!(acciones.contains(&"CREAR_USUARIO_CAJA"));
+        assert!(acciones.contains(&"DESACTIVAR_USUARIO_CAJA"));
+        assert!(acciones.contains(&"ACTIVAR_USUARIO_CAJA"));
+        assert!(acciones.contains(&"RESETEAR_PASSWORD_CAJA"));
+        assert!(acciones.contains(&"ROTAR_PIN_SUPERVISOR"));
+        assert!(!auditoria
+            .iter()
+            .any(|a| a.detalle.as_deref().unwrap_or("").contains("5678")));
     }
 }

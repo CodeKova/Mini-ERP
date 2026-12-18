@@ -21,6 +21,7 @@
 - `source-of-truth-and-docs.md`: apego estricto a `source_of_truth.md` (actualizable solo con confirmación del usuario) y actualización continua de la documentación pertinente.
 - `codemode-graphify.md`: uso obligatorio de `/codemode-graphify` (panorama *graph-first* del código con Graphify primero + tool calling encadenado) en `/spec-apply` y `/spec-verify` sobre cambios de código.
 - `modern-web-guidance.md`: uso obligatorio de `/modern-web-guidance` al iniciar cualquier tarea o consulta sobre interfaz (UI) o experiencia de usuario (UX).
+- `tamper-triage-protocol.md`: protocolo de triage ante alertas de `unchained tamper-check` en *step definitions* (`TAMPER_CONFIRMED` fail-closed vs. `LEGITIMATE_TEST_EXTENSION` con re-sellado y re-verificación limpia).
 
 ## Flujo de Especificaciones y Compuertas CLI
 

@@ -148,7 +148,7 @@ Reglas críticas:
    - `npx unchained lint specs-workspace/specs --corpus` y lint de la feature del cambio
    - Suite BDD del cambio (en Rust/cucumber-rs: `$env:BDD_FEATURES_PATH='specs-workspace/changes/<change-id>/features'; cargo test --test bdd`)
 2. Ejecutá auditoría backward de `Must-Be-True` y `git diff`, protocolo Tier 3 si aplica, y Advisory Judge no bloqueante (`npx unchained verify-guidelines --change <change-id> --format json` + `.unchained/project-guidelines.md`).
-3. Si `tamper-check --require-lock --strict` falla (ej. `PROTECTED_FILE_ADDED`, `PROTECTED_FILE_MODIFIED`, `TEST_SKIPPED`): NO ejecutes `unchained unlock` ni `unchained lock`; devolvé `VERDICT: REJECTED_TAMPER_ESCALATION`.
+3. Si `tamper-check --require-lock --strict` falla (ej. `PROTECTED_FILE_ADDED`, `PROTECTED_FILE_MODIFIED`, `TEST_SKIPPED`): NO ejecutes `unchained unlock` ni `unchained lock`. Aplicá `.agents/rules/tamper-triage-protocol.md` (inspeccioná `git diff` si solo afecta a `testing.step_definitions_globs`) y devolvé `VERDICT: REJECTED_TAMPER_ESCALATION` indicando explícitamente en `TAMPER_VIOLATIONS` si el triage resultó `TAMPER_CONFIRMED` o `LEGITIMATE_TEST_EXTENSION` con su evidencia.
 4. Si falla cualquier compuerta remediable (`check-invariants`, build, tests, `Must-Be-True`): NO ejecutes `unchained unlock`; devolvé `VERDICT: REJECTED_REMEDIABLE` con lista exacta de hallazgos.
 5. Si TODAS las compuertas bloqueantes pasan: ejecutá `npx unchained unlock` y devolvé `VERDICT: APPROVED`. IMPORTANTE: en modo `spec-autopilot`, **NO** ejecutes auto-archivado dentro de `spec-verify` (dejalo listo para el orquestador / `/spec-archive`).
 ```

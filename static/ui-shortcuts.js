@@ -257,6 +257,11 @@
           const labelEl = dlg.querySelector("[data-modal-target-label]");
           if (labelEl) labelEl.textContent = targetLabel;
         }
+        const targetActivo = openTrigger.getAttribute("data-target-activo");
+        if (targetActivo !== null) {
+          const activoInput = dlg.querySelector('input[name="activo"]');
+          if (activoInput) activoInput.value = targetActivo;
+        }
       }
       openModal(dlgId);
       return;
