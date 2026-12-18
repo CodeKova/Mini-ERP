@@ -4,3 +4,5 @@
 *.db-wal
 *.db-shm
 .env
+/graphify-out/
+.mcp.json

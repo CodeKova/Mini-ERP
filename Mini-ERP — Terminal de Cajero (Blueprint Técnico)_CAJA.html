@@ -1,0 +1,2896 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini-ERP — Terminal de Cajero (Blueprint Técnico)</title>
+  <style>
+    /* ==========================================================================
+       1. DECLARACIÓN DE CAPAS CSS (Modern Web Guidance)
+       ========================================================================== */
+    @layer reset, tokens, base, layout, components, utilities;
+
+    /* ==========================================================================
+       2. RESET MÍNIMO
+       ========================================================================== */
+    @layer reset {
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        color-scheme: light dark;
+        scrollbar-gutter: stable;
+        interpolate-size: allow-keywords;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      html[data-theme="light"] { color-scheme: light; }
+      html[data-theme="dark"]  { color-scheme: dark; }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+      }
+
+      h1, h2, h3, h4, p, ul, ol {
+        margin: 0;
+        padding: 0;
+      }
+
+      ul, ol {
+        list-style: none;
+      }
+
+      button, input, select, textarea {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+    }
+
+    /* ==========================================================================
+       3. TOKENS SEMÁNTICOS BLUEPRINT TÉCNICO (oklch + light-dark + color-mix)
+       ========================================================================== */
+    @layer tokens {
+      :root {
+        --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+
+        /* Papel Técnico (Claro) / Plano Nocturno Cianotipo (Oscuro) */
+        --bg-canvas: light-dark(oklch(96.6% 0.008 248), oklch(17% 0.025 252));
+        --bg-surface: light-dark(oklch(99.6% 0.003 248), oklch(20.8% 0.026 252));
+        --bg-subtle: light-dark(oklch(94.4% 0.011 248), oklch(24.5% 0.028 252));
+        --bg-hover: light-dark(oklch(92% 0.016 248), oklch(28% 0.032 252));
+        --grid-line: light-dark(oklch(84% 0.02 250 / 0.42), oklch(58% 0.08 220 / 0.16));
+
+        /* Textos de alto contraste WCAG 2.2 AA/AAA */
+        --ink-primary: light-dark(oklch(21% 0.025 252), oklch(94.5% 0.01 245));
+        --ink-secondary: light-dark(oklch(43% 0.022 252), oklch(75% 0.016 245));
+        --ink-muted: light-dark(oklch(55% 0.018 252), oklch(61% 0.016 245));
+
+        /* Bordes técnicos de 1px */
+        --border-subtle: light-dark(oklch(85.5% 0.014 248), oklch(32% 0.028 252));
+        --border-strong: light-dark(oklch(72% 0.022 250), oklch(45% 0.035 252));
+
+        /* Acento Primario: Azul Técnico / Blueprint */
+        --cobalt: light-dark(oklch(46% 0.17 252), oklch(71% 0.15 245));
+        --cobalt-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 252));
+        --cobalt-soft: color-mix(in oklch, var(--cobalt) 11%, var(--bg-surface));
+        --cobalt-border: color-mix(in oklch, var(--cobalt) 42%, var(--border-subtle));
+
+        /* Esmeralda Operativo (Cobro cuadrado / Turno abierto / Éxito) */
+        --emerald: light-dark(oklch(50% 0.15 158), oklch(74% 0.15 158));
+        --emerald-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 158));
+        --emerald-soft: color-mix(in oklch, var(--emerald) 12%, var(--bg-surface));
+        --emerald-border: color-mix(in oklch, var(--emerald) 45%, var(--border-subtle));
+
+        /* Ámbar Técnico (Stock negativo permitido / Advertencia / En espera) */
+        --amber: light-dark(oklch(58% 0.16 70), oklch(79% 0.15 74));
+        --amber-soft: color-mix(in oklch, var(--amber) 14%, var(--bg-surface));
+        --amber-border: color-mix(in oklch, var(--amber) 48%, var(--border-subtle));
+
+        /* Coral Crítico (Lock vencido >= 600s / Error / Reversión / Turno cerrado) */
+        --coral: light-dark(oklch(53% 0.19 25), oklch(71% 0.18 25));
+        --coral-fg: light-dark(oklch(99% 0 0), oklch(15% 0.02 25));
+        --coral-soft: color-mix(in oklch, var(--coral) 13%, var(--bg-surface));
+        --coral-border: color-mix(in oklch, var(--coral) 50%, var(--border-subtle));
+
+        --radius-sm: 4px;
+        --radius-md: 7px;
+        --sidebar-w: 256px;
+      }
+    }
+
+    /* ==========================================================================
+       4. BASE TIPOGRÁFICA
+       ========================================================================== */
+    @layer base {
+      body {
+        font-family: var(--font-sans);
+        font-size: 0.875rem;
+        line-height: 1.45;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        display: flex;
+        flex-direction: column;
+      }
+
+      h1, h2, h3, h4 {
+        text-wrap: balance;
+        letter-spacing: -0.015em;
+      }
+
+      p {
+        text-wrap: pretty;
+      }
+    }
+
+    /* ==========================================================================
+       5. LAYOUT APP SHELL (Sidebar Colapsable + Topbar + Workspace)
+       ========================================================================== */
+    @layer layout {
+      .app-shell {
+        flex: 1;
+        display: grid;
+        grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+        min-height: 100dvh;
+        transition: grid-template-columns 180ms ease;
+
+        &[data-collapsed="true"] {
+          grid-template-columns: 72px minmax(0, 1fr);
+
+          .sb-text, .sb-section-label, .sb-footer-note {
+            display: none;
+          }
+          .sb-nav-btn {
+            justify-content: center;
+            padding-inline: 0.45rem;
+          }
+          .sb-brand-row {
+            justify-content: center;
+          }
+        }
+
+        /* CSS :has() — Cuando el turno está cerrado, atenúa áreas de cobro y destaca Abrir Turno */
+        &[data-turno-estado="CERRADO"] .requires-turno {
+          position: relative;
+        }
+
+        &[data-turno-estado="CERRADO"] .turno-closed-banner {
+          display: flex;
+        }
+
+        &[data-turno-estado="CERRADO"] .btn-open-turno-highlight {
+          background-color: var(--coral);
+          border-color: var(--coral);
+          color: var(--coral-fg);
+          box-shadow: 0 0 0 3px color-mix(in oklch, var(--coral) 28%, transparent);
+        }
+      }
+
+      @media (max-width: 960px) {
+        .app-shell,
+        .app-shell[data-collapsed="true"] {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .sidebar {
+        background-color: var(--bg-surface);
+        border-right: 1px solid var(--border-strong);
+        display: flex;
+        flex-direction: column;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+      }
+
+      @media (max-width: 960px) {
+        .sidebar {
+          position: static;
+          height: auto;
+          border-right: none;
+          border-bottom: 1px solid var(--border-strong);
+        }
+        .sb-body {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+        }
+        .sb-footer {
+          display: none;
+        }
+      }
+
+      .sb-head {
+        padding: 0.75rem 0.85rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        background-image:
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+        background-size: 24px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+
+      .sb-brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .brand-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: var(--radius-sm);
+        background-color: var(--cobalt);
+        color: var(--cobalt-fg);
+        display: grid;
+        place-items: center;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .sb-body {
+        padding: 0.75rem 0.65rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+        flex: 1;
+      }
+
+      .sb-section-label {
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-muted);
+        padding: 0 0.45rem 0.25rem;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .sb-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 0.28rem;
+      }
+
+      .sb-nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.45rem;
+        padding: 0.54rem 0.62rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink-secondary);
+        font-size: 0.82rem;
+        font-weight: 600;
+        text-align: left;
+        transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+
+        &:hover {
+          background-color: var(--bg-hover);
+          color: var(--ink-primary);
+        }
+
+        &[aria-current="page"] {
+          background-color: var(--cobalt-soft);
+          border-color: var(--cobalt-border);
+          color: var(--cobalt);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: -1px;
+        }
+      }
+
+      .sb-footer {
+        padding: 0.75rem 0.8rem;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        font-size: 0.71rem;
+        color: var(--ink-secondary);
+      }
+
+      .main-col {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        container-type: inline-size;
+        container-name: main-area;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        background-color: var(--bg-surface);
+        background-image:
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+        background-size: 24px 24px;
+        border-bottom: 1px solid var(--border-strong);
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding: 0.58rem 1.1rem;
+        flex-wrap: wrap;
+        background: color-mix(in oklch, var(--bg-surface) 84%, transparent);
+        backdrop-filter: blur(5px);
+      }
+
+      .workspace {
+        flex: 1;
+        padding: 1rem 1.1rem 1.5rem;
+        max-width: 1560px;
+        width: 100%;
+        margin-inline: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.95rem;
+      }
+
+      .app-footer {
+        margin-top: auto;
+        padding: 0.48rem 1.1rem;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-size: 0.72rem;
+        color: var(--ink-secondary);
+      }
+    }
+
+    /* ==========================================================================
+       6. COMPONENTES OPERATIVOS (Subgrid, @container, :has(), Popover, Dialog)
+       ========================================================================== */
+    @layer components {
+      .panel {
+        container-type: inline-size;
+        container-name: panel;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.55rem;
+        padding: 0.6rem 0.88rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        flex-wrap: wrap;
+      }
+
+      .panel-title {
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.055em;
+        color: var(--ink-secondary);
+      }
+
+      .panel-body {
+        padding: 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+      }
+
+      /* Badges y botones */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.34rem;
+        padding: 0.18rem 0.48rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        font-size: 0.71rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .badge--cobalt  { background-color: var(--cobalt-soft); border-color: var(--cobalt-border); color: var(--cobalt); }
+      .badge--emerald { background-color: var(--emerald-soft); border-color: var(--emerald-border); color: var(--emerald); }
+      .badge--amber   { background-color: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+      .badge--coral   { background-color: var(--coral-soft); border-color: var(--coral-border); color: var(--coral); }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: currentColor;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.36rem;
+        padding: 0.4rem 0.72rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.78rem;
+        font-weight: 600;
+        transition: background-color 120ms ease, border-color 120ms ease, box-shadow 160ms ease;
+
+        &:hover:not(:disabled) {
+          background-color: var(--bg-hover);
+        }
+
+        &:disabled {
+          opacity: 0.42;
+          cursor: not-allowed;
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+      }
+
+      .btn--cobalt {
+        background-color: var(--cobalt);
+        border-color: var(--cobalt);
+        color: var(--cobalt-fg);
+
+        &:hover:not(:disabled) {
+          background-color: color-mix(in oklch, var(--cobalt) 88%, black);
+        }
+      }
+
+      .btn--emerald {
+        background-color: var(--emerald);
+        border-color: var(--emerald);
+        color: var(--emerald-fg);
+      }
+
+      .btn--amber {
+        background-color: var(--amber-soft);
+        border-color: var(--amber-border);
+        color: var(--amber);
+      }
+
+      .btn--coral {
+        background-color: var(--coral-soft);
+        border-color: var(--coral-border);
+        color: var(--coral);
+      }
+
+      .btn--sm { padding: 0.25rem 0.5rem; font-size: 0.72rem; }
+      .btn--ghost { border-color: transparent; background: transparent; }
+
+      kbd {
+        font-family: var(--font-mono);
+        font-size: 0.66rem;
+        padding: 0.08rem 0.3rem;
+        border-radius: 3px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+      }
+
+      .ctrl {
+        padding: 0.4rem 0.58rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.8rem;
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+
+        &:user-invalid {
+          border-color: var(--coral);
+          background-color: var(--coral-soft);
+        }
+
+        &:user-valid {
+          border-color: var(--emerald-border);
+        }
+      }
+
+      .seg-group {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        gap: 2px;
+        flex-wrap: wrap;
+      }
+
+      .seg-btn {
+        border: none;
+        background: transparent;
+        padding: 0.28rem 0.6rem;
+        border-radius: 3px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: var(--ink-secondary);
+
+        &[aria-pressed="true"] {
+          background-color: var(--bg-surface);
+          color: var(--cobalt);
+          box-shadow: 0 1px 2px oklch(15% 0.02 252 / 0.14);
+        }
+      }
+
+      .turno-closed-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding: 0.6rem 0.9rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--coral);
+        background-color: var(--coral-soft);
+        color: var(--coral);
+        font-size: 0.8rem;
+        font-weight: 700;
+        flex-wrap: wrap;
+      }
+
+      /* ======================================================================
+         VISTA 1: MOSTRADOR & COBRO (Split 58 / 42 + :has() reactivo)
+         ====================================================================== */
+      .pos-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1.38fr) minmax(350px, 1fr);
+        gap: 0.95rem;
+        align-items: start;
+      }
+
+      @container main-area (max-width: 1020px) {
+        .pos-split {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      .catalog-list {
+        max-height: 540px;
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+      }
+
+      .catalog-row {
+        display: grid;
+        grid-template-columns: 82px minmax(140px, 1fr) 74px 104px auto;
+        gap: 0.5rem;
+        align-items: center;
+        padding: 0.52rem 0.85rem;
+        border-bottom: 1px solid var(--border-subtle);
+        content-visibility: auto;
+        contain-intrinsic-size: auto 50px;
+        transition: background-color 100ms ease;
+
+        &:hover {
+          background-color: var(--bg-hover);
+        }
+      }
+
+      @container panel (max-width: 560px) {
+        .catalog-row {
+          grid-template-columns: minmax(120px, 1fr) 92px auto;
+        }
+        .cat-col-sku, .cat-col-stock {
+          display: none;
+        }
+      }
+
+      /* Carrito + Cobro con :has() reactivo */
+      .checkout-panel {
+        transition: border-color 180ms ease, box-shadow 180ms ease;
+
+        /* CSS :has() — Borde ámbar cuando contiene un producto con stock negativo permitido */
+        &:has([data-stock-negativo="true"]) {
+          border-color: var(--amber);
+          box-shadow: inset 3px 0 0 var(--amber);
+        }
+
+        /* CSS :has() — Ilumina el bloque de confirmación en esmeralda cuando está cuadrado */
+        &:has([data-cuadrado="true"]) .confirm-zone {
+          border-color: var(--emerald);
+          background-color: var(--emerald-soft);
+        }
+
+        &:has([data-cuadrado="true"]) .btn-confirm-cobro {
+          background-color: var(--emerald);
+          border-color: var(--emerald);
+          color: var(--emerald-fg);
+          box-shadow: 0 0 0 2px color-mix(in oklch, var(--emerald) 30%, transparent);
+        }
+      }
+
+      .cart-list {
+        max-height: 225px;
+        overflow-y: auto;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .cart-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 0.45rem;
+        align-items: center;
+        padding: 0.5rem 0.85rem;
+        border-bottom: 1px solid var(--border-subtle);
+        font-size: 0.79rem;
+
+        &:has([data-stock-negativo="true"]) {
+          background-color: var(--amber-soft);
+        }
+      }
+
+      .qty-stepper {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        overflow: hidden;
+
+        & button {
+          border: none;
+          background: var(--bg-subtle);
+          padding: 0.16rem 0.45rem;
+          font-weight: 800;
+
+          &:hover { background: var(--bg-hover); }
+        }
+
+        & span {
+          padding: 0.16rem 0.45rem;
+          min-width: 28px;
+          text-align: center;
+          font-family: var(--font-mono);
+          font-weight: 700;
+        }
+      }
+
+      .pay-box {
+        padding: 0.7rem 0.85rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+
+      .pay-inputs {
+        display: grid;
+        grid-template-columns: minmax(130px, 1.3fr) minmax(95px, 1fr) auto auto;
+        gap: 0.4rem;
+        align-items: center;
+      }
+
+      @container panel (max-width: 440px) {
+        .pay-inputs {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      .confirm-zone {
+        padding: 0.75rem 0.85rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+        transition: background-color 180ms ease, border-color 180ms ease;
+      }
+
+      /* ======================================================================
+         VISTA 2: COLA DE PEDIDOS & TURNO (Subgrid + :has() + <details name>)
+         ====================================================================== */
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      @container main-area (max-width: 960px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @container main-area (max-width: 520px) {
+        .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .kpi-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 3;
+        gap: 0.35rem;
+        padding: 0.8rem 0.9rem;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-top: 3px solid var(--cobalt);
+        border-radius: var(--radius-md);
+      }
+
+      .kpi-card--emerald { border-top-color: var(--emerald); }
+      .kpi-card--amber   { border-top-color: var(--amber); }
+
+      .blind-blur {
+        filter: blur(5px);
+        user-select: none;
+        opacity: 0.65;
+      }
+
+      .queue-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+      }
+
+      @container panel (max-width: 720px) {
+        .queue-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .order-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 3;
+        gap: 0.5rem;
+        padding: 0.8rem 0.9rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        transition: border-color 160ms ease, background-color 160ms ease;
+
+        /* CSS :has() — Resalta en coral tarjetas con lock vencido >= 600s */
+        &:has([data-lock-vencido="true"]) {
+          border-color: var(--coral);
+          background-color: var(--coral-soft);
+        }
+
+        &:has([data-lock-propio="true"]) {
+          border-color: var(--cobalt);
+          background-color: var(--cobalt-soft);
+        }
+      }
+
+      /* Acordeones exclusivos nativos (<details name="caja-panel">) */
+      details.caja-acc {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-surface);
+        overflow: clip;
+
+        & summary {
+          list-style: none;
+          cursor: pointer;
+          padding: 0.65rem 0.88rem;
+          background-color: var(--bg-subtle);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 0.5rem;
+          font-size: 0.78rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+
+          &::-webkit-details-marker { display: none; }
+        }
+
+        &::details-content {
+          block-size: 0;
+          overflow: clip;
+          transition: block-size 220ms ease, content-visibility 220ms allow-discrete;
+        }
+
+        &[open]::details-content {
+          block-size: auto;
+        }
+      }
+
+      /* ======================================================================
+         VISTA 3: CUENTAS CORRIENTES (Maestro-Detalle)
+         ====================================================================== */
+      .cc-split {
+        display: grid;
+        grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.65fr);
+        gap: 0.95rem;
+        align-items: start;
+      }
+
+      @container main-area (max-width: 900px) {
+        .cc-split { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .client-item {
+        width: 100%;
+        padding: 0.65rem 0.85rem;
+        border: none;
+        border-bottom: 1px solid var(--border-subtle);
+        background: transparent;
+        text-align: left;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+
+        &:hover { background-color: var(--bg-hover); }
+        &[aria-selected="true"] {
+          background-color: var(--cobalt-soft);
+          box-shadow: inset 3px 0 0 var(--cobalt);
+        }
+      }
+
+      /* ======================================================================
+         VISTA 4: DEVOLUCIONES (Radio Cards)
+         ====================================================================== */
+      .effect-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.65rem;
+      }
+
+      @container panel (max-width: 680px) {
+        .effect-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .radio-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        padding: 0.7rem 0.8rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-subtle);
+        cursor: pointer;
+
+        &:has(input:checked) {
+          border-color: var(--cobalt);
+          background-color: var(--cobalt-soft);
+        }
+      }
+
+      /* Tablas técnicas */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+      }
+
+      .tech-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.78rem;
+
+        & th {
+          text-align: left;
+          padding: 0.48rem 0.6rem;
+          background-color: var(--bg-subtle);
+          border-bottom: 1px solid var(--border-strong);
+          font-size: 0.68rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.045em;
+          color: var(--ink-secondary);
+          white-space: nowrap;
+        }
+
+        & td {
+          padding: 0.48rem 0.6rem;
+          border-bottom: 1px solid var(--border-subtle);
+          vertical-align: middle;
+        }
+
+        & tbody tr {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 42px;
+        }
+      }
+
+      /* ======================================================================
+         POPOVER API + CSS ANCHOR POSITIONING
+         ====================================================================== */
+      #btn-sse-pop       { anchor-name: --anc-sse; }
+      #btn-shortcuts-pop { anchor-name: --anc-keys; }
+      #btn-math-pop      { anchor-name: --anc-math; }
+
+      [popover] {
+        margin: 0;
+        padding: 0.88rem 1rem;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        max-width: min(92vw, 390px);
+        box-shadow: 0 14px 32px oklch(12% 0.02 252 / 0.28);
+        opacity: 0;
+        transform: translateY(4px);
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease,
+          overlay 150ms allow-discrete,
+          display 150ms allow-discrete;
+
+        &:popover-open {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @starting-style {
+        [popover]:popover-open {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+
+      #pop-sse       { position-anchor: --anc-sse; position-area: bottom span-left; margin-top: 6px; }
+      #pop-shortcuts { position-anchor: --anc-keys; position-area: bottom span-left; margin-top: 6px; }
+      #pop-math      { position-anchor: --anc-math; position-area: top span-left; margin-bottom: 6px; }
+
+      @supports not (position-area: bottom) {
+        [popover] { margin: auto; }
+      }
+
+      /* ======================================================================
+         NATIVE <dialog> + @starting-style + allow-discrete
+         ====================================================================== */
+      dialog {
+        padding: 0;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        width: min(94vw, 490px);
+        max-height: 92dvh;
+        overflow-y: auto;
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+        transition:
+          opacity 180ms ease,
+          transform 180ms ease,
+          overlay 180ms allow-discrete,
+          display 180ms allow-discrete;
+
+        &[open] {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+
+        &::backdrop {
+          background-color: oklch(10% 0.02 252 / 0);
+          backdrop-filter: blur(2.5px);
+          transition:
+            background-color 180ms ease,
+            overlay 180ms allow-discrete,
+            display 180ms allow-discrete;
+        }
+
+        &[open]::backdrop {
+          background-color: oklch(10% 0.02 252 / 0.54);
+        }
+      }
+
+      @starting-style {
+        dialog[open] {
+          opacity: 0;
+          transform: translateY(8px) scale(0.98);
+        }
+        dialog[open]::backdrop {
+          background-color: oklch(10% 0.02 252 / 0);
+        }
+      }
+
+      .dlg-head {
+        padding: 0.78rem 1rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .dlg-body {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.78rem;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+
+        & label {
+          font-size: 0.74rem;
+          font-weight: 700;
+          color: var(--ink-secondary);
+        }
+      }
+
+      .bill-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.45rem;
+      }
+
+      .bill-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.4rem;
+        padding: 0.35rem 0.5rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+
+        & input { width: 64px; text-align: right; }
+      }
+
+      /* Toasts técnicos */
+      .toast-stack {
+        position: fixed;
+        bottom: 1.4rem;
+        right: 1rem;
+        z-index: 95;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        pointer-events: none;
+      }
+
+      .toast {
+        padding: 0.55rem 0.85rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.77rem;
+        font-weight: 600;
+        box-shadow: 0 8px 22px oklch(10% 0.02 252 / 0.25);
+      }
+
+      .toast--emerald { border-left: 3px solid var(--emerald); }
+      .toast--amber   { border-left: 3px solid var(--amber); }
+      .toast--coral   { border-left: 3px solid var(--coral); }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after, ::view-transition-old(root), ::view-transition-new(root) {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      /* Impresión optimizada para Ticket 80mm / A4 */
+      @media print {
+        body > *:not(#dlg-doc) { display: none !important; }
+        #dlg-doc {
+          position: static;
+          border: none;
+          width: 80mm;
+          max-width: 100%;
+          max-height: none;
+          box-shadow: none;
+        }
+        .no-print { display: none !important; }
+      }
+    }
+
+    /* ==========================================================================
+       7. UTILIDADES
+       ========================================================================== */
+    @layer utilities {
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .hidden       { display: none !important; }
+      .text-right   { text-align: right; }
+      .text-muted   { color: var(--ink-secondary); }
+      .text-cobalt  { color: var(--cobalt); }
+      .text-emerald { color: var(--emerald); }
+      .text-amber   { color: var(--amber); }
+      .text-coral   { color: var(--coral); }
+      .row-between  { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell" class="app-shell" data-collapsed="false" data-turno-estado="ABIERTO">
+    <!-- ======================================================================
+         SIDEBAR IZQUIERDO COLAPSABLE (SOLO ROL CAJA)
+         ====================================================================== -->
+    <aside class="sidebar" aria-label="Navegación de Terminal de Cajero">
+      <div class="sb-head">
+        <div class="sb-brand-row">
+          <div style="display:flex; align-items:center; gap:0.55rem;">
+            <span class="brand-mark" aria-hidden="true">CJ</span>
+            <div class="sb-text">
+              <div style="font-weight:800; font-size:0.9rem; line-height:1.15;">
+                Mini-ERP <span class="mono text-cobalt" style="font-size:0.7rem;">v1.0.0 · CAJA</span>
+              </div>
+              <div class="mono text-muted" style="font-size:0.69rem;">operador.caja01 · TERM-CAJA-01</div>
+            </div>
+          </div>
+          <button type="button" id="btn-collapse" class="btn btn--sm btn--ghost" aria-label="Colapsar menú">⇄</button>
+        </div>
+
+        <button type="button" id="sb-turno-pill" class="badge badge--emerald mono btn-open-turno-highlight" style="width:100%; justify-content:space-between; cursor:pointer;">
+          <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="sb-turno-text">Turno #041 · ABIERTO</span>
+          </span>
+          <span class="sb-text">F8</span>
+        </button>
+      </div>
+
+      <div class="sb-body">
+        <div>
+          <div class="sb-section-label">
+            <span>Operación de Caja</span>
+            <span>ROL: CAJA</span>
+          </div>
+          <nav class="sb-nav" aria-label="Vistas operativas de cajero">
+            <button type="button" class="sb-nav-btn" data-view="pos" aria-current="page">
+              <span>🛒 <span class="sb-text">Mostrador &amp; Cobro</span></span>
+              <span class="sb-text mono" style="font-size:0.68rem;">Alt+1</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="caja">
+              <span>📥 <span class="sb-text">Cola Pedidos &amp; Turno</span></span>
+              <span id="sb-queue-badge" class="badge badge--amber mono">4</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="cc">
+              <span>📒 <span class="sb-text">Cuentas Corrientes</span></span>
+              <span id="sb-cc-badge" class="badge badge--cobalt mono">4</span>
+            </button>
+            <button type="button" class="sb-nav-btn" data-view="devoluciones">
+              <span>↩ <span class="sb-text">Devoluciones</span></span>
+              <span class="sb-text mono" style="font-size:0.68rem;">Alt+4</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <div class="sb-footer">
+        <div class="sb-footer-note">
+          Acceso restringido a operación de Caja (sin costos ni módulos ADMIN).
+        </div>
+        <span class="badge badge--emerald mono" style="width:fit-content;">
+          <span class="dot" aria-hidden="true"></span>LAN SQLite WAL · 200 OK
+        </span>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         COLUMNA PRINCIPAL
+         ====================================================================== -->
+    <div class="main-col">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+            <span id="breadcrumb" class="mono" style="font-weight:800; font-size:0.82rem;">CAJA / MOSTRADOR &amp; COBRO</span>
+            <span id="route-pill" class="badge badge--cobalt mono">GET /pos/panel</span>
+          </div>
+
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+            <button type="button" id="btn-sse-pop" class="badge badge--emerald mono" popovertarget="pop-sse" style="cursor:pointer;">
+              <span class="dot" aria-hidden="true"></span>
+              <span id="sse-top-label">SSE ON · HB 60s</span>
+            </button>
+            <button type="button" id="btn-shortcuts-pop" class="btn btn--sm" popovertarget="pop-shortcuts">
+              Atajos <kbd>?</kbd>
+            </button>
+            <button type="button" id="btn-theme" class="btn btn--sm">
+              Papel Técnico
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Banner visible automáticamente por CSS :has()/atributo cuando el Turno está CERRADO -->
+        <div class="turno-closed-banner" role="alert">
+          <span>⛔ Turno de Caja CERRADO: no se pueden confirmar cobros en efectivo ni movimientos hasta abrir un nuevo turno.</span>
+          <button type="button" id="btn-banner-open-turno" class="btn btn--sm btn-open-turno-highlight">
+            Abrir Turno de Caja (F8)
+          </button>
+        </div>
+
+        <!-- ==================================================================
+             VISTA 1: MOSTRADOR & COBRO (/pos/panel + Cobro Atómico Directo)
+             ================================================================== -->
+        <section id="view-pos" aria-label="Mostrador y Cobro Atómico">
+          <div class="pos-split">
+            <!-- Columna Izquierda: Buscador FTS5 + Lector HID + Catálogo -->
+            <article class="panel">
+              <div class="panel-head">
+                <h1 class="panel-title">Catálogo FTS5 · Búsqueda sin tildes / Código Exacto</h1>
+                <button type="button" id="btn-sim-hid" class="btn btn--sm btn--cobalt">
+                  Simular Escaneo HID (&lt;65 ms)
+                </button>
+              </div>
+
+              <div class="panel-body" style="padding-bottom:0.65rem; border-bottom:1px solid var(--border-subtle);">
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                  <input id="pos-search" class="ctrl" type="search" style="flex:1; min-width:220px;" autocomplete="off" placeholder="Buscar (ej. cano, tornillo) o escanear SKU / EAN-13... [F2]">
+                </div>
+                <div class="seg-group" role="group" aria-label="Filtrar por rubro">
+                  <button type="button" class="seg-btn" data-rubro="TODOS" aria-pressed="true">Todos (12)</button>
+                  <button type="button" class="seg-btn" data-rubro="Ferretería" aria-pressed="false">Ferretería</button>
+                  <button type="button" class="seg-btn" data-rubro="Electricidad" aria-pressed="false">Electricidad</button>
+                  <button type="button" class="seg-btn" data-rubro="Plomería" aria-pressed="false">Plomería</button>
+                  <button type="button" class="seg-btn" data-rubro="Pinturería" aria-pressed="false">Pinturería</button>
+                </div>
+              </div>
+
+              <div id="catalog-list" class="catalog-list"></div>
+            </article>
+
+            <!-- Columna Derecha: Carrito + Terminal de Cobro Atómico -->
+            <aside id="checkout-panel" class="panel checkout-panel requires-turno" aria-label="Carrito y Terminal de Cobro">
+              <div class="panel-head">
+                <div style="display:flex; align-items:center; gap:0.45rem;">
+                  <h2 class="panel-title">Carrito &amp; Cobro Atómico</h2>
+                  <span id="linked-order-badge" class="badge badge--cobalt mono hidden"></span>
+                </div>
+                <span id="cart-qty-badge" class="badge mono">0 ítems</span>
+              </div>
+
+              <div id="cart-list" class="cart-list"></div>
+
+              <!-- Descuento (tope 5% libre para CAJA, >5% PIN Supervisor) -->
+              <div class="row-between" style="padding:0.55rem 0.85rem; border-bottom:1px solid var(--border-subtle); font-size:0.78rem;">
+                <div>
+                  <strong>Descuento:</strong>
+                  <span id="disc-label" class="mono text-cobalt" style="margin-left:0.3rem;">0%</span>
+                </div>
+                <div style="display:flex; gap:0.3rem;">
+                  <button type="button" class="btn btn--sm" data-disc="0">0%</button>
+                  <button type="button" class="btn btn--sm" data-disc="5">5%</button>
+                  <button type="button" class="btn btn--sm btn--amber" data-disc="10">10% 🔒</button>
+                  <button type="button" class="btn btn--sm btn--amber" data-disc="15">15% 🔒</button>
+                </div>
+              </div>
+
+              <!-- Constructor de Pagos Multi-Medio -->
+              <div class="pay-box">
+                <div class="row-between">
+                  <span class="panel-title">Pagos Combinados Multi-Medio</span>
+                  <button type="button" id="btn-math-pop" class="btn btn--sm btn--ghost mono text-cobalt" popovertarget="pop-math">
+                    i64 / Half-Up ⓘ
+                  </button>
+                </div>
+
+                <div class="pay-inputs">
+                  <select id="pay-method" class="ctrl" aria-label="Medio de pago">
+                    <option value="EFECTIVO">Efectivo ARS</option>
+                    <option value="DEBITO">Débito (0 bp)</option>
+                    <option value="TRANSF">Transferencia / QR</option>
+                    <option value="CRED_3">Crédito 3c (+1200 bp)</option>
+                    <option value="CRED_6">Crédito 6c (+2500 bp)</option>
+                    <option value="CC">Cuenta Corriente</option>
+                  </select>
+                  <input id="pay-amount" class="ctrl mono" type="number" min="1" step="1" placeholder="Monto $">
+                  <button type="button" id="btn-add-pay" class="btn btn--sm btn--cobalt">+ Pago</button>
+                  <button type="button" id="btn-fill-pay" class="btn btn--sm">Completar</button>
+                </div>
+
+                <div id="pay-cc-wrap" class="hidden">
+                  <select id="pay-cc-client" class="ctrl" style="width:100%;" aria-label="Cliente Cuenta Corriente"></select>
+                </div>
+
+                <div id="pay-lines-list" style="display:flex; flex-direction:column; gap:0.35rem;"></div>
+              </div>
+
+              <!-- Resumen y Confirmación (:has([data-cuadrado="true"])) -->
+              <div id="confirm-zone" class="confirm-zone">
+                <div class="row-between text-muted" style="font-size:0.78rem;">
+                  <span>Subtotal</span><span id="sum-sub" class="mono">$ 0,00</span>
+                </div>
+                <div class="row-between text-muted" style="font-size:0.78rem;">
+                  <span>Descuento + Recargo Cuotas</span><span id="sum-adj" class="mono">$ 0,00</span>
+                </div>
+                <div class="row-between" style="font-size:1.05rem; font-weight:800; padding-top:0.35rem; border-top:1px solid var(--border-strong);">
+                  <span>TOTAL A COBRAR</span><span id="sum-total" class="mono">$ 0,00</span>
+                </div>
+                <div class="row-between" style="font-weight:700; font-size:0.82rem;">
+                  <span id="sum-bal-label">SALDO PENDIENTE</span>
+                  <span id="sum-bal-val" class="mono" data-cuadrado="false">$ 0,00</span>
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr auto auto; gap:0.45rem; margin-top:0.35rem;">
+                  <button type="button" id="btn-confirm-cobro" class="btn btn-confirm-cobro" disabled>
+                    Confirmar Cobro <kbd>F4</kbd>
+                  </button>
+                  <button type="button" id="btn-send-queue" class="btn btn--amber" title="Congela precios sin descontar stock (F6)">
+                    A Cola <kbd>F6</kbd>
+                  </button>
+                  <button type="button" id="btn-clear-cart" class="btn btn--ghost text-coral" title="Limpiar carrito (F9)">
+                    <kbd>F9</kbd>
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 2: COLA DE PEDIDOS & TURNO (/caja/panel)
+             ================================================================== -->
+        <section id="view-caja" class="hidden" aria-label="Cola de Pedidos y Turno de Caja">
+          <div class="row-between">
+            <div>
+              <h1 style="font-size:1.1rem;">Turno de Caja &amp; Cola SSE (/caja/pedidos/stream)</h1>
+              <p class="text-muted" style="font-size:0.77rem;">Arqueo Ciego obligatorio al cierre · Heartbeat de lock cada 60s</p>
+            </div>
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+              <button type="button" id="btn-new-mov" class="btn btn--sm">+ Movimiento Manual</button>
+              <button type="button" id="btn-sim-sse" class="btn btn--sm btn--cobalt">+ Simular Pedido Entrante (SSE)</button>
+              <button type="button" id="btn-turno-action" class="btn btn--sm btn--amber btn-open-turno-highlight">
+                Arqueo Ciego y Cerrar Turno <kbd>F8</kbd>
+              </button>
+            </div>
+          </div>
+
+          <!-- KPIs del Turno en CSS Subgrid -->
+          <div id="turno-kpis" class="kpi-grid"></div>
+
+          <!-- Cola de Pedidos POS en vivo -->
+          <article class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Cola de Pedidos POS (Precio Congelado · Sin Descontar Stock)</h2>
+              <span id="queue-count-pill" class="badge badge--amber mono">4 pedidos</span>
+            </div>
+            <div class="panel-body">
+              <div id="queue-grid" class="queue-grid"></div>
+            </div>
+          </article>
+
+          <!-- Acordeones exclusivos nativos (<details name="caja-panel">) -->
+          <div style="display:flex; flex-direction:column; gap:0.55rem;">
+            <details class="caja-acc" name="caja-panel" open>
+              <summary>
+                <span>Movimientos del Turno Actual</span>
+                <span id="movs-count" class="badge mono">0</span>
+              </summary>
+              <div id="movs-body" class="panel-body"></div>
+            </details>
+
+            <details class="caja-acc" name="caja-panel">
+              <summary>
+                <span>Historial de Turnos Cerrados (Arqueos Revelados)</span>
+                <span id="closed-turnos-count" class="badge mono">1</span>
+              </summary>
+              <div id="closed-turnos-body" class="panel-body"></div>
+            </details>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 3: CUENTAS CORRIENTES (/caja/cuentas-corrientes)
+             ================================================================== -->
+        <section id="view-cc" class="hidden" aria-label="Cuentas Corrientes">
+          <div class="cc-split">
+            <article class="panel">
+              <div class="panel-head">
+                <h1 class="panel-title">Clientes Cuenta Corriente</h1>
+                <button type="button" id="btn-new-client" class="btn btn--sm btn--cobalt">+ Nuevo Cliente</button>
+              </div>
+              <div style="padding:0.65rem 0.85rem; border-bottom:1px solid var(--border-subtle);">
+                <input id="cc-search" class="ctrl" type="search" style="width:100%;" placeholder="Buscar cliente por nombre o CUIT...">
+              </div>
+              <div id="cc-client-list"></div>
+            </article>
+
+            <article id="cc-detail-panel" class="panel">
+              <!-- Renderizado dinámico de Boleta de Cuenta Corriente -->
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VISTA 4: DEVOLUCIONES (/caja/devoluciones)
+             ================================================================== -->
+        <section id="view-devoluciones" class="hidden" aria-label="Circuito de Devoluciones">
+          <article class="panel">
+            <div class="panel-head">
+              <h1 class="panel-title">Circuito Interactivo de Devolución (devoluciones.js)</h1>
+              <span class="badge badge--cobalt mono">Reingreso Stock + Efecto Financiero Explícito</span>
+            </div>
+            <div id="dev-workspace" class="panel-body"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Historial de Devoluciones Emitidas</h2>
+              <span id="dev-hist-count" class="badge mono">0</span>
+            </div>
+            <div id="dev-hist-body" class="panel-body"></div>
+          </article>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>Mini-ERP v1.0.0 · Terminal de Cajero (ROL: CAJA) · Aritmética Entera i64 Centavos</span>
+        <span class="mono">MWG: @layer · Nesting · oklch/light-dark · Subgrid · @container · :has() · AnchorPos · Popover · &lt;details name&gt; · &lt;dialog&gt; · ViewTransitions</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       POPOVERS NATIVOS CON CSS ANCHOR POSITIONING
+       ======================================================================== -->
+  <div id="pop-sse" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Conexión LAN &amp; Stream SSE</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-sse" popovertargetaction="hide">✕</button>
+    </div>
+    <div class="mono" style="font-size:0.74rem; display:flex; flex-direction:column; gap:0.3rem; margin-bottom:0.6rem;">
+      <div><strong>Endpoint:</strong> /caja/pedidos/stream</div>
+      <div><strong>Page Visibility API:</strong> <span id="pop-vis-lbl" class="text-emerald">VISIBLE (SSE ON)</span></div>
+      <div><strong>Heartbeat Lock:</strong> <span id="pop-hb-lbl">60 s</span> (TERM-CAJA-01)</div>
+    </div>
+    <button type="button" id="btn-toggle-vis" class="btn btn--sm btn--amber" style="width:100%;">
+      Simular Pestaña Oculta (Pausar SSE)
+    </button>
+  </div>
+
+  <div id="pop-shortcuts" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Atajos Keyboard-First (Inmunes a HID)</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-shortcuts" popovertargetaction="hide">✕</button>
+    </div>
+    <div style="display:grid; grid-template-columns:auto 1fr; gap:0.38rem 0.75rem; font-size:0.76rem; align-items:center;">
+      <kbd>Alt+1..4</kbd><span>Cambiar vista (Mostrador, Cola, CC, Devol.)</span>
+      <kbd>F2</kbd><span>Enfocar buscador FTS5 / código exacto</span>
+      <kbd>F4</kbd><span>Confirmar Cobro Atómico</span>
+      <kbd>F6</kbd><span>Enviar carrito a Cola POS (sin descontar stock)</span>
+      <kbd>F8</kbd><span>Abrir Turno / Arqueo Ciego y Cerrar</span>
+      <kbd>F9</kbd><span>Limpiar carrito activo</span>
+      <kbd>Esc</kbd><span>Cerrar modales o popovers</span>
+    </div>
+  </div>
+
+  <div id="pop-math" popover="auto">
+    <strong style="font-size:0.84rem;">Aritmética Entera i64 &amp; Half-Up</strong>
+    <p class="text-muted" style="font-size:0.74rem; margin-top:0.35rem;">
+      Todos los importes operan en enteros de centavos (<span class="mono">i64</span>). Recargos por cuotas en Basis Points (<span class="mono">1200 bp</span> = +12%, <span class="mono">2500 bp</span> = +25%) con redondeo <strong>Half-Up (MidpointAwayFromZero)</strong> a la centena de pesos (<span class="mono">$ 100,00</span>).
+    </p>
+  </div>
+
+  <!-- ========================================================================
+       6 MODALES NATIVOS <dialog>
+       ======================================================================== -->
+  <!-- 1. Apertura de Turno -->
+  <dialog id="dlg-open-turno" aria-labelledby="dlg-ot-title">
+    <div class="dlg-head">
+      <h3 id="dlg-ot-title" style="font-size:0.92rem;">Abrir Nuevo Turno de Caja</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-open-turno">✕</button>
+    </div>
+    <form id="form-open-turno" class="dlg-body" novalidate>
+      <div class="field">
+        <label for="ot-fondo">Fondo Inicial en Efectivo ARS (mín. $0)</label>
+        <input id="ot-fondo" class="ctrl mono" type="number" min="0" step="100" required value="50000">
+      </div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-open-turno">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--emerald">Confirmar Apertura</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 2. Arqueo Ciego y Cierre de Turno -->
+  <dialog id="dlg-arqueo" aria-labelledby="dlg-arq-title">
+    <div class="dlg-head">
+      <h3 id="dlg-arq-title" style="font-size:0.92rem;">Arqueo Ciego &amp; Cierre de Turno</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-arqueo">✕</button>
+    </div>
+    <div id="dlg-arqueo-body" class="dlg-body"></div>
+  </dialog>
+
+  <!-- 3. PIN Supervisor (Argon2id demo: 1234) -->
+  <dialog id="dlg-pin" aria-labelledby="dlg-pin-title">
+    <div class="dlg-head">
+      <h3 id="dlg-pin-title" style="font-size:0.92rem;">Autorización PIN Supervisor (Argon2id)</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-pin">✕</button>
+    </div>
+    <form id="form-pin" class="dlg-body" novalidate>
+      <p id="pin-reason" class="text-muted" style="font-size:0.78rem;"></p>
+      <div class="field">
+        <label for="pin-input">PIN Supervisor (4 dígitos · demo: <span class="mono">1234</span>)</label>
+        <input id="pin-input" class="ctrl mono" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" required placeholder="••••">
+      </div>
+      <div id="pin-err" class="text-coral" style="font-size:0.74rem; min-height:1em;"></div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-pin">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--cobalt">Autorizar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 4. Movimiento Manual de Caja -->
+  <dialog id="dlg-mov" aria-labelledby="dlg-mov-title">
+    <div class="dlg-head">
+      <h3 id="dlg-mov-title" style="font-size:0.92rem;">Movimiento Manual de Caja</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-mov">✕</button>
+    </div>
+    <form id="form-mov" class="dlg-body" novalidate>
+      <div class="field">
+        <label for="mov-tipo">Tipo</label>
+        <select id="mov-tipo" class="ctrl">
+          <option value="EGRESO">Egreso de Efectivo (Retiro / Gasto)</option>
+          <option value="INGRESO">Ingreso de Efectivo (Cambio / Refuerzo)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mov-monto">Monto ARS</label>
+        <input id="mov-monto" class="ctrl mono" type="number" min="1" step="1" required placeholder="5000">
+      </div>
+      <div class="field">
+        <label for="mov-motivo">Motivo</label>
+        <input id="mov-motivo" class="ctrl" type="text" required minlength="4" placeholder="Ej. Retiro parcial a caja fuerte">
+      </div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-mov">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--emerald">Registrar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 5. Alta rápida de Cliente CC -->
+  <dialog id="dlg-client" aria-labelledby="dlg-cli-title">
+    <div class="dlg-head">
+      <h3 id="dlg-cli-title" style="font-size:0.92rem;">Alta Rápida de Cliente Cuenta Corriente</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-client">✕</button>
+    </div>
+    <form id="form-client" class="dlg-body" novalidate>
+      <div class="field">
+        <label for="cli-nombre">Nombre / Razón Social</label>
+        <input id="cli-nombre" class="ctrl" type="text" required minlength="3" placeholder="Ej. Electricidad Norte SRL">
+      </div>
+      <div class="field">
+        <label for="cli-cuit">CUIT / DNI</label>
+        <input id="cli-cuit" class="ctrl mono" type="text" required minlength="7" placeholder="30-71555123-9">
+      </div>
+      <div class="field">
+        <label for="cli-tel">Teléfono</label>
+        <input id="cli-tel" class="ctrl mono" type="text" required minlength="6" placeholder="11-4555-8899">
+      </div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-client">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--cobalt">Crear Cliente</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 6. Documento Interno / Comprobante Imprimible -->
+  <dialog id="dlg-doc" aria-labelledby="dlg-doc-title">
+    <div class="dlg-head no-print">
+      <h3 id="dlg-doc-title" style="font-size:0.92rem;">Comprobante Interno</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-doc">✕</button>
+    </div>
+    <div id="dlg-doc-body" class="dlg-body"></div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. ARITMÉTICA EXACTA EN ENTEROS (i64 CENTAVOS + BASIS POINTS HALF-UP)
+         ====================================================================== */
+      function formatARS(centavos) {
+        const neg = centavos < 0;
+        const abs = Math.abs(Math.trunc(centavos));
+        const ent = Math.floor(abs / 100);
+        const dec = String(abs % 100).padStart(2, "0");
+        const miles = String(ent).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        return `${neg ? "- " : ""}$ ${miles},${dec}`;
+      }
+
+      function calcBP(baseCentavos, bp) {
+        if (bp <= 0 || baseCentavos <= 0) return 0;
+        return Math.floor((baseCentavos * bp + 5000) / 10000);
+      }
+
+      // Redondeo Half-Up (MidpointAwayFromZero) a la centena de pesos ($100 = 10000 centavos)
+      function redondearCentenaHalfUp(centavos) {
+        return Math.floor((centavos + 5000) / 10000) * 10000;
+      }
+
+      function normalizeFTS(str) {
+        return str.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ñ/g, "n").trim();
+      }
+
+      function uuidV4() {
+        if (crypto && crypto.randomUUID) return crypto.randomUUID();
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+          const r = (Math.random() * 16) | 0;
+          return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+        });
+      }
+
+      function withVT(fn) {
+        if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          document.startViewTransition(fn);
+        } else {
+          fn();
+        }
+      }
+
+      function toast(msg, tone = "emerald") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast toast--${tone}`;
+        el.textContent = msg;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function nowHHMM() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      /* ======================================================================
+         2. ESTADO GLOBAL CONECTADO ENTRE LAS 4 VISTAS
+         ====================================================================== */
+      const PAY_META = {
+        EFECTIVO: { label: "Efectivo ARS", bp: 0, cuotas: 1 },
+        DEBITO:   { label: "Débito", bp: 0, cuotas: 1 },
+        TRANSF:   { label: "Transferencia / QR", bp: 0, cuotas: 1 },
+        CRED_3:   { label: "Crédito 3 cuotas (+1200 bp)", bp: 1200, cuotas: 3 },
+        CRED_6:   { label: "Crédito 6 cuotas (+2500 bp)", bp: 2500, cuotas: 6 },
+        CC:       { label: "Cuenta Corriente", bp: 0, cuotas: 1 }
+      };
+
+      const state = {
+        view: "pos",
+        rubro: "TODOS",
+        searchQuery: "",
+        sseVisible: true,
+        hbSeconds: 60,
+        turno: {
+          id: 41,
+          estado: "ABIERTO",
+          fondoInicialCentavos: 5000000, // $ 50.000,00
+          toleranciaCentavos: 50000,     // $ 500,00
+          movimientos: [
+            { id: 1, tipo: "INGRESO", concepto: "Apertura Turno #041 (Fondo Inicial)", centavos: 5000000, efectivo: true, hora: "06:00" }
+          ]
+        },
+        closedTurnos: [
+          {
+            id: 40, fecha: "17/12/2026 20:05", operador: "operador.caja01",
+            teoricoCentavos: 24850000, declaradoCentavos: 24820000, diffCentavos: -30000, estado: "DENTRO DE TOLERANCIA"
+          }
+        ],
+        // 12 Productos Argentinos (SOLO precio venta, NUNCA costo ni margen)
+        catalog: [
+          { id: 1, sku: "COR-001", ean: "7791000000012", nombre: "Cemento Loma Negra 50 kg", rubro: "Ferretería", stock: 38, precioCentavos: 1180000 },
+          { id: 2, sku: "ELE-204", ean: "7791000000029", nombre: "Cable Unipolar 2.5mm x 100m", rubro: "Electricidad", stock: 6, precioCentavos: 5290000 },
+          { id: 3, sku: "PLO-115", ean: "7791000000036", nombre: "Llave de Paso Esférica 3/4\"", rubro: "Plomería", stock: 0, precioCentavos: 840000 },
+          { id: 4, sku: "PIN-305", ean: "7791000000043", nombre: "Pintura Látex Interior 20L", rubro: "Pinturería", stock: 9, precioCentavos: 6890000 },
+          { id: 5, sku: "FER-018", ean: "7791000000050", nombre: "Juego Destornilladores 6 pz", rubro: "Ferretería", stock: 14, precioCentavos: 1450000 },
+          { id: 6, sku: "FER-042", ean: "7791000000067", nombre: "Tornillo Autoperforante T2 x100", rubro: "Ferretería", stock: 55, precioCentavos: 485000 },
+          { id: 7, sku: "ELE-230", ean: "7791000000074", nombre: "Cinta Aisladora 3M 20m", rubro: "Electricidad", stock: 42, precioCentavos: 240000 },
+          { id: 8, sku: "PLO-108", ean: "7791000000081", nombre: "Caño Termofusión 25mm x4m", rubro: "Plomería", stock: 22, precioCentavos: 920000 },
+          { id: 9, sku: "FER-089", ean: "7791000000098", nombre: "Disco Corte Metal 115mm", rubro: "Ferretería", stock: 95, precioCentavos: 185000 },
+          { id: 10, sku: "FER-050", ean: "7791000000104", nombre: "Candado Bronce 50mm", rubro: "Ferretería", stock: 11, precioCentavos: 1120000 },
+          { id: 11, sku: "PIN-322", ean: "7791000000111", nombre: "Silicona Neutra 280ml", rubro: "Pinturería", stock: 19, precioCentavos: 620000 },
+          { id: 12, sku: "FER-850", ean: "7791000000128", nombre: "Amoladora Angular 850W", rubro: "Ferretería", stock: 5, precioCentavos: 8450000 }
+        ],
+        cart: [], // { productId, qty, frozenPriceCentavos }
+        linkedOrderId: null,
+        discountPct: 0,
+        paymentLines: [], // { id, method, label, cuotas, baseCentavos, surchargeCentavos, totalCentavos, clientId }
+        nextOrderNum: 4104,
+        ordersQueue: [
+          {
+            id: "POS-4102", status: "PENDIENTE", lockTerminal: null, inactiveSec: 32, cliente: "Cliente Mostrador",
+            items: [{ productId: 1, qty: 2, frozenPriceCentavos: 1180000 }, { productId: 6, qty: 1, frozenPriceCentavos: 485000 }]
+          },
+          {
+            id: "POS-4103", status: "PENDIENTE", lockTerminal: null, inactiveSec: 74, cliente: "Cliente Mostrador",
+            items: [{ productId: 3, qty: 2, frozenPriceCentavos: 840000 }, { productId: 8, qty: 1, frozenPriceCentavos: 920000 }]
+          },
+          {
+            id: "POS-4099", status: "EN_PROCESO", lockTerminal: "TERM-CAJA-02", inactiveSec: 685, cliente: "Obra Civil Belgrano SRL",
+            items: [{ productId: 12, qty: 1, frozenPriceCentavos: 8450000 }, { productId: 9, qty: 4, frozenPriceCentavos: 185000 }]
+          },
+          {
+            id: "POS-4101", status: "EN_PROCESO", lockTerminal: "TERM-CAJA-01", inactiveSec: 14, cliente: "Cliente Mostrador",
+            items: [{ productId: 4, qty: 1, frozenPriceCentavos: 6890000 }, { productId: 11, qty: 2, frozenPriceCentavos: 620000 }]
+          }
+        ],
+        clients: [
+          {
+            id: 1, nombre: "Obra Civil Belgrano SRL", cuit: "30-71422891-4", tel: "11-4782-9910",
+            saldoCentavos: 34500000,
+            ledger: [
+              { id: "MOV-101", tipo: "VENTA_CC", fecha: "16/12/2026 11:20", comp: "VTA-8980", idem: "a12f9b01-4c2e", centavos: 44500000, reverted: false },
+              { id: "MOV-102", tipo: "COBRO", fecha: "17/12/2026 15:10", comp: "CANCELACION_CC #301", idem: "c91e4a22-8f1a", centavos: -10000000, medio: "EFECTIVO", reverted: false }
+            ]
+          },
+          {
+            id: 2, nombre: "Martín Quiroga — Electricista", cuit: "20-32884120-7", tel: "11-5521-3304",
+            saldoCentavos: 12400000,
+            ledger: [
+              { id: "MOV-201", tipo: "VENTA_CC", fecha: "17/12/2026 09:40", comp: "VTA-8994", idem: "b44d1c90-7a2b", centavos: 12400000, reverted: false }
+            ]
+          },
+          {
+            id: 3, nombre: "Constructora Sur S.A.", cuit: "30-70981234-2", tel: "11-4220-7741",
+            saldoCentavos: 21500000,
+            ledger: [
+              { id: "MOV-301", tipo: "VENTA_CC", fecha: "15/12/2026 16:05", comp: "VTA-8962", idem: "e77a3f11-9c0d", centavos: 21500000, reverted: false }
+            ]
+          },
+          {
+            id: 4, nombre: "Taller Mecánico Rossi", cuit: "20-28991004-3", tel: "11-6012-4418",
+            saldoCentavos: 0,
+            ledger: []
+          }
+        ],
+        selectedClientId: 1,
+        ccSearch: "",
+        sales: [
+          {
+            id: "VTA-9001", pedidoId: null, hora: "06:18", idem: "9f4b2c19-a7e0-4d1f-9b2c-18a30f91d4a2",
+            totalCentavos: 1935000,
+            payments: [{ label: "Efectivo ARS", totalCentavos: 1935000 }],
+            items: [
+              { productId: 5, nombre: "Juego Destornilladores 6 pz", qty: 1, unitCentavos: 1450000 },
+              { productId: 6, nombre: "Tornillo Autoperforante T2 x100", qty: 1, unitCentavos: 485000 }
+            ]
+          }
+        ],
+        selectedDevSaleId: "VTA-9001",
+        devoluciones: []
+      };
+
+      /* ======================================================================
+         3. CÁLCULOS DE CARRITO Y TURNO
+         ====================================================================== */
+      function computeCart() {
+        const subtotal = state.cart.reduce((acc, it) => acc + it.frozenPriceCentavos * it.qty, 0);
+        const rawDisc = Math.floor((subtotal * state.discountPct + 50) / 100);
+        let netToCover = subtotal - rawDisc;
+        if (state.discountPct > 0 && netToCover > 0) {
+          netToCover = redondearCentenaHalfUp(netToCover);
+        }
+        const effectiveDisc = subtotal - netToCover;
+
+        const baseCovered = state.paymentLines.reduce((a, p) => a + p.baseCentavos, 0);
+        const totalSurcharge = state.paymentLines.reduce((a, p) => a + p.surchargeCentavos, 0);
+        const pendingBase = Math.max(0, netToCover - baseCovered);
+        const changeCentavos = Math.max(0, baseCovered - netToCover);
+        const isBalanced = state.cart.length > 0 && pendingBase === 0 && state.paymentLines.length > 0;
+
+        return {
+          subtotal,
+          effectiveDisc,
+          netToCover,
+          totalSurcharge,
+          finalTotal: netToCover + totalSurcharge,
+          pendingBase,
+          changeCentavos,
+          isBalanced
+        };
+      }
+
+      function computeTheoreticalCash() {
+        return state.turno.movimientos
+          .filter(m => m.efectivo)
+          .reduce((acc, m) => acc + (m.tipo === "INGRESO" ? m.centavos : -m.centavos), 0);
+      }
+
+      /* ======================================================================
+         4. RENDERIZADO VISTA 1: MOSTRADOR & COBRO
+         ====================================================================== */
+      function renderCatalog() {
+        const q = normalizeFTS(state.searchQuery);
+        let list = state.catalog.filter(p => state.rubro === "TODOS" || p.rubro === state.rubro);
+        if (q) {
+          const exact = list.filter(p => normalizeFTS(p.sku) === q || normalizeFTS(p.ean) === q);
+          list = exact.length > 0 ? exact : list.filter(p => {
+            const hay = normalizeFTS(`${p.nombre} ${p.sku} ${p.ean} ${p.rubro}`);
+            return q.split(/\s+/).every(t => hay.includes(t));
+          });
+        }
+
+        const el = document.getElementById("catalog-list");
+        if (list.length === 0) {
+          el.innerHTML = `<div class="text-muted" style="padding:1.5rem; text-align:center;">Sin coincidencias en catálogo FTS5.</div>`;
+          return;
+        }
+
+        el.innerHTML = list.map(p => `
+          <div class="catalog-row">
+            <span class="cat-col-sku mono text-muted" style="font-size:0.74rem;">${p.sku}</span>
+            <div>
+              <strong style="font-size:0.82rem; display:block;">${p.nombre}</strong>
+              <span class="mono text-muted" style="font-size:0.7rem;">${p.rubro} · EAN ${p.ean}</span>
+            </div>
+            <span class="cat-col-stock mono text-right ${p.stock <= 0 ? "text-amber" : "text-muted"}" style="font-weight:700;">
+              ${p.stock} u
+            </span>
+            <strong class="mono text-right">${formatARS(p.precioCentavos)}</strong>
+            <button type="button" class="btn btn--sm" data-add-prod="${p.id}">+ Agregar</button>
+          </div>
+        `).join("");
+      }
+
+      function renderCheckout() {
+        const units = state.cart.reduce((a, i) => a + i.qty, 0);
+        document.getElementById("cart-qty-badge").textContent = `${units} ítems`;
+
+        const linkedBadge = document.getElementById("linked-order-badge");
+        if (state.linkedOrderId) {
+          linkedBadge.textContent = `Pedido #${state.linkedOrderId}`;
+          linkedBadge.classList.remove("hidden");
+        } else {
+          linkedBadge.classList.add("hidden");
+        }
+
+        const listEl = document.getElementById("cart-list");
+        if (state.cart.length === 0) {
+          listEl.innerHTML = `<div class="text-muted" style="padding:1.8rem 1rem; text-align:center; font-size:0.78rem;">Escaneá un EAN-13 o agregá productos desde el catálogo (<kbd>F2</kbd>).</div>`;
+        } else {
+          listEl.innerHTML = state.cart.map(it => {
+            const prod = state.catalog.find(p => p.id === it.productId);
+            const after = prod.stock - it.qty;
+            const isNeg = after < 0;
+            return `
+              <div class="cart-row">
+                <div>
+                  <div style="font-weight:600;">${prod.nombre}</div>
+                  <div class="mono text-muted" style="font-size:0.7rem;">
+                    ${prod.sku} · ${formatARS(it.frozenPriceCentavos)} c/u
+                  </div>
+                  ${isNeg ? `<span class="badge badge--amber mono" data-stock-negativo="true" style="margin-top:0.2rem;">⚠ Stock negativo permitido — quedará en ${after}</span>` : ""}
+                </div>
+                <div class="qty-stepper">
+                  <button type="button" data-qty-delta="${prod.id}:-1" aria-label="Restar">−</button>
+                  <span>${it.qty}</span>
+                  <button type="button" data-qty-delta="${prod.id}:1" aria-label="Sumar">+</button>
+                </div>
+                <div style="display:flex; align-items:center; gap:0.35rem;">
+                  <strong class="mono">${formatARS(it.frozenPriceCentavos * it.qty)}</strong>
+                  <button type="button" class="btn btn--sm btn--ghost text-coral" data-del-cart="${prod.id}" aria-label="Quitar">✕</button>
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        document.getElementById("disc-label").textContent = `${state.discountPct}%`;
+
+        // Poblar selector de clientes CC
+        const ccSel = document.getElementById("pay-cc-client");
+        ccSel.innerHTML = state.clients.map(c => `<option value="${c.id}">${c.nombre} (Saldo: ${formatARS(c.saldoCentavos)})</option>`).join("");
+
+        const calc = computeCart();
+        document.getElementById("pay-amount").value = calc.pendingBase > 0 ? Math.ceil(calc.pendingBase / 100) : "";
+
+        const payList = document.getElementById("pay-lines-list");
+        payList.innerHTML = state.paymentLines.map(pl => `
+          <div class="row-between" style="padding:0.35rem 0.55rem; border-radius:var(--radius-sm); background:var(--bg-surface); border:1px solid var(--border-subtle); font-size:0.76rem;">
+            <span>
+              <strong>${pl.label}</strong>
+              ${pl.clientName ? `<span class="text-cobalt"> · ${pl.clientName}</span>` : ""}
+              ${pl.surchargeCentavos > 0 ? `<span class="mono text-amber"> (+${formatARS(pl.surchargeCentavos)})</span>` : ""}
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:0.4rem;">
+              <strong class="mono text-emerald">${formatARS(pl.totalCentavos)}</strong>
+              <button type="button" class="btn btn--sm btn--ghost text-coral" data-del-pay="${pl.id}">✕</button>
+            </span>
+          </div>
+        `).join("");
+
+        document.getElementById("sum-sub").textContent = formatARS(calc.subtotal);
+        const netAdj = calc.totalSurcharge - calc.effectiveDisc;
+        document.getElementById("sum-adj").textContent = `${netAdj >= 0 ? "+" : ""}${formatARS(netAdj)}`;
+        document.getElementById("sum-total").textContent = formatARS(calc.finalTotal);
+
+        const balLbl = document.getElementById("sum-bal-label");
+        const balVal = document.getElementById("sum-bal-val");
+        if (calc.changeCentavos > 0) {
+          balLbl.textContent = "VUELTO EN EFECTIVO";
+          balVal.textContent = formatARS(calc.changeCentavos);
+          balVal.className = "mono text-emerald";
+        } else {
+          balLbl.textContent = "SALDO PENDIENTE";
+          balVal.textContent = formatARS(calc.pendingBase);
+          balVal.className = `mono ${calc.isBalanced ? "text-emerald" : "text-amber"}`;
+        }
+        balVal.setAttribute("data-cuadrado", String(calc.isBalanced));
+
+        const canConfirm = calc.isBalanced && state.turno.estado === "ABIERTO";
+        document.getElementById("btn-confirm-cobro").disabled = !canConfirm;
+        document.getElementById("btn-send-queue").disabled = state.cart.length === 0;
+      }
+
+      /* ======================================================================
+         5. RENDERIZADO VISTA 2: COLA DE PEDIDOS & TURNO
+         ====================================================================== */
+      function renderCaja() {
+        const isOpen = state.turno.estado === "ABIERTO";
+        document.getElementById("app-shell").setAttribute("data-turno-estado", state.turno.estado);
+
+        const sbPill = document.getElementById("sb-turno-pill");
+        const sbText = document.getElementById("sb-turno-text");
+        const actBtn = document.getElementById("btn-turno-action");
+        if (isOpen) {
+          sbPill.className = "badge badge--emerald mono";
+          sbText.textContent = `Turno #0${state.turno.id} · ABIERTO`;
+          actBtn.innerHTML = `Arqueo Ciego y Cerrar Turno <kbd>F8</kbd>`;
+          actBtn.className = "btn btn--sm btn--amber";
+        } else {
+          sbPill.className = "badge badge--coral mono btn-open-turno-highlight";
+          sbText.textContent = "SIN TURNO ABIERTO";
+          actBtn.innerHTML = `Abrir Turno de Caja <kbd>F8</kbd>`;
+          actBtn.className = "btn btn--sm btn-open-turno-highlight";
+        }
+
+        const totalSales = state.sales.reduce((a, s) => a + s.totalCentavos, 0);
+        const manualCount = state.turno.movimientos.length;
+
+        document.getElementById("turno-kpis").innerHTML = `
+          <article class="kpi-card">
+            <span class="panel-title">Fondo Inicial</span>
+            <strong class="mono" style="font-size:1.25rem;">${isOpen ? formatARS(state.turno.fondoInicialCentavos) : "—"}</strong>
+            <span class="text-muted" style="font-size:0.73rem;">Turno #0${state.turno.id}</span>
+          </article>
+          <article class="kpi-card kpi-card--emerald">
+            <span class="panel-title">Ventas Cobradas</span>
+            <strong class="mono text-emerald" style="font-size:1.25rem;">${formatARS(totalSales)}</strong>
+            <span class="mono text-muted" style="font-size:0.73rem;">${state.sales.length} comprobantes</span>
+          </article>
+          <article class="kpi-card">
+            <span class="panel-title">Movimientos Turno</span>
+            <strong class="mono" style="font-size:1.25rem;">${manualCount}</strong>
+            <span class="text-muted" style="font-size:0.73rem;">Ingresos / Egresos / Ventas</span>
+          </article>
+          <article class="kpi-card kpi-card--amber">
+            <div class="row-between"><span class="panel-title">Efectivo Teórico</span><span class="badge badge--amber">ARQUEO CIEGO</span></div>
+            <strong class="mono blind-blur" style="font-size:1.25rem;" aria-hidden="true">$ 999.999,00</strong>
+            <span class="text-muted" style="font-size:0.72rem;">🔒 Se revela al cerrar turno</span>
+          </article>
+        `;
+
+        // Cola de Pedidos SSE
+        document.getElementById("sb-queue-badge").textContent = String(state.ordersQueue.length);
+        document.getElementById("queue-count-pill").textContent = `${state.ordersQueue.length} pedidos`;
+
+        document.getElementById("queue-grid").innerHTML = state.ordersQueue.map(ord => {
+          const total = ord.items.reduce((a, i) => a + i.frozenPriceCentavos * i.qty, 0);
+          const isMine = ord.lockTerminal === "TERM-CAJA-01";
+          const isExpired = ord.status === "EN_PROCESO" && !isMine && ord.inactiveSec >= 600;
+          const hasNeg = ord.items.some(i => {
+            const p = state.catalog.find(x => x.id === i.productId);
+            return p && (p.stock - i.qty) < 0;
+          });
+
+          let badge = `<span class="badge badge--amber">PENDIENTE</span>`;
+          if (isMine) badge = `<span class="badge badge--cobalt" data-lock-propio="true">EN_PROCESO · TERM-CAJA-01 (HB ${state.hbSeconds}s)</span>`;
+          else if (isExpired) badge = `<span class="badge badge--coral" data-lock-vencido="true">LOCK VENCIDO ${ord.inactiveSec}s · ${ord.lockTerminal}</span>`;
+
+          return `
+            <article class="order-card">
+              <div class="row-between">
+                <strong class="mono">#${ord.id}</strong>
+                ${badge}
+              </div>
+              <div style="font-size:0.78rem;">
+                <div>${ord.cliente} · <span class="mono">${ord.items.length} ítems</span></div>
+                <strong class="mono text-emerald" style="font-size:0.95rem;">${formatARS(total)}</strong>
+                ${hasNeg ? `<div class="text-amber" style="font-size:0.73rem; font-weight:700; margin-top:0.2rem;">⚠ Incluye ítem con stock negativo permitido</div>` : ""}
+              </div>
+              <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                ${ord.status === "PENDIENTE" ? `<button type="button" class="btn btn--sm btn--cobalt" data-take-order="${ord.id}">Tomar y Cobrar</button>` : ""}
+                ${isExpired ? `<button type="button" class="btn btn--sm btn--coral" data-take-order="${ord.id}">Liberar y Retomar</button>` : ""}
+                ${isMine ? `<button type="button" class="btn btn--sm btn--cobalt" data-take-order="${ord.id}">Cobrar ahora</button><button type="button" class="btn btn--sm" data-release-order="${ord.id}">Liberar</button>` : ""}
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        // Acordeón 1: Movimientos del turno
+        document.getElementById("movs-count").textContent = String(state.turno.movimientos.length);
+        document.getElementById("movs-body").innerHTML = `
+          <div class="table-wrap">
+            <table class="tech-table">
+              <thead><tr><th>Hora</th><th>Tipo</th><th>Concepto</th><th>Medio</th><th class="text-right">Importe</th></tr></thead>
+              <tbody>
+                ${state.turno.movimientos.map(m => `
+                  <tr>
+                    <td class="mono">${m.hora}</td>
+                    <td><span class="badge ${m.tipo === "INGRESO" ? "badge--emerald" : "badge--coral"} mono">${m.tipo}</span></td>
+                    <td>${m.concepto}</td>
+                    <td class="mono text-muted">${m.efectivo ? "Efectivo" : "Electrónico/CC"}</td>
+                    <td class="text-right mono"><strong>${m.tipo === "INGRESO" ? "+" : "-"} ${formatARS(m.centavos)}</strong></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        // Acordeón 2: Historial de Turnos Cerrados
+        document.getElementById("closed-turnos-count").textContent = String(state.closedTurnos.length);
+        document.getElementById("closed-turnos-body").innerHTML = `
+          <div class="table-wrap">
+            <table class="tech-table">
+              <thead><tr><th>Turno</th><th>Cierre</th><th class="text-right">Teórico</th><th class="text-right">Declarado</th><th class="text-right">Diferencia</th><th>Estado</th></tr></thead>
+              <tbody>
+                ${state.closedTurnos.map(t => `
+                  <tr>
+                    <td class="mono">#0${t.id}</td>
+                    <td class="mono">${t.fecha}</td>
+                    <td class="text-right mono">${formatARS(t.teoricoCentavos)}</td>
+                    <td class="text-right mono">${formatARS(t.declaradoCentavos)}</td>
+                    <td class="text-right mono ${t.diffCentavos === 0 ? "text-emerald" : "text-amber"}">${t.diffCentavos >= 0 ? "+" : ""}${formatARS(t.diffCentavos)}</td>
+                    <td><span class="badge ${t.estado === "DENTRO DE TOLERANCIA" ? "badge--emerald" : "badge--coral"} mono">${t.estado}</span></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      /* ======================================================================
+         6. RENDERIZADO VISTA 3: CUENTAS CORRIENTES
+         ====================================================================== */
+      function renderCC() {
+        const withDebt = state.clients.filter(c => c.saldoCentavos > 0).length;
+        document.getElementById("sb-cc-badge").textContent = String(withDebt);
+
+        const q = normalizeFTS(state.ccSearch);
+        const filtered = state.clients.filter(c => !q || normalizeFTS(`${c.nombre} ${c.cuit}`).includes(q));
+
+        document.getElementById("cc-client-list").innerHTML = filtered.map(c => `
+          <button type="button" class="client-item" data-select-client="${c.id}" aria-selected="${c.id === state.selectedClientId}">
+            <div>
+              <strong style="font-size:0.81rem; display:block;">${c.nombre}</strong>
+              <span class="mono text-muted" style="font-size:0.7rem;">CUIT ${c.cuit}</span>
+            </div>
+            <span class="badge ${c.saldoCentavos > 0 ? "badge--amber" : "badge--emerald"} mono">${formatARS(c.saldoCentavos)}</span>
+          </button>
+        `).join("");
+
+        const cli = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
+        const detail = document.getElementById("cc-detail-panel");
+        detail.innerHTML = `
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Boleta de Cuenta Corriente · ${cli.nombre}</h2>
+              <div class="mono text-muted" style="font-size:0.72rem;">CUIT ${cli.cuit} · Tel ${cli.tel}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-muted" style="font-size:0.68rem; font-weight:700;">SALDO DEUDOR</div>
+              <strong class="mono ${cli.saldoCentavos > 0 ? "text-amber" : "text-emerald"}" style="font-size:1.25rem;">${formatARS(cli.saldoCentavos)}</strong>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <!-- Formulario Cobro Idempotente -->
+            <form id="form-cc-cobro" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:0.55rem; align-items:end; padding:0.7rem; border-radius:var(--radius-sm); background:var(--bg-subtle); border:1px solid var(--border-subtle);">
+              <div class="field">
+                <label for="cc-pay-amt">Monto Cobro ARS</label>
+                <input id="cc-pay-amt" class="ctrl mono" type="number" min="1" step="1" required value="${Math.floor(cli.saldoCentavos / 100) || ""}">
+              </div>
+              <div class="field">
+                <label for="cc-pay-med">Medio de Pago</label>
+                <select id="cc-pay-med" class="ctrl">
+                  <option value="EFECTIVO">Efectivo (impacta Turno)</option>
+                  <option value="TRANSF">Transferencia / QR</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cc-pay-obs">Observación</label>
+                <input id="cc-pay-obs" class="ctrl" type="text" placeholder="Entrega a cuenta">
+              </div>
+              <div style="display:flex; gap:0.35rem;">
+                <button type="button" id="btn-cc-full" class="btn btn--sm">Total</button>
+                <button type="submit" class="btn btn--sm btn--emerald" ${cli.saldoCentavos <= 0 ? "disabled" : ""}>Emitir CANCELACION_CC</button>
+              </div>
+            </form>
+
+            <!-- Ledger Inmutable -->
+            <div class="table-wrap">
+              <table class="tech-table">
+                <thead><tr><th>Fecha</th><th>Tipo</th><th>Comprobante</th><th>idempotency_key</th><th class="text-right">Importe</th><th class="text-right">Acción</th></tr></thead>
+                <tbody>
+                  ${cli.ledger.length === 0
+                    ? `<tr><td colspan="6" class="text-muted" style="text-align:center; padding:1.2rem;">Sin movimientos en esta Boleta.</td></tr>`
+                    : cli.ledger.map(m => `
+                      <tr>
+                        <td class="mono">${m.fecha}</td>
+                        <td><span class="badge ${m.tipo === "COBRO" ? "badge--emerald" : m.tipo === "REVERSION" ? "badge--coral" : "badge--cobalt"} mono">${m.tipo}</span></td>
+                        <td class="mono">${m.comp} ${m.reverted ? `<span class="badge badge--coral">ANULADO</span>` : ""}</td>
+                        <td class="mono text-muted" style="font-size:0.71rem;">${m.idem}</td>
+                        <td class="text-right mono"><strong>${formatARS(m.centavos)}</strong></td>
+                        <td class="text-right">
+                          ${m.tipo === "COBRO" && !m.reverted
+                            ? `<button type="button" class="btn btn--sm btn--coral" data-revert-cc="${cli.id}:${m.id}">Revertir 🔒</button>`
+                            : `<span class="text-muted mono">—</span>`
+                          }
+                        </td>
+                      </tr>
+                    `).join("")
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        const fullBtn = document.getElementById("btn-cc-full");
+        if (fullBtn) fullBtn.addEventListener("click", () => {
+          document.getElementById("cc-pay-amt").value = Math.floor(cli.saldoCentavos / 100);
+        });
+
+        document.getElementById("form-cc-cobro").addEventListener("submit", e => {
+          e.preventDefault();
+          const amtC = Math.round(Number(document.getElementById("cc-pay-amt").value) * 100);
+          const med = document.getElementById("cc-pay-med").value;
+          const obs = document.getElementById("cc-pay-obs").value.trim() || "Cobro Cuenta Corriente";
+          if (amtC <= 0) return;
+          if (med === "EFECTIVO" && state.turno.estado !== "ABIERTO") {
+            toast("Abrí un Turno de Caja antes de recibir efectivo.", "coral");
+            return;
+          }
+          const idem = uuidV4();
+          const comp = `CANCELACION_CC #${302 + cli.ledger.length}`;
+          cli.saldoCentavos = Math.max(0, cli.saldoCentavos - amtC);
+          cli.ledger.unshift({
+            id: `MOV-${Date.now()}`, tipo: "COBRO", fecha: `18/12/2026 ${nowHHMM()}`,
+            comp, idem: idem.slice(0, 13), centavos: -amtC, medio: med, reverted: false
+          });
+          if (med === "EFECTIVO") {
+            state.turno.movimientos.unshift({
+              id: Date.now(), tipo: "INGRESO", concepto: `Cobro CC ${cli.nombre} (${comp})`,
+              centavos: amtC, efectivo: true, hora: nowHHMM()
+            });
+          }
+          withVT(() => { renderCC(); renderCaja(); });
+          openDocModal({
+            title: "RECIBO CANCELACION_CC (NO FISCAL)",
+            code: comp,
+            idem,
+            lines: [{ desc: `${cli.nombre} — ${obs} (${med})`, amount: amtC }],
+            total: amtC
+          });
+          toast(`201 Created · Cobro CC ${formatARS(amtC)} registrado`, "emerald");
+        });
+      }
+
+      /* ======================================================================
+         7. RENDERIZADO VISTA 4: DEVOLUCIONES
+         ====================================================================== */
+      function renderDevoluciones() {
+        const sale = state.sales.find(s => s.id === state.selectedDevSaleId) || state.sales[0];
+        const ws = document.getElementById("dev-workspace");
+        ws.innerHTML = `
+          <form id="form-dev" style="display:flex; flex-direction:column; gap:0.85rem;">
+            <div class="field">
+              <label for="dev-sale-sel">Paso 1 · Seleccionar Venta Cobrada</label>
+              <select id="dev-sale-sel" class="ctrl mono">
+                ${state.sales.map(s => `<option value="${s.id}" ${s.id === sale.id ? "selected" : ""}>${s.id} · ${s.hora} · Total ${formatARS(s.totalCentavos)} (${s.items.length} ítems)</option>`).join("")}
+              </select>
+            </div>
+
+            <div>
+              <div class="panel-title" style="margin-bottom:0.4rem;">Paso 2 · Cantidades a Devolver (Reingreso Automático de Stock)</div>
+              <div class="table-wrap">
+                <table class="tech-table">
+                  <thead><tr><th>Producto</th><th class="text-right">Vendido</th><th class="text-right">Precio Unit.</th><th class="text-right">Cant. a Devolver</th></tr></thead>
+                  <tbody>
+                    ${sale.items.map((it, idx) => `
+                      <tr>
+                        <td><strong>${it.nombre}</strong></td>
+                        <td class="text-right mono">${it.qty}</td>
+                        <td class="text-right mono">${formatARS(it.unitCentavos)}</td>
+                        <td class="text-right">
+                          <input type="number" class="ctrl mono dev-qty" min="0" max="${it.qty}" value="${idx === 0 ? 1 : 0}" data-idx="${idx}" style="width:70px; text-align:right;">
+                        </td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div class="panel-title" style="margin-bottom:0.4rem;">Paso 3 · Efecto Financiero Explícito</div>
+              <div class="effect-grid">
+                <label class="radio-card">
+                  <span><input type="radio" name="dev-eff" value="EFECTIVO_CAJA" checked> <strong>EFECTIVO_CAJA</strong></span>
+                  <span class="text-muted" style="font-size:0.73rem;">Devuelve efectivo del Turno abierto (egreso automático).</span>
+                </label>
+                <label class="radio-card">
+                  <span><input type="radio" name="dev-eff" value="DESCUENTO_CC"> <strong>DESCUENTO_CC</strong></span>
+                  <span class="text-muted" style="font-size:0.73rem;">Acredita saldo a favor en Cuenta Corriente.</span>
+                </label>
+                <label class="radio-card">
+                  <span><input type="radio" name="dev-eff" value="CAMBIO_PRODUCTO"> <strong>CAMBIO_PRODUCTO</strong></span>
+                  <span class="text-muted" style="font-size:0.73rem;">Crédito por cambio directo sin movimiento de efectivo.</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="row-between">
+              <div class="field" style="flex:1; min-width:220px;">
+                <label for="dev-motivo">Paso 4 · Motivo de Devolución</label>
+                <input id="dev-motivo" class="ctrl" type="text" required minlength="4" value="Falla de fábrica / Cambio solicitado por cliente">
+              </div>
+              <button type="submit" class="btn btn--cobalt" style="align-self:end;">Confirmar Devolución Atómica</button>
+            </div>
+          </form>
+        `;
+
+        document.getElementById("dev-sale-sel").addEventListener("change", e => {
+          state.selectedDevSaleId = e.target.value;
+          renderDevoluciones();
+        });
+
+        document.getElementById("form-dev").addEventListener("submit", e => {
+          e.preventDefault();
+          const qtys = [...ws.querySelectorAll(".dev-qty")].map(inp => ({
+            idx: Number(inp.dataset.idx),
+            qty: Math.max(0, Math.floor(Number(inp.value) || 0))
+          })).filter(x => x.qty > 0);
+
+          if (qtys.length === 0) { toast("Indicá al menos 1 unidad a devolver.", "coral"); return; }
+          const effect = ws.querySelector('input[name="dev-eff"]:checked').value;
+          if (effect === "EFECTIVO_CAJA" && state.turno.estado !== "ABIERTO") {
+            toast("Se requiere Turno de Caja abierto para EFECTIVO_CAJA.", "coral");
+            return;
+          }
+
+          let totalDev = 0;
+          const lines = [];
+          qtys.forEach(({ idx, qty }) => {
+            const it = sale.items[idx];
+            const prod = state.catalog.find(p => p.id === it.productId);
+            if (prod) prod.stock += qty; // Reingreso de stock real
+            const sub = it.unitCentavos * qty;
+            totalDev += sub;
+            lines.push({ desc: `${qty}x ${it.nombre}`, amount: sub });
+          });
+
+          const idem = uuidV4();
+          const devId = `DEV-${501 + state.devoluciones.length}`;
+          if (effect === "EFECTIVO_CAJA") {
+            state.turno.movimientos.unshift({
+              id: Date.now(), tipo: "EGRESO", concepto: `Devolución ${devId} (${sale.id})`,
+              centavos: totalDev, efectivo: true, hora: nowHHMM()
+            });
+          } else if (effect === "DESCUENTO_CC") {
+            const cli = state.clients[0];
+            cli.saldoCentavos = Math.max(0, cli.saldoCentavos - totalDev);
+            cli.ledger.unshift({
+              id: `MOV-${Date.now()}`, tipo: "COBRO", fecha: `18/12/2026 ${nowHHMM()}`,
+              comp: devId, idem: idem.slice(0, 13), centavos: -totalDev, medio: "DEVOLUCION", reverted: false
+            });
+          }
+
+          state.devoluciones.unshift({
+            id: devId, saleId: sale.id, hora: nowHHMM(), effect, totalCentavos: totalDev, idem: idem.slice(0, 13)
+          });
+
+          withVT(() => { renderCatalog(); renderCaja(); renderCC(); renderDevoluciones(); });
+          openDocModal({
+            title: `NOTA DE DEVOLUCIÓN (${effect})`,
+            code: `${devId} · Ref ${sale.id}`,
+            idem,
+            lines,
+            total: totalDev
+          });
+          toast(`201 Created · Devolución ${devId} procesada y stock reingresado`, "emerald");
+        });
+
+        document.getElementById("dev-hist-count").textContent = String(state.devoluciones.length);
+        document.getElementById("dev-hist-body").innerHTML = state.devoluciones.length === 0
+          ? `<div class="text-muted" style="font-size:0.78rem;">Sin devoluciones registradas en esta sesión.</div>`
+          : `<div class="table-wrap"><table class="tech-table">
+              <thead><tr><th>ID</th><th>Venta Ref.</th><th>Hora</th><th>Efecto Financiero</th><th>idempotency_key</th><th class="text-right">Total</th></tr></thead>
+              <tbody>${state.devoluciones.map(d => `
+                <tr>
+                  <td class="mono"><strong>${d.id}</strong></td>
+                  <td class="mono">${d.saleId}</td>
+                  <td class="mono">${d.hora}</td>
+                  <td><span class="badge badge--cobalt mono">${d.effect}</span></td>
+                  <td class="mono text-muted">${d.idem}</td>
+                  <td class="text-right mono"><strong>${formatARS(d.totalCentavos)}</strong></td>
+                </tr>`).join("")}
+              </tbody>
+            </table></div>`;
+      }
+
+      /* ======================================================================
+         8. ACCIONES DE NEGOCIO, MODALES Y ATAJOS
+         ====================================================================== */
+      function openDocModal({ title, code, idem, lines, total }) {
+        document.getElementById("dlg-doc-title").textContent = title;
+        document.getElementById("dlg-doc-body").innerHTML = `
+          <div style="border:1px dashed var(--border-strong); padding:0.85rem; border-radius:var(--radius-sm); background:var(--bg-subtle);">
+            <div class="row-between">
+              <strong class="mono">${code}</strong>
+              <span class="badge badge--emerald">NO FISCAL</span>
+            </div>
+            <div class="mono text-muted" style="font-size:0.7rem; margin:0.35rem 0;">
+              Terminal: TERM-CAJA-01 · Hora: ${nowHHMM()}<br>
+              idempotency_key: ${idem}
+            </div>
+            <hr style="border:none; border-top:1px solid var(--border-subtle); margin:0.5rem 0;">
+            ${lines.map(l => `<div class="row-between" style="font-size:0.78rem; margin-bottom:0.2rem;"><span>${l.desc}</span><span class="mono">${formatARS(l.amount)}</span></div>`).join("")}
+            <hr style="border:none; border-top:1px solid var(--border-subtle); margin:0.5rem 0;">
+            <div class="row-between" style="font-size:1rem; font-weight:800;">
+              <span>TOTAL</span><span class="mono text-emerald">${formatARS(total)}</span>
+            </div>
+          </div>
+          <div class="row-between no-print" style="justify-content:flex-end;">
+            <button type="button" class="btn btn--sm" data-close-dlg="dlg-doc">Cerrar</button>
+            <button type="button" class="btn btn--sm btn--cobalt" onclick="window.print()">Imprimir Ticket</button>
+          </div>
+        `;
+        document.getElementById("dlg-doc").showModal();
+      }
+
+      let pendingPinCb = null;
+      function askPin(reason, cb) {
+        pendingPinCb = cb;
+        document.getElementById("pin-reason").textContent = reason;
+        document.getElementById("pin-err").textContent = "";
+        const inp = document.getElementById("pin-input");
+        inp.value = "";
+        inp.setCustomValidity("");
+        document.getElementById("dlg-pin").showModal();
+        inp.focus();
+      }
+
+      function addToCart(prodId, qty = 1, frozenPrice = null) {
+        const prod = state.catalog.find(p => p.id === prodId);
+        if (!prod) return;
+        const ex = state.cart.find(i => i.productId === prodId);
+        if (ex) ex.qty += qty;
+        else state.cart.push({ productId: prodId, qty, frozenPriceCentavos: frozenPrice ?? prod.precioCentavos });
+        renderCheckout();
+      }
+
+      function confirmCobro() {
+        const calc = computeCart();
+        if (state.turno.estado !== "ABIERTO") { toast("Abrí un Turno de Caja antes de cobrar.", "coral"); return; }
+        if (!calc.isBalanced) { toast("El saldo pendiente debe estar en $ 0,00.", "amber"); return; }
+
+        const idem = uuidV4();
+        const saleId = `VTA-${9001 + state.sales.length}`;
+
+        // Descontar stock (permitiendo negativo)
+        const saleItems = state.cart.map(it => {
+          const prod = state.catalog.find(p => p.id === it.productId);
+          prod.stock -= it.qty;
+          return { productId: prod.id, nombre: prod.nombre, qty: it.qty, unitCentavos: it.frozenPriceCentavos };
+        });
+
+        // Impactar Turno de Caja y Cuenta Corriente
+        const cashPaid = state.paymentLines.filter(p => p.method === "EFECTIVO").reduce((a, p) => a + p.totalCentavos, 0);
+        const cashNet = Math.max(0, cashPaid - calc.changeCentavos);
+        if (cashNet > 0) {
+          state.turno.movimientos.unshift({
+            id: Date.now(), tipo: "INGRESO", concepto: `Venta ${saleId} (Efectivo)`,
+            centavos: cashNet, efectivo: true, hora: nowHHMM()
+          });
+        }
+        state.paymentLines.filter(p => p.method === "CC").forEach(pl => {
+          const cli = state.clients.find(c => c.id === pl.clientId);
+          if (cli) {
+            cli.saldoCentavos += pl.totalCentavos;
+            cli.ledger.unshift({
+              id: `MOV-${Date.now()}`, tipo: "VENTA_CC", fecha: `18/12/2026 ${nowHHMM()}`,
+              comp: saleId, idem: idem.slice(0, 13), centavos: pl.totalCentavos, reverted: false
+            });
+          }
+        });
+
+        state.sales.unshift({
+          id: saleId, pedidoId: state.linkedOrderId, hora: nowHHMM(), idem,
+          totalCentavos: calc.finalTotal,
+          payments: state.paymentLines.map(p => ({ label: p.label, totalCentavos: p.totalCentavos })),
+          items: saleItems
+        });
+
+        if (state.linkedOrderId) {
+          state.ordersQueue = state.ordersQueue.filter(o => o.id !== state.linkedOrderId);
+        }
+
+        state.cart = [];
+        state.linkedOrderId = null;
+        state.discountPct = 0;
+        state.paymentLines = [];
+
+        withVT(() => { renderCatalog(); renderCheckout(); renderCaja(); renderCC(); renderDevoluciones(); });
+        openDocModal({
+          title: "DOCUMENTO INTERNO (COMPROBANTE NO FISCAL)",
+          code: saleId,
+          idem,
+          lines: saleItems.map(i => ({ desc: `${i.qty}x ${i.nombre}`, amount: i.unitCentavos * i.qty })),
+          total: calc.finalTotal
+        });
+        toast(`201 Created · Venta ${saleId} cobrada (< 3 ms)`, "emerald");
+      }
+
+      function sendCartToQueue() {
+        if (state.cart.length === 0) return;
+        const id = `POS-${state.nextOrderNum++}`;
+        state.ordersQueue.unshift({
+          id, status: "PENDIENTE", lockTerminal: null, inactiveSec: 0, cliente: "Cliente Mostrador",
+          items: state.cart.map(i => ({ ...i }))
+        });
+        state.cart = [];
+        state.linkedOrderId = null;
+        state.discountPct = 0;
+        state.paymentLines = [];
+        withVT(() => { renderCheckout(); renderCaja(); });
+        toast(`Pedido #${id} enviado a Cola SSE (precio congelado, sin descontar stock)`, "amber");
+      }
+
+      function openArqueoOrTurno() {
+        if (state.turno.estado === "CERRADO") {
+          document.getElementById("dlg-open-turno").showModal();
+          return;
+        }
+        const BILLS = [20000, 10000, 2000, 1000, 500, 200, 100];
+        const body = document.getElementById("dlg-arqueo-body");
+        body.innerHTML = `
+          <p class="text-muted" style="font-size:0.77rem;">
+            <strong>Arqueo Ciego:</strong> Ingresá el conteo físico del cajón. El teórico se revela únicamente al confirmar el cierre (tolerancia: <span class="mono">${formatARS(state.turno.toleranciaCentavos)}</span>).
+          </p>
+          <div class="bill-grid">
+            ${BILLS.map(b => `<div class="bill-row"><span class="mono">$ ${b.toLocaleString("es-AR")}</span><input type="number" min="0" value="0" class="ctrl mono bill-q" data-b="${b}"></div>`).join("")}
+          </div>
+          <div class="field">
+            <label for="arq-total">Total Efectivo Declarado ARS</label>
+            <input id="arq-total" class="ctrl mono" type="number" min="0" value="0">
+          </div>
+          <div class="row-between" style="justify-content:flex-end;">
+            <button type="button" class="btn btn--sm" data-close-dlg="dlg-arqueo">Cancelar</button>
+            <button type="button" id="btn-do-close-turno" class="btn btn--sm btn--amber">Confirmar Cierre y Revelar Arqueo</button>
+          </div>
+        `;
+        const bInputs = body.querySelectorAll(".bill-q");
+        const totInp = body.querySelector("#arq-total");
+        bInputs.forEach(bi => bi.addEventListener("input", () => {
+          let sum = 0;
+          bInputs.forEach(x => { sum += (Math.max(0, Math.floor(Number(x.value) || 0))) * Number(x.dataset.b); });
+          totInp.value = sum;
+        }));
+
+        body.querySelector("#btn-do-close-turno").addEventListener("click", () => {
+          const declC = Math.round(Number(totInp.value || 0) * 100);
+          const teoC = computeTheoreticalCash();
+          const diff = declC - teoC;
+          const ok = Math.abs(diff) <= state.turno.toleranciaCentavos;
+          const est = ok ? "DENTRO DE TOLERANCIA" : "OBSERVADO";
+
+          state.closedTurnos.unshift({
+            id: state.turno.id, fecha: `18/12/2026 ${nowHHMM()}`, operador: "operador.caja01",
+            teoricoCentavos: teoC, declaradoCentavos: declC, diffCentavos: diff, estado: est
+          });
+          state.turno.estado = "CERRADO";
+          renderCaja();
+          renderCheckout();
+
+          body.innerHTML = `
+            <div style="padding:0.8rem; border-radius:var(--radius-sm); border:1px solid ${ok ? "var(--emerald)" : "var(--coral)"}; background:var(--bg-subtle); display:flex; flex-direction:column; gap:0.35rem;">
+              <div class="row-between"><span>Efectivo Teórico Revelado</span><strong class="mono">${formatARS(teoC)}</strong></div>
+              <div class="row-between"><span>Efectivo Declarado</span><strong class="mono">${formatARS(declC)}</strong></div>
+              <div class="row-between" style="font-weight:800; font-size:1rem; padding-top:0.35rem; border-top:1px solid var(--border-strong);">
+                <span>DIFERENCIA</span><span class="mono ${ok ? "text-emerald" : "text-coral"}">${diff >= 0 ? "+" : ""}${formatARS(diff)}</span>
+              </div>
+              <div><span class="badge ${ok ? "badge--emerald" : "badge--coral"}">${est}</span></div>
+            </div>
+            <div class="row-between" style="justify-content:flex-end;">
+              <button type="button" class="btn btn--sm btn--cobalt" data-close-dlg="dlg-arqueo">Cerrar</button>
+            </div>
+          `;
+          toast(`Turno #0${state.turno.id} cerrado (${est})`, ok ? "emerald" : "coral");
+        });
+
+        document.getElementById("dlg-arqueo").showModal();
+      }
+
+      /* ======================================================================
+         9. NAVEGACIÓN Y EVENTOS GLOBALES
+         ====================================================================== */
+      const VIEW_META = {
+        pos:          { bc: "CAJA / MOSTRADOR & COBRO", route: "GET /pos/panel" },
+        caja:         { bc: "CAJA / COLA DE PEDIDOS & TURNO", route: "GET /caja/panel" },
+        cc:           { bc: "CAJA / CUENTAS CORRIENTES", route: "GET /caja/cuentas-corrientes" },
+        devoluciones: { bc: "CAJA / DEVOLUCIONES", route: "GET /caja/devoluciones" }
+      };
+
+      function switchView(v) {
+        state.view = v;
+        withVT(() => {
+          ["pos", "caja", "cc", "devoluciones"].forEach(id => {
+            document.getElementById(`view-${id}`).classList.toggle("hidden", id !== v);
+          });
+          document.querySelectorAll(".sb-nav-btn[data-view]").forEach(b => {
+            if (b.dataset.view === v) b.setAttribute("aria-current", "page");
+            else b.removeAttribute("aria-current");
+          });
+          document.getElementById("breadcrumb").textContent = VIEW_META[v].bc;
+          document.getElementById("route-pill").textContent = VIEW_META[v].route;
+        });
+      }
+
+      document.addEventListener("click", e => {
+        const nav = e.target.closest(".sb-nav-btn[data-view]");
+        if (nav) { switchView(nav.dataset.view); return; }
+
+        const addP = e.target.closest("[data-add-prod]");
+        if (addP) { addToCart(Number(addP.dataset.addProd), 1); return; }
+
+        const qd = e.target.closest("[data-qty-delta]");
+        if (qd) {
+          const [pid, delta] = qd.dataset.qtyDelta.split(":").map(Number);
+          const it = state.cart.find(x => x.productId === pid);
+          if (it) {
+            it.qty += delta;
+            if (it.qty <= 0) state.cart = state.cart.filter(x => x.productId !== pid);
+            renderCheckout();
+          }
+          return;
+        }
+
+        const delC = e.target.closest("[data-del-cart]");
+        if (delC) {
+          state.cart = state.cart.filter(x => x.productId !== Number(delC.dataset.delCart));
+          renderCheckout();
+          return;
+        }
+
+        const discB = e.target.closest("[data-disc]");
+        if (discB) {
+          const pct = Number(discB.dataset.disc);
+          if (pct > 5) {
+            askPin(`Descuento del ${pct}% supera el tope de CAJA (5%).`, () => {
+              state.discountPct = pct;
+              renderCheckout();
+              toast(`Descuento ${pct}% autorizado por Supervisor`, "emerald");
+            });
+          } else {
+            state.discountPct = pct;
+            renderCheckout();
+          }
+          return;
+        }
+
+        const delPay = e.target.closest("[data-del-pay]");
+        if (delPay) {
+          state.paymentLines = state.paymentLines.filter(p => String(p.id) !== delPay.dataset.delPay);
+          renderCheckout();
+          return;
+        }
+
+        const rub = e.target.closest(".seg-btn[data-rubro]");
+        if (rub) {
+          document.querySelectorAll(".seg-btn[data-rubro]").forEach(b => b.setAttribute("aria-pressed", "false"));
+          rub.setAttribute("aria-pressed", "true");
+          state.rubro = rub.dataset.rubro;
+          renderCatalog();
+          return;
+        }
+
+        const takeOrd = e.target.closest("[data-take-order]");
+        if (takeOrd) {
+          const ord = state.ordersQueue.find(o => o.id === takeOrd.dataset.takeOrder);
+          if (ord) {
+            ord.status = "EN_PROCESO";
+            ord.lockTerminal = "TERM-CAJA-01";
+            ord.inactiveSec = 0;
+            state.cart = ord.items.map(i => ({ ...i }));
+            state.linkedOrderId = ord.id;
+            state.discountPct = 0;
+            state.paymentLines = [];
+            renderCheckout();
+            renderCaja();
+            switchView("pos");
+            toast(`Pedido #${ord.id} cargado con precios congelados`, "emerald");
+          }
+          return;
+        }
+
+        const relOrd = e.target.closest("[data-release-order]");
+        if (relOrd) {
+          const ord = state.ordersQueue.find(o => o.id === relOrd.dataset.releaseOrder);
+          if (ord) {
+            ord.status = "PENDIENTE";
+            ord.lockTerminal = null;
+            renderCaja();
+            toast(`Lock liberado en #${ord.id}`, "amber");
+          }
+          return;
+        }
+
+        const selCli = e.target.closest("[data-select-client]");
+        if (selCli) {
+          state.selectedClientId = Number(selCli.dataset.selectClient);
+          renderCC();
+          return;
+        }
+
+        const revCC = e.target.closest("[data-revert-cc]");
+        if (revCC) {
+          const [cid, mid] = revCC.dataset.revertCc.split(":");
+          const cli = state.clients.find(c => c.id === Number(cid));
+          const mov = cli?.ledger.find(m => m.id === mid);
+          if (cli && mov) {
+            askPin(`Revertir cobro ${mov.comp} (${formatARS(Math.abs(mov.centavos))}) requiere PIN Supervisor.`, () => {
+              const absC = Math.abs(mov.centavos);
+              mov.reverted = true;
+              cli.saldoCentavos += absC;
+              cli.ledger.unshift({
+                id: `REV-${Date.now()}`, tipo: "REVERSION", fecha: `18/12/2026 ${nowHHMM()}`,
+                comp: `ASIENTO COMP. ${mov.comp}`, idem: uuidV4().slice(0, 13), centavos: absC, reverted: false
+              });
+              if (mov.medio === "EFECTIVO" && state.turno.estado === "ABIERTO") {
+                state.turno.movimientos.unshift({
+                  id: Date.now(), tipo: "EGRESO", concepto: `Reversión CC ${cli.nombre} (${mov.comp})`,
+                  centavos: absC, efectivo: true, hora: nowHHMM()
+                });
+              }
+              withVT(() => { renderCC(); renderCaja(); });
+              toast(`Asiento compensatorio emitido y ${mov.comp} ANULADO`, "coral");
+            });
+          }
+          return;
+        }
+
+        const closeBtn = e.target.closest("[data-close-dlg]");
+        if (closeBtn) { document.getElementById(closeBtn.dataset.closeDlg).close(); }
+      });
+
+      // Controles específicos
+      document.getElementById("pos-search").addEventListener("input", e => { state.searchQuery = e.target.value; renderCatalog(); });
+      document.getElementById("cc-search").addEventListener("input", e => { state.ccSearch = e.target.value; renderCC(); });
+
+      document.getElementById("pay-method").addEventListener("change", e => {
+        document.getElementById("pay-cc-wrap").classList.toggle("hidden", e.target.value !== "CC");
+      });
+
+      function pushPayment(pesos) {
+        const method = document.getElementById("pay-method").value;
+        const baseC = Math.round(Number(pesos) * 100);
+        if (baseC <= 0) return;
+        const meta = PAY_META[method];
+        let surC = calcBP(baseC, meta.bp);
+        let totC = baseC + surC;
+        if (meta.bp > 0) {
+          totC = redondearCentenaHalfUp(totC);
+          surC = totC - baseC;
+        }
+        let clientId = null, clientName = null;
+        if (method === "CC") {
+          clientId = Number(document.getElementById("pay-cc-client").value);
+          clientName = state.clients.find(c => c.id === clientId)?.nombre || "";
+        }
+        state.paymentLines.push({
+          id: Date.now() + Math.random(), method, label: meta.label, cuotas: meta.cuotas,
+          baseCentavos: baseC, surchargeCentavos: surC, totalCentavos: totC, clientId, clientName
+        });
+        renderCheckout();
+      }
+
+      document.getElementById("btn-add-pay").addEventListener("click", () => pushPayment(document.getElementById("pay-amount").value));
+      document.getElementById("btn-fill-pay").addEventListener("click", () => {
+        const calc = computeCart();
+        if (calc.pendingBase > 0) pushPayment(calc.pendingBase / 100);
+      });
+
+      document.getElementById("btn-confirm-cobro").addEventListener("click", confirmCobro);
+      document.getElementById("btn-send-queue").addEventListener("click", sendCartToQueue);
+      document.getElementById("btn-clear-cart").addEventListener("click", () => {
+        state.cart = []; state.linkedOrderId = null; state.discountPct = 0; state.paymentLines = [];
+        renderCheckout();
+      });
+
+      let hidIdx = 0;
+      const hidSeq = [3, 1, 9, 2]; // Incluye ID 3 (stock 0) para probar alerta ámbar
+      document.getElementById("btn-sim-hid").addEventListener("click", () => {
+        const pid = hidSeq[hidIdx++ % hidSeq.length];
+        const prod = state.catalog.find(p => p.id === pid);
+        addToCart(pid, 1);
+        toast(`USB HID (19 ms) · EAN ${prod.ean} → ${prod.nombre}`, prod.stock <= 0 ? "amber" : "emerald");
+      });
+
+      document.getElementById("btn-sim-sse").addEventListener("click", () => {
+        const id = `POS-${state.nextOrderNum++}`;
+        state.ordersQueue.unshift({
+          id, status: "PENDIENTE", lockTerminal: null, inactiveSec: 0, cliente: "Cliente Mostrador",
+          items: [{ productId: 7, qty: 3, frozenPriceCentavos: 240000 }, { productId: 10, qty: 1, frozenPriceCentavos: 1120000 }]
+        });
+        withVT(renderCaja);
+        toast(`SSE /caja/pedidos/stream · Nuevo pedido #${id}`, "emerald");
+      });
+
+      document.getElementById("sb-turno-pill").addEventListener("click", openArqueoOrTurno);
+      document.getElementById("btn-turno-action").addEventListener("click", openArqueoOrTurno);
+      document.getElementById("btn-banner-open-turno").addEventListener("click", openArqueoOrTurno);
+      document.getElementById("btn-new-mov").addEventListener("click", () => {
+        if (state.turno.estado !== "ABIERTO") { toast("Abrí un Turno primero.", "coral"); return; }
+        document.getElementById("dlg-mov").showModal();
+      });
+      document.getElementById("btn-new-client").addEventListener("click", () => document.getElementById("dlg-client").showModal());
+
+      document.getElementById("form-open-turno").addEventListener("submit", e => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+        const fondoC = Math.round(Number(document.getElementById("ot-fondo").value) * 100);
+        state.turno.id += 1;
+        state.turno.estado = "ABIERTO";
+        state.turno.fondoInicialCentavos = fondoC;
+        state.turno.movimientos = [{ id: 1, tipo: "INGRESO", concepto: `Apertura Turno #0${state.turno.id} (Fondo Inicial)`, centavos: fondoC, efectivo: true, hora: nowHHMM() }];
+        document.getElementById("dlg-open-turno").close();
+        renderCaja();
+        renderCheckout();
+        toast(`201 Created · Turno #0${state.turno.id} abierto`, "emerald");
+      });
+
+      document.getElementById("form-mov").addEventListener("submit", e => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+        const tipo = document.getElementById("mov-tipo").value;
+        const centavos = Math.round(Number(document.getElementById("mov-monto").value) * 100);
+        const concepto = document.getElementById("mov-motivo").value.trim();
+        state.turno.movimientos.unshift({ id: Date.now(), tipo, concepto, centavos, efectivo: true, hora: nowHHMM() });
+        e.target.reset();
+        document.getElementById("dlg-mov").close();
+        renderCaja();
+        toast(`Movimiento ${tipo} ${formatARS(centavos)} registrado`, "emerald");
+      });
+
+      document.getElementById("form-client").addEventListener("submit", e => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+        const cli = {
+          id: Date.now(),
+          nombre: document.getElementById("cli-nombre").value.trim(),
+          cuit: document.getElementById("cli-cuit").value.trim(),
+          tel: document.getElementById("cli-tel").value.trim(),
+          saldoCentavos: 0,
+          ledger: []
+        };
+        state.clients.unshift(cli);
+        state.selectedClientId = cli.id;
+        e.target.reset();
+        document.getElementById("dlg-client").close();
+        renderCC();
+        renderCheckout();
+        toast(`201 Created · Cliente "${cli.nombre}" dado de alta`, "emerald");
+      });
+
+      document.getElementById("form-pin").addEventListener("submit", e => {
+        e.preventDefault();
+        const inp = document.getElementById("pin-input");
+        if (inp.value !== "1234") {
+          document.getElementById("pin-err").textContent = "PIN incorrecto (demo Argon2id: 1234).";
+          inp.setCustomValidity("PIN inválido");
+          inp.reportValidity();
+          return;
+        }
+        inp.setCustomValidity("");
+        document.getElementById("dlg-pin").close();
+        if (pendingPinCb) { pendingPinCb(); pendingPinCb = null; }
+      });
+
+      document.getElementById("btn-collapse").addEventListener("click", () => {
+        const sh = document.getElementById("app-shell");
+        sh.setAttribute("data-collapsed", String(sh.getAttribute("data-collapsed") !== "true"));
+      });
+
+      document.getElementById("btn-theme").addEventListener("click", e => {
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const next = isLight ? "dark" : "light";
+        withVT(() => {
+          document.documentElement.setAttribute("data-theme", next);
+          e.target.textContent = next === "light" ? "Papel Técnico" : "Plano Nocturno";
+        });
+      });
+
+      document.getElementById("btn-toggle-vis").addEventListener("click", e => {
+        state.sseVisible = !state.sseVisible;
+        document.getElementById("sse-top-label").textContent = state.sseVisible ? `SSE ON · HB ${state.hbSeconds}s` : "SSE PAUSADO";
+        document.getElementById("pop-vis-lbl").textContent = state.sseVisible ? "VISIBLE (SSE ON)" : "OCULTA (PAUSADO)";
+        e.target.textContent = state.sseVisible ? "Simular Pestaña Oculta (Pausar SSE)" : "Reanudar Pestaña Visible";
+      });
+
+      setInterval(() => {
+        if (!state.sseVisible) return;
+        state.hbSeconds = state.hbSeconds > 1 ? state.hbSeconds - 1 : 60;
+        document.getElementById("sse-top-label").textContent = `SSE ON · HB ${state.hbSeconds}s`;
+        document.getElementById("pop-hb-lbl").textContent = `${state.hbSeconds} s`;
+      }, 1000);
+
+      // Atajos Keyboard-First globales
+      document.addEventListener("keydown", e => {
+        if (e.altKey && e.key >= "1" && e.key <= "4") {
+          e.preventDefault();
+          switchView(["pos", "caja", "cc", "devoluciones"][Number(e.key) - 1]);
+          return;
+        }
+        if (e.key === "F2") {
+          e.preventDefault();
+          switchView("pos");
+          const s = document.getElementById("pos-search");
+          s.focus(); s.select();
+        } else if (e.key === "F4") {
+          e.preventDefault();
+          confirmCobro();
+        } else if (e.key === "F6") {
+          e.preventDefault();
+          sendCartToQueue();
+        } else if (e.key === "F8") {
+          e.preventDefault();
+          openArqueoOrTurno();
+        } else if (e.key === "F9") {
+          e.preventDefault();
+          document.getElementById("btn-clear-cart").click();
+        } else if (e.key === "?" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+          e.preventDefault();
+          document.getElementById("pop-shortcuts").togglePopover();
+        }
+      });
+
+      // Render inicial
+      renderCatalog();
+      renderCheckout();
+      renderCaja();
+      renderCC();
+      renderDevoluciones();
+    })();
+  </script>
+</body>
+</html>

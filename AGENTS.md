@@ -19,12 +19,15 @@
 - `post-verify-docs-sync.md`: sincronización de `roadmap.md`, `invariants.yaml` y documentación tras `/spec-verify` y `/spec-archive`.
 - `delta-yaml-contract.md`: contrato de `delta.yaml` con contenido Gherkin literal y validación `--dry-run`.
 - `source-of-truth-and-docs.md`: apego estricto a `source_of_truth.md` (actualizable solo con confirmación del usuario) y actualización continua de la documentación pertinente.
+- `codemode-graphify.md`: uso obligatorio de `/codemode-graphify` (panorama *graph-first* del código con Graphify primero + tool calling encadenado) en `/spec-apply` y `/spec-verify` sobre cambios de código.
+- `modern-web-guidance.md`: uso obligatorio de `/modern-web-guidance` al iniciar cualquier tarea o consulta sobre interfaz (UI) o experiencia de usuario (UX).
 
 ## Flujo de Especificaciones y Compuertas CLI
 
 1. Planificar horizontes en `specs-workspace/roadmap.md` (`now`, `next`, `future`).
 2. Proponer cambios en `specs-workspace/changes/<change-id>/` (`/spec-propose`), aplicar con ATDD (`/spec-apply`), verificar (`/spec-verify`) y archivar hacia `specs-workspace/specs/` (`/spec-archive`).
-3. Compuertas obligatorias (en PowerShell usar `npx unchained`):
+3. Opcionalmente, orquestar automáticamente `explore -> interview -> propose -> apply -> verify/apply` con subagentes aislados mediante `/spec-autopilot <change-id>` (`.agents/skills/spec-autopilot/SKILL.md`) hasta dejar el cambio listo para `/spec-archive`.
+4. Compuertas obligatorias (en PowerShell usar `npx unchained`):
    - `npx unchained sync --update-lock`
    - `npx unchained check-invariants`
    - `npx unchained lint specs-workspace/specs --corpus`

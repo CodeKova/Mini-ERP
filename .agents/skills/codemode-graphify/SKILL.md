@@ -1,6 +1,6 @@
 ---
 name: codemode-graphify
-description: Mandatory graph-first query workflow via codemode (execute_code) and the Graphify knowledge graph to investigate architecture, module relationships, and batch read/edit (>= 3 files) in Unchained.
+description: Mandatory graph-first query workflow via codemode (execute_code) and the Graphify knowledge graph to investigate architecture, module relationships, and batch read/edit (>= 3 files) in Mini-ERP.
 ---
 
 # codemode + graphify
@@ -20,8 +20,8 @@ Never assume `execute_code` is unavailable when omitted from the eager tool list
 - `GET http://localhost:3001/mcp/<server>/tools` -> `{ tools: Tool[] }` (unwrap `raw.tools ?? raw`).
 - `POST http://localhost:3001/mcp/call` -> body `{ server, tool, args }`, returns `{ content: [{ type: "text", text }], isError }`.
 
-**Unchained server resolution**:
-Check `GET /mcp/servers` for `"graphify-unchained"` first (multi-repo disambiguation), then fall back to `"graphify"` (single active repo).
+**Mini-ERP server resolution**:
+Check `GET /mcp/servers` for `"graphify-mini-erp"` first (multi-repo disambiguation), then fall back to `"graphify"` (single active repo).
 
 Proxy runs Deno (`30s` timeout) with `--allow-net --allow-read` and `--allow-write` scoped to directories permitted in `codemode-mcp`.
 
@@ -37,7 +37,7 @@ Proxy runs Deno (`30s` timeout) with `--allow-net --allow-read` and `--allow-wri
 
 ## 4. Execution Rules
 
-1. **Pre-flight**: verify `/mcp/servers` contains `"graphify-unchained"` (or `"graphify"`) and `graph_stats` succeeds (`isError: false`). If proxy or Graphify is down, report the exact error first (never silently degrade), then use CLI fallback (`graphify query "<q>"`, `graphify path "<A>" "<B>"`, `graphify explain "<X>"`).
+1. **Pre-flight**: verify `/mcp/servers` contains `"graphify-mini-erp"` (or `"graphify"`) and `graph_stats` succeeds (`isError: false`). If proxy or Graphify is down, report the exact error first (never silently degrade), then use CLI fallback (`graphify query "<q>"`, `graphify path "<A>" "<B>"`, `graphify explain "<X>"`).
 2. **Graph-first**: query Graphify (`god_nodes`, `query_graph`, `get_neighbors`, `shortest_path`) or inspect `graphify-out/GRAPH_REPORT.md` / `graphify-out/wiki/index.md` before broad file scans.
 3. **Single-script chain**: combine dependent Graphify calls + `Deno.readTextFile` / `Deno.readDir` (`>= 3` files) inside one `execute_code` script using `Promise.all`. Reserve native `read_file` / `edit_file` / `write_file` for 1–2 known files.
 4. **Output cap (`<= 120` lines)**: filter and summarize in memory (paths, line numbers, signatures, digests). Never dump raw JSON, full source files, or `graphify-out/graph.json`.
@@ -52,7 +52,7 @@ Proxy runs Deno (`30s` timeout) with `--allow-net --allow-read` and `--allow-wri
 
 ```ts
 const BASE = "http://localhost:3001";
-const ROOT = "C:/Users/codek/Documents/Dev/Unchained";
+const ROOT = "C:/Users/codek/Documents/Dev/Mini-ERP";
 const SLUG = ROOT.split("/").filter(Boolean).pop()?.toLowerCase() ?? "";
 
 const servers: string[] = await (await fetch(`${BASE}/mcp/servers`)).json();
@@ -74,16 +74,18 @@ async function graphify(tool: string, args: Record<string, unknown> = {}): Promi
   return (data.content ?? []).map((c: { text?: string }) => c.text ?? "").join("\n");
 }
 
-// 1. Parallel graph recon
-const [stats, gods, hits] = await Promise.all([
-  graphify("graph_stats"),
+// 1. Warm-up sequential call (avoids concurrent cold-spawn race in getOrCreateMcpClient)
+const stats = await graphify("graph_stats");
+
+// 2. Parallel graph recon
+const [gods, hits] = await Promise.all([
   graphify("god_nodes", { top_n: 10 }),
   graphify("query_graph", { question: "<topic>", mode: "bfs", depth: 2, token_budget: 1200 }),
 ]);
 
 // 2. Batch read + filter in memory (>= 3 files)
-const files = ["src/core/config.ts", "src/core/governance-schemas.ts", "src/cli/index.ts"];
-const sigRe = /^\s*(export\s+|async\s+)?(function|class|interface|type|const)\s+[^\n{(]+/gm;
+const files = ["src/main.rs", "src/lib.rs", "src/config.rs"];
+const sigRe = /^\s*(pub(\([^)]+\))?\s+)?(async\s+)?(fn|struct|enum|trait|impl|mod)\s+[^\n{;]+/gm;
 const digests = await Promise.all(
   files.map(async (rel) => {
     const txt = await Deno.readTextFile(`${ROOT}/${rel}`);
@@ -102,11 +104,11 @@ console.log("--- files ---\n" + digests.join("\n"));
 ## 6. Atomic Batch Write Pattern (`>= 3` files)
 
 ```ts
-const ROOT = "C:/Users/codek/Documents/Dev/Unchained";
+const ROOT = "C:/Users/codek/Documents/Dev/Mini-ERP";
 const edits: Array<{ rel: string; find: string; replace: string }> = [
-  { rel: "src/core/a.ts", find: "oldA", replace: "newA" },
-  { rel: "src/core/b.ts", find: "oldB", replace: "newB" },
-  { rel: "src/core/c.ts", find: "oldC", replace: "newC" },
+  { rel: "src/a.rs", find: "oldA", replace: "newA" },
+  { rel: "src/b.rs", find: "oldB", replace: "newB" },
+  { rel: "src/c.rs", find: "oldC", replace: "newC" },
 ];
 
 // Phase 1: pre-validate ALL targets in memory (zero partial writes)

@@ -1,0 +1,1948 @@
+<!DOCTYPE html>
+<html lang="es-AR" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini-ERP — Propuesta 4: Taller de Costos &amp; Abastecimiento (Blueprint Técnico)</title>
+  <style>
+    /* ==========================================================================
+       1. DECLARACIÓN DE CAPAS CSS (Modern Web Guidance)
+       ========================================================================== */
+    @layer reset, tokens, layout, components, utilities;
+
+    /* ==========================================================================
+       2. RESET Y BASE DE PRECISIÓN
+       ========================================================================== */
+    @layer reset {
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        color-scheme: light dark;
+        scrollbar-gutter: stable;
+        interpolate-size: allow-keywords;
+        font-family: var(--font-sans);
+        line-height: 1.45;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      html[data-theme="light"] { color-scheme: light; }
+      html[data-theme="dark"]  { color-scheme: dark; }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-size: 0.875rem;
+        display: flex;
+        flex-direction: column;
+      }
+
+      h1, h2, h3, h4, p, ul {
+        margin: 0;
+        padding: 0;
+      }
+
+      h1, h2, h3, h4 {
+        text-wrap: balance;
+        letter-spacing: -0.015em;
+      }
+
+      p {
+        text-wrap: pretty;
+      }
+
+      ul {
+        list-style: none;
+      }
+
+      button, input, select, textarea {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+    }
+
+    /* ==========================================================================
+       3. TOKENS SEMÁNTICOS BLUEPRINT TÉCNICO (oklch + light-dark + color-mix)
+       ========================================================================== */
+    @layer tokens {
+      :root {
+        --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+
+        /* Papel Técnico ligeramente azulado/gris (Claro) / Plano Nocturno (Oscuro) */
+        --bg-canvas: light-dark(oklch(96.4% 0.009 245), oklch(15.5% 0.018 250));
+        --bg-surface: light-dark(oklch(99.6% 0.003 245), oklch(19.5% 0.02 250));
+        --bg-subtle: light-dark(oklch(94.2% 0.012 245), oklch(23.5% 0.022 250));
+        --bg-hover: light-dark(oklch(91.8% 0.016 245), oklch(27% 0.025 250));
+        --grid-line: light-dark(oklch(86% 0.018 245 / 0.45), oklch(34% 0.03 250 / 0.35));
+
+        /* Textos de alto contraste WCAG 2.2 AA/AAA */
+        --ink-primary: light-dark(oklch(20% 0.02 250), oklch(94% 0.01 245));
+        --ink-secondary: light-dark(oklch(42% 0.02 250), oklch(74% 0.015 245));
+        --ink-muted: light-dark(oklch(55% 0.016 250), oklch(60% 0.015 245));
+
+        /* Bordes de plano técnico */
+        --border-subtle: light-dark(oklch(85% 0.014 245), oklch(31% 0.022 250));
+        --border-strong: light-dark(oklch(72% 0.02 248), oklch(44% 0.028 250));
+
+        /* Primario: Azul Cobalto Técnico */
+        --cobalt: light-dark(oklch(46% 0.19 258), oklch(69% 0.17 252));
+        --cobalt-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 255));
+        --cobalt-soft: color-mix(in oklch, var(--cobalt) 11%, var(--bg-surface));
+        --cobalt-border: color-mix(in oklch, var(--cobalt) 42%, var(--border-subtle));
+
+        /* Éxito / Mejor Costo: Verde Esmeralda Técnico */
+        --emerald: light-dark(oklch(47% 0.15 155), oklch(73% 0.16 155));
+        --emerald-fg: light-dark(oklch(99% 0 0), oklch(14% 0.02 155));
+        --emerald-soft: color-mix(in oklch, var(--emerald) 12%, var(--bg-surface));
+        --emerald-border: color-mix(in oklch, var(--emerald) 44%, var(--border-subtle));
+
+        /* Advertencia / Override / Percepciones: Ámbar Técnico */
+        --amber: light-dark(oklch(57% 0.16 68), oklch(78% 0.15 72));
+        --amber-soft: color-mix(in oklch, var(--amber) 14%, var(--bg-surface));
+        --amber-border: color-mix(in oklch, var(--amber) 48%, var(--border-subtle));
+
+        /* Peligro / Bloqueo / 409 Conflict: Carmesí Técnico */
+        --crimson: light-dark(oklch(51% 0.21 22), oklch(70% 0.19 24));
+        --crimson-fg: light-dark(oklch(99% 0 0), oklch(15% 0.02 24));
+        --crimson-soft: color-mix(in oklch, var(--crimson) 13%, var(--bg-surface));
+        --crimson-border: color-mix(in oklch, var(--crimson) 48%, var(--border-subtle));
+
+        --radius-sm: 4px;
+        --radius-md: 7px;
+      }
+    }
+
+    /* ==========================================================================
+       4. LAYOUT PRINCIPAL (Header Blueprint 24px + Tabs + Main)
+       ========================================================================== */
+    @layer layout {
+      .blueprint-header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background-color: var(--bg-surface);
+        background-image:
+          linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+          linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+        background-size: 24px 24px;
+        border-bottom: 1px solid var(--border-strong);
+      }
+
+      .header-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.6rem 1.1rem;
+        flex-wrap: wrap;
+        background: color-mix(in oklch, var(--bg-surface) 82%, transparent);
+        backdrop-filter: blur(4px);
+      }
+
+      .header-group {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 800;
+        font-size: 0.96rem;
+      }
+
+      .brand-mark {
+        width: 26px;
+        height: 26px;
+        border-radius: var(--radius-sm);
+        background-color: var(--cobalt);
+        color: var(--cobalt-fg);
+        display: grid;
+        place-items: center;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        font-weight: 800;
+      }
+
+      .tabs-bar {
+        display: flex;
+        gap: 0.25rem;
+        padding: 0 1.1rem;
+        background: color-mix(in oklch, var(--bg-subtle) 88%, transparent);
+        border-top: 1px solid var(--border-subtle);
+        overflow-x: auto;
+      }
+
+      .tab-btn {
+        border: none;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        padding: 0.58rem 0.9rem;
+        font-size: 0.81rem;
+        font-weight: 700;
+        color: var(--ink-secondary);
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+
+        &:hover {
+          color: var(--ink-primary);
+          background-color: var(--bg-hover);
+        }
+
+        &[aria-selected="true"] {
+          color: var(--cobalt);
+          border-bottom-color: var(--cobalt);
+          background-color: var(--bg-surface);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: -2px;
+        }
+      }
+
+      .workspace {
+        flex: 1;
+        width: 100%;
+        max-width: 1560px;
+        margin-inline: auto;
+        padding: 1rem 1.1rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .app-footer {
+        margin-top: auto;
+        padding: 0.5rem 1.1rem;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        font-size: 0.73rem;
+        color: var(--ink-secondary);
+      }
+    }
+
+    /* ==========================================================================
+       5. COMPONENTES DE INGENIERÍA (Subgrid, @container, :has(), Popover, Dialog)
+       ========================================================================== */
+    @layer components {
+      .panel {
+        container-type: inline-size;
+        container-name: bp-panel;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        overflow: clip;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding: 0.62rem 0.9rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        flex-wrap: wrap;
+      }
+
+      .panel-title {
+        font-size: 0.76rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.055em;
+        color: var(--ink-secondary);
+      }
+
+      .panel-body {
+        padding: 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+
+      /* Badges y botones */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.18rem 0.5rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+        font-size: 0.72rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .badge--cobalt  { background-color: var(--cobalt-soft); border-color: var(--cobalt-border); color: var(--cobalt); }
+      .badge--emerald { background-color: var(--emerald-soft); border-color: var(--emerald-border); color: var(--emerald); }
+      .badge--amber   { background-color: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+      .badge--crimson { background-color: var(--crimson-soft); border-color: var(--crimson-border); color: var(--crimson); }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: currentColor;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.38rem;
+        padding: 0.42rem 0.75rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.79rem;
+        font-weight: 600;
+        transition: background-color 120ms ease, border-color 120ms ease;
+
+        &:hover:not(:disabled) {
+          background-color: var(--bg-hover);
+        }
+
+        &:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+      }
+
+      .btn--cobalt {
+        background-color: var(--cobalt);
+        border-color: var(--cobalt);
+        color: var(--cobalt-fg);
+
+        &:hover:not(:disabled) {
+          background-color: color-mix(in oklch, var(--cobalt) 88%, black);
+        }
+      }
+
+      .btn--emerald {
+        background-color: var(--emerald);
+        border-color: var(--emerald);
+        color: var(--emerald-fg);
+      }
+
+      .btn--amber {
+        background-color: var(--amber-soft);
+        border-color: var(--amber-border);
+        color: var(--amber);
+      }
+
+      .btn--crimson {
+        background-color: var(--crimson-soft);
+        border-color: var(--crimson-border);
+        color: var(--crimson);
+      }
+
+      .btn--sm { padding: 0.26rem 0.52rem; font-size: 0.73rem; }
+      .btn--ghost { border-color: transparent; background: transparent; }
+
+      kbd {
+        font-family: var(--font-mono);
+        font-size: 0.67rem;
+        padding: 0.08rem 0.3rem;
+        border-radius: 3px;
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+      }
+
+      /* Inputs con :user-invalid / :user-valid y field-sizing: content */
+      .ctrl {
+        padding: 0.38rem 0.55rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.8rem;
+
+        &:focus-visible {
+          outline: 2px solid var(--cobalt);
+          outline-offset: 1px;
+        }
+
+        &:user-invalid {
+          border-color: var(--crimson);
+          background-color: var(--crimson-soft);
+        }
+
+        &:user-valid {
+          border-color: var(--emerald-border);
+        }
+      }
+
+      .ctrl--compact {
+        field-sizing: content;
+        min-width: 58px;
+        max-width: 115px;
+        padding: 0.25rem 0.4rem;
+        text-align: right;
+      }
+
+      /* CSS :has() — Resalta formulario si algún campo es inválido */
+      .invoice-form:has(:user-invalid) {
+        border-color: var(--crimson);
+      }
+
+      .invoice-form:has([data-conflict="true"]) {
+        border-color: var(--crimson);
+        box-shadow: inset 3px 0 0 var(--crimson);
+      }
+
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 0.65rem;
+        align-items: end;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+
+        & label {
+          font-size: 0.73rem;
+          font-weight: 700;
+          color: var(--ink-secondary);
+        }
+      }
+
+      /* Bloque de Percepciones Separadas */
+      .perceptions-box {
+        padding: 0.65rem 0.8rem;
+        border-radius: var(--radius-sm);
+        border: 1px dashed var(--amber-border);
+        background-color: var(--amber-soft);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      /* Tablas densas tipo spreadsheet con content-visibility: auto */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+      }
+
+      .sheet-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.78rem;
+
+        & th {
+          text-align: left;
+          padding: 0.48rem 0.55rem;
+          background-color: var(--bg-subtle);
+          border-bottom: 1px solid var(--border-strong);
+          font-size: 0.69rem;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+          color: var(--ink-secondary);
+          white-space: nowrap;
+        }
+
+        & td {
+          padding: 0.45rem 0.55rem;
+          border-bottom: 1px solid var(--border-subtle);
+          vertical-align: middle;
+        }
+
+        & tbody tr {
+          content-visibility: auto;
+          contain-intrinsic-size: auto 44px;
+
+          &:hover {
+            background-color: var(--bg-hover);
+          }
+
+          /* CSS :has() — Resalta fila con override manual sin tocar Ganancia Objetivo */
+          &:has(.override-toggle:checked) {
+            background-color: var(--amber-soft);
+            box-shadow: inset 3px 0 0 var(--amber);
+          }
+        }
+      }
+
+      /* Acordeones exclusivos <details name="facturas-hist"> */
+      details.inv-item {
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-sm);
+        background-color: var(--bg-surface);
+        overflow: clip;
+
+        /* CSS :has() — Resalta facturas bloqueadas para anulación */
+        &:has([data-blocked="true"]) {
+          border-color: var(--crimson-border);
+        }
+
+        & summary {
+          list-style: none;
+          cursor: pointer;
+          padding: 0.62rem 0.85rem;
+          background-color: var(--bg-subtle);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 0.6rem;
+          flex-wrap: wrap;
+          font-size: 0.8rem;
+          font-weight: 600;
+
+          &::-webkit-details-marker {
+            display: none;
+          }
+        }
+
+        &::details-content {
+          block-size: 0;
+          overflow: clip;
+          transition: block-size 220ms ease, content-visibility 220ms allow-discrete;
+        }
+
+        &[open]::details-content {
+          block-size: auto;
+        }
+      }
+
+      .inv-detail {
+        padding: 0.7rem 0.85rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        font-size: 0.78rem;
+      }
+
+      /* ======================================================================
+         SUB-VISTA 2: PROVEEDORES (CSS Subgrid + Container Queries + :has())
+         ====================================================================== */
+      .providers-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.8rem;
+      }
+
+      @container bp-panel (max-width: 1080px) {
+        .providers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+
+      @container bp-panel (max-width: 560px) {
+        .providers-grid { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .provider-card {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 3;
+        gap: 0.5rem;
+        padding: 0.85rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-subtle);
+
+        &:has([data-best="true"]) {
+          border-color: var(--emerald);
+          background-color: var(--emerald-soft);
+        }
+      }
+
+      /* ======================================================================
+         SUB-VISTA 4: CSV ALL-OR-NOTHING Y PUENTE CONTABLE
+         ====================================================================== */
+      .csv-split {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      @media (max-width: 980px) {
+        .csv-split { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      .csv-editor {
+        width: 100%;
+        min-height: 155px;
+        padding: 0.65rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-subtle);
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        resize: vertical;
+      }
+
+      /* ======================================================================
+         POPOVER API + CSS ANCHOR POSITIONING
+         ====================================================================== */
+      #btn-pop-cascade { anchor-name: --anc-cascade; }
+      #btn-pop-csv     { anchor-name: --anc-csv; }
+
+      [popover] {
+        margin: 0;
+        padding: 0.9rem 1rem;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        max-width: min(92vw, 410px);
+        box-shadow: 0 14px 32px oklch(12% 0.02 250 / 0.28);
+        opacity: 0;
+        transform: translateY(4px);
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease,
+          overlay 150ms allow-discrete,
+          display 150ms allow-discrete;
+
+        &:popover-open {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @starting-style {
+        [popover]:popover-open {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+      }
+
+      #pop-cascade { position-anchor: --anc-cascade; position-area: bottom span-left; margin-top: 6px; }
+      #pop-csv     { position-anchor: --anc-csv; position-area: bottom span-left; margin-top: 6px; }
+
+      @supports not (position-area: bottom) {
+        [popover] { margin: auto; }
+      }
+
+      /* ======================================================================
+         NATIVE <dialog> + @starting-style + allow-discrete
+         ====================================================================== */
+      dialog {
+        padding: 0;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        width: min(94vw, 490px);
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+        transition:
+          opacity 180ms ease,
+          transform 180ms ease,
+          overlay 180ms allow-discrete,
+          display 180ms allow-discrete;
+
+        &[open] {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+
+        &::backdrop {
+          background-color: oklch(10% 0.02 250 / 0);
+          backdrop-filter: blur(2px);
+          transition:
+            background-color 180ms ease,
+            overlay 180ms allow-discrete,
+            display 180ms allow-discrete;
+        }
+
+        &[open]::backdrop {
+          background-color: oklch(10% 0.02 250 / 0.52);
+        }
+      }
+
+      @starting-style {
+        dialog[open] {
+          opacity: 0;
+          transform: translateY(8px) scale(0.98);
+        }
+        dialog[open]::backdrop {
+          background-color: oklch(10% 0.02 250 / 0);
+        }
+      }
+
+      .dlg-head {
+        padding: 0.78rem 1rem;
+        background-color: var(--bg-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .dlg-body {
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.8rem;
+      }
+
+      .toast-stack {
+        position: fixed;
+        bottom: 2.5rem;
+        right: 1rem;
+        z-index: 80;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        pointer-events: none;
+      }
+
+      .toast {
+        padding: 0.55rem 0.85rem;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        font-size: 0.78rem;
+        font-weight: 600;
+        box-shadow: 0 8px 22px oklch(10% 0.02 250 / 0.22);
+      }
+
+      .toast--emerald { border-left: 3px solid var(--emerald); }
+      .toast--amber   { border-left: 3px solid var(--amber); }
+      .toast--crimson { border-left: 3px solid var(--crimson); }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after, ::view-transition-old(root), ::view-transition-new(root) {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    }
+
+    /* ==========================================================================
+       6. UTILIDADES
+       ========================================================================== */
+    @layer utilities {
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .hidden { display: none !important; }
+      .text-right   { text-align: right; }
+      .text-muted   { color: var(--ink-secondary); }
+      .text-cobalt  { color: var(--cobalt); }
+      .text-emerald { color: var(--emerald); }
+      .text-amber   { color: var(--amber); }
+      .text-crimson { color: var(--crimson); }
+      .row-between  { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       HEADER BLUEPRINT TÉCNICO + PESTAÑAS DE NAVEGACIÓN
+       ======================================================================== -->
+  <header class="blueprint-header">
+    <div class="header-top">
+      <div class="header-group">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">TC</span>
+          <span>Mini-ERP · Taller de Costos &amp; Abastecimiento</span>
+        </div>
+        <span class="badge badge--cobalt">ROL: ADMIN</span>
+        <span class="badge badge--emerald mono" title="Cero flotantes en dinero y tasas">
+          INV-MONEY-01: i64 + Half-Up $100
+        </span>
+        <span id="draft-badge" class="badge badge--amber mono" title="Clave localStorage: erp_mini_compra_borrador_v1">
+          <span class="dot"></span>Borrador localStorage: OK
+        </span>
+      </div>
+
+      <div class="header-group">
+        <span id="session-clock" class="badge mono">Sesión 06:48</span>
+        <span class="text-muted mono" style="font-size:0.71rem;">
+          <kbd>Alt+1..4</kbd> Vistas · <kbd>F9</kbd> Confirmar
+        </span>
+        <button type="button" id="btn-theme" class="btn btn--sm" aria-label="Alternar tema Papel Técnico o Plano Nocturno">
+          Papel Técnico
+        </button>
+      </div>
+    </div>
+
+    <nav class="tabs-bar" role="tablist" aria-label="Sub-vistas de Taller de Costos">
+      <button type="button" class="tab-btn" role="tab" data-tab="compras" aria-selected="true">
+        1. Carga de Factura <span class="mono text-muted">/admin/compras</span> <kbd>Alt+1</kbd>
+      </button>
+      <button type="button" class="tab-btn" role="tab" data-tab="proveedores" aria-selected="false">
+        2. Proveedores &amp; Comparador <span class="mono text-muted">/comparador</span> <kbd>Alt+2</kbd>
+      </button>
+      <button type="button" class="tab-btn" role="tab" data-tab="remarcador" aria-selected="false">
+        3. Remarcador Masivo <span class="mono text-muted">RUBRO/MARCA</span> <kbd>Alt+3</kbd>
+      </button>
+      <button type="button" class="tab-btn" role="tab" data-tab="csv" aria-selected="false">
+        4. CSV All-or-Nothing &amp; Puente Contable <kbd>Alt+4</kbd>
+      </button>
+    </nav>
+  </header>
+
+  <main class="workspace">
+    <!-- ======================================================================
+         SUB-VISTA 1: CARGA DE FACTURA (compras.js + localStorage + Cascada)
+         ====================================================================== -->
+    <section id="view-compras" role="tabpanel" aria-label="Carga de Factura de Compra">
+      <form id="invoice-form" class="panel invoice-form" novalidate>
+        <div class="panel-head">
+          <div>
+            <h1 class="panel-title">Carga de Factura de Compra · Fórmula en Cascada Multiplicativa</h1>
+          </div>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="btn-pop-cascade" class="btn btn--sm btn--ghost text-cobalt" popovertarget="pop-cascade">
+              ⓘ Desglose Fórmula Cascada
+            </button>
+            <button type="button" id="btn-restore-draft" class="btn btn--sm">Restaurar Borrador</button>
+            <button type="button" id="btn-discard-draft" class="btn btn--sm btn--crimson">Descartar</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <!-- Cabecera de Comprobante con validación UNIQUE(proveedor_id, tipo_comp, nro_comp) -->
+          <div class="form-grid">
+            <div class="field">
+              <label for="inv-prov">Proveedor</label>
+              <select id="inv-prov" class="ctrl" required></select>
+            </div>
+            <div class="field">
+              <label for="inv-tipo">Tipo Comprobante</label>
+              <select id="inv-tipo" class="ctrl mono" required>
+                <option value="FA-A">FA-A (Factura A)</option>
+                <option value="FA-B">FA-B (Factura B)</option>
+                <option value="FA-C">FA-C (Factura C)</option>
+                <option value="REM">REM (Remito Valorizado)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="inv-pv">Punto de Venta (4 dígitos)</label>
+              <input id="inv-pv" class="ctrl mono" type="text" pattern="[0-9]{4}" maxlength="4" required value="0004">
+            </div>
+            <div class="field">
+              <label for="inv-nro">Número Comprobante (8 dígitos)</label>
+              <input id="inv-nro" class="ctrl mono" type="text" pattern="[0-9]{8}" maxlength="8" required value="00018422">
+            </div>
+          </div>
+
+          <div id="unique-warning" class="badge badge--crimson hidden" role="alert" data-conflict="false" style="padding:0.45rem 0.7rem;">
+            ⛔ 409 Conflict: Ya existe una factura registrada con la misma tupla UNIQUE(proveedor_id, tipo_comp, nro_comp).
+          </div>
+
+          <!-- Percepciones separadas del costo unitario -->
+          <div class="perceptions-box">
+            <div style="font-size:0.78rem;">
+              <strong class="text-amber">Percepciones Impositivas (SEPARADAS del Costo Aterrizado):</strong>
+              <span class="text-muted">IIBB / IVA Perc. suman al total a pagar al proveedor, pero NO inflan el costo unitario del SKU.</span>
+            </div>
+            <div style="display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+              <label style="font-size:0.74rem; font-weight:700;">
+                IIBB ($):
+                <input id="inv-perc-iibb" class="ctrl ctrl--compact mono" type="number" min="0" step="1" value="3200">
+              </label>
+              <label style="font-size:0.74rem; font-weight:700;">
+                IVA Perc. ($):
+                <input id="inv-perc-iva" class="ctrl ctrl--compact mono" type="number" min="0" step="1" value="1850">
+              </label>
+            </div>
+          </div>
+
+          <!-- Grilla densa tipo spreadsheet -->
+          <div class="table-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Producto</th>
+                  <th class="text-right">Cant.</th>
+                  <th class="text-right">Precio Lista ($)</th>
+                  <th class="text-right">Desc1 %</th>
+                  <th class="text-right">Desc2 %</th>
+                  <th class="text-right">Flete %</th>
+                  <th class="text-right">Costo Aterrizado</th>
+                  <th class="text-right">Gan. Obj. %</th>
+                  <th class="text-right">Sugerido Half-Up</th>
+                  <th>Override Puntual</th>
+                </tr>
+              </thead>
+              <tbody id="invoice-items-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- Pie financiero y Confirmación -->
+          <div class="row-between" style="padding:0.7rem 0.85rem; background:var(--bg-subtle); border-radius:var(--radius-sm); border:1px solid var(--border-subtle);">
+            <div class="mono" style="display:flex; gap:1.2rem; flex-wrap:wrap; font-size:0.8rem;">
+              <span>Neto Mercadería: <strong id="sum-neto">$ 0,00</strong></span>
+              <span class="text-amber">Percepciones (Separadas): <strong id="sum-perc">$ 0,00</strong></span>
+              <span class="text-cobalt">Total Comprobante: <strong id="sum-total-inv">$ 0,00</strong></span>
+            </div>
+            <button type="submit" id="btn-confirm-inv" class="btn btn--cobalt">
+              Confirmar Factura Atómica <kbd>F9</kbd>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Historial de Facturas Recientes en Acordeones Exclusivos (<details name="facturas-hist">) -->
+      <section class="panel" style="margin-top:1rem;" aria-label="Historial de Facturas Recientes">
+        <div class="panel-head">
+          <h2 class="panel-title">Historial de Facturas · Anulación Integral con Protección de Invariantes</h2>
+          <span class="badge mono">3 registros precargados</span>
+        </div>
+        <div id="invoices-history" class="panel-body" style="gap:0.55rem;"></div>
+      </section>
+    </section>
+
+    <!-- ======================================================================
+         SUB-VISTA 2: PROVEEDORES & COMPARADOR POR COSTO ATERRIZADO
+         ====================================================================== -->
+    <section id="view-proveedores" class="hidden" role="tabpanel" aria-label="Proveedores y Comparador">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Proveedores Activos · Cuenta Corriente y Pagos Idempotentes</h2>
+          <span class="badge badge--cobalt mono">/admin/proveedores</span>
+        </div>
+        <div class="panel-body">
+          <div id="providers-grid" class="providers-grid"></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <div class="panel-head">
+          <h2 class="panel-title">Comparador Multi-Proveedor por Costo Aterrizado</h2>
+          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <label for="comp-product" style="font-size:0.75rem; font-weight:700;">Producto:</label>
+            <select id="comp-product" class="ctrl"></select>
+          </div>
+        </div>
+        <div id="comparator-body" class="panel-body"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SUB-VISTA 3: REMARCADOR MASIVO (RUBRO / MARCA) + AUDITORÍA APPEND-ONLY
+         ====================================================================== -->
+    <section id="view-remarcador" class="hidden" role="tabpanel" aria-label="Remarcador Masivo">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Remarcador Masivo Atómico · Jerarquía RUBRO / MARCA</h2>
+          <span class="badge badge--emerald mono">Redondeo Half-Up a la Centena ($100)</span>
+        </div>
+        <div class="panel-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="rem-rubro">Rubro</label>
+              <select id="rem-rubro" class="ctrl">
+                <option value="TODOS">Todos los Rubros</option>
+                <option value="FERRETERIA">Ferretería</option>
+                <option value="ELECTRICIDAD">Electricidad</option>
+                <option value="SANITARIOS">Sanitarios</option>
+                <option value="PINTURERIA">Pinturería</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rem-marca">Marca</label>
+              <select id="rem-marca" class="ctrl">
+                <option value="TODAS">Todas las Marcas</option>
+                <option value="BOSCH">Bosch</option>
+                <option value="TYROLIT">Tyrolit</option>
+                <option value="SICA">SICA</option>
+                <option value="ACQUASYSTEM">Acquasystem</option>
+                <option value="ALBA">Alba</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rem-pct">Ajuste (%) — Ej. 12.50</label>
+              <input id="rem-pct" class="ctrl mono" type="number" step="0.5" min="-50" max="200" value="12.5">
+            </div>
+            <div class="field">
+              <label>Equivalencia en Basis Points</label>
+              <div id="rem-bp-display" class="badge badge--cobalt mono" style="padding:0.42rem 0.65rem; font-size:0.82rem;">+1250 bp</div>
+            </div>
+            <div>
+              <button type="button" id="btn-open-rem-dlg" class="btn btn--cobalt" style="width:100%;">
+                Aplicar Remarcación Atómica <kbd>F9</kbd>
+              </button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Producto</th>
+                  <th>Rubro / Marca</th>
+                  <th class="text-right">Precio Actual</th>
+                  <th class="text-right">Cálculo Crudo</th>
+                  <th class="text-right">Nuevo Half-Up ($100)</th>
+                  <th class="text-right">Variación Neta</th>
+                </tr>
+              </thead>
+              <tbody id="rem-preview-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:1rem;">
+        <div class="panel-head">
+          <h2 class="panel-title">Auditoría Append-Only de Remarcaciones (Inmutable)</h2>
+          <span id="rem-audit-count" class="badge mono">1 registro</span>
+        </div>
+        <div class="panel-body">
+          <div class="table-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th>
+                  <th>Usuario</th>
+                  <th>Alcance</th>
+                  <th class="text-right">Ajuste (bp)</th>
+                  <th class="text-right">SKUs</th>
+                  <th>idempotency_key (UUIDv4)</th>
+                </tr>
+              </thead>
+              <tbody id="rem-audit-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SUB-VISTA 4: CSV ALL-OR-NOTHING & PUENTE CONTABLE
+         ====================================================================== -->
+    <section id="view-csv" class="hidden" role="tabpanel" aria-label="CSV All-or-Nothing y Puente Contable">
+      <div class="csv-split">
+        <!-- Importación CSV Atómica All-or-Nothing -->
+        <article class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Importación CSV Atómica (All-or-Nothing)</h2>
+            <span class="badge badge--cobalt mono">BEGIN IMMEDIATE</span>
+          </div>
+          <div class="panel-body">
+            <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+              <button type="button" id="btn-csv-valid" class="btn btn--sm btn--emerald">Cargar lote válido (5 SKUs)</button>
+              <button type="button" id="btn-csv-invalid" class="btn btn--sm btn--crimson">Cargar lote con error en fila 3</button>
+            </div>
+            <textarea id="csv-input" class="csv-editor" aria-label="Contenido CSV para importación atómica"></textarea>
+            <button type="button" id="btn-csv-import" class="btn btn--cobalt">
+              Validar e Importar Atómicamente <kbd>F9</kbd>
+            </button>
+            <div id="csv-result" style="font-size:0.78rem; padding:0.65rem; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:var(--bg-subtle);">
+              Listo para validar. Si una sola fila falla, se ejecuta ROLLBACK total (0 filas aplicadas).
+            </div>
+          </div>
+        </article>
+
+        <!-- Exportación Puente Contable CSV (BOM UTF-8 + Anti-Inyección) -->
+        <article class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Puente Contable CSV (BOM UTF-8 + Anti-Inyección)</h2>
+            <button type="button" id="btn-pop-csv" class="btn btn--sm btn--ghost text-cobalt" popovertarget="pop-csv">
+              ⓘ Protección Fórmulas
+            </button>
+          </div>
+          <div class="panel-body">
+            <div class="table-wrap">
+              <table class="sheet-table">
+                <thead>
+                  <tr>
+                    <th>Comprobante</th>
+                    <th>Razón Social / Concepto (Crudo)</th>
+                    <th>Salida Neutralizada CSV</th>
+                    <th class="text-right">Total ARS</th>
+                  </tr>
+                </thead>
+                <tbody id="csv-export-tbody"></tbody>
+              </table>
+            </div>
+            <div class="row-between">
+              <span class="badge badge--emerald mono">BOM: EF BB BF (\uFEFF)</span>
+              <button type="button" id="btn-csv-download" class="btn btn--emerald">
+                Descargar Puente Contable (.csv)
+              </button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span>Mini-ERP v1.0 · Propuesta 4: Taller de Costos &amp; Abastecimiento · 100% Offline sin CDN</span>
+    <span class="mono">MWG: @layer · Nesting · oklch/light-dark · Subgrid · @container · :has() · AnchorPos · Popover · &lt;details name&gt; · &lt;dialog&gt; · ViewTransitions</span>
+  </footer>
+
+  <!-- ========================================================================
+       POPOVERS NATIVOS CON CSS ANCHOR POSITIONING
+       ======================================================================== -->
+  <div id="pop-cascade" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Fórmula en Cascada Multiplicativa (i64)</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-cascade" popovertargetaction="hide">✕</button>
+    </div>
+    <ol class="mono" style="margin:0; padding-left:1.1rem; font-size:0.75rem; display:flex; flex-direction:column; gap:0.35rem;">
+      <li>Base = Precio Lista (centavos)</li>
+      <li>Paso 1 = Base × (10000 - Desc1_bp) / 10000</li>
+      <li>Paso 2 = Paso 1 × (10000 - Desc2_bp) / 10000</li>
+      <li><strong>Costo Aterrizado</strong> = Paso 2 × (10000 + Flete_bp) / 10000</li>
+      <li>Sugerido Crudo = Costo × (10000 + Ganancia_bp) / 10000</li>
+      <li><strong>Venta Final</strong> = Redondeo Half-Up a la centena ($100,00)</li>
+    </ol>
+    <p class="text-muted" style="font-size:0.73rem; margin-top:0.5rem;">
+      Las percepciones (IIBB / IVA) se contabilizan aparte y nunca alteran el Costo Aterrizado.
+    </p>
+  </div>
+
+  <div id="pop-csv" popover="auto">
+    <div class="row-between" style="margin-bottom:0.45rem;">
+      <strong style="font-size:0.86rem;">Neutralización de Inyección de Fórmulas CSV</strong>
+      <button type="button" class="btn btn--sm btn--ghost" popovertarget="pop-csv" popovertargetaction="hide">✕</button>
+    </div>
+    <p class="text-muted" style="font-size:0.76rem;">
+      Cualquier celda que comience con <span class="mono">=</span>, <span class="mono">+</span>, <span class="mono">-</span> o <span class="mono">@</span> es prefijada automáticamente con comilla simple (<span class="mono">'</span>) para impedir ejecución de macros/comandos al abrir en Excel o LibreOffice. Además se antepone BOM UTF-8 (<span class="mono">\uFEFF</span>) para preservar tildes y ñ.
+    </p>
+  </div>
+
+  <!-- ========================================================================
+       MODALES NATIVOS <dialog>
+       ======================================================================== -->
+  <!-- 1. Modal Anulación Integral de Factura -->
+  <dialog id="dlg-annul" aria-labelledby="dlg-annul-title">
+    <div class="dlg-head">
+      <h3 id="dlg-annul-title" style="font-size:0.92rem;">Anulación Integral de Factura</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-annul">✕</button>
+    </div>
+    <div id="dlg-annul-body" class="dlg-body"></div>
+  </dialog>
+
+  <!-- 2. Modal Pago Idempotente a Proveedor -->
+  <dialog id="dlg-pay-prov" aria-labelledby="dlg-pay-title">
+    <div class="dlg-head">
+      <h3 id="dlg-pay-title" style="font-size:0.92rem;">Registrar Pago Idempotente a Proveedor</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-pay-prov">✕</button>
+    </div>
+    <form id="form-pay-prov" class="dlg-body" novalidate>
+      <div id="pay-prov-meta" class="text-muted" style="font-size:0.8rem;"></div>
+      <div class="field">
+        <label for="pay-prov-amount">Monto a Pagar ARS</label>
+        <input id="pay-prov-amount" class="ctrl mono" type="number" min="1" step="1" required>
+      </div>
+      <div class="field">
+        <label for="pay-prov-impact">Impacto en Turno de Caja</label>
+        <select id="pay-prov-impact" class="ctrl">
+          <option value="EFECTIVO_CAJA">Efectivo Caja (descuenta del Turno #104 abierto)</option>
+          <option value="TRANSFERENCIA">Transferencia Bancaria (sin impacto en efectivo de cajón)</option>
+        </select>
+      </div>
+      <div class="mono text-muted" style="font-size:0.72rem;">
+        idempotency_key: <strong id="pay-prov-idem"></strong>
+      </div>
+      <div class="row-between" style="justify-content:flex-end;">
+        <button type="button" class="btn btn--sm" data-close-dlg="dlg-pay-prov">Cancelar</button>
+        <button type="submit" class="btn btn--sm btn--emerald">Confirmar Pago</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 3. Modal Confirmación Remarcación Masiva -->
+  <dialog id="dlg-rem" aria-labelledby="dlg-rem-title">
+    <div class="dlg-head">
+      <h3 id="dlg-rem-title" style="font-size:0.92rem;">Confirmar Remarcación Masiva Atómica</h3>
+      <button type="button" class="btn btn--sm btn--ghost" data-close-dlg="dlg-rem">✕</button>
+    </div>
+    <div id="dlg-rem-body" class="dlg-body"></div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. ARITMÉTICA EXACTA EN ENTEROS (i64 CENTAVOS + BASIS POINTS HALF-UP)
+         ====================================================================== */
+      const DRAFT_KEY = "erp_mini_compra_borrador_v1";
+
+      function formatARS(centavos) {
+        const neg = centavos < 0;
+        const abs = Math.abs(Math.trunc(centavos));
+        const ent = Math.floor(abs / 100);
+        const dec = String(abs % 100).padStart(2, "0");
+        const miles = String(ent).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        return `${neg ? "- " : ""}$ ${miles},${dec}`;
+      }
+
+      // Multiplica centavos por basis points (10000 = 100%) con redondeo Half-Up
+      function mulBP(centavos, bp) {
+        return Math.floor((centavos * bp + 5000) / 10000);
+      }
+
+      // Redondeo Half-Up (MidpointAwayFromZero) a la centena de pesos ($100 = 10000 centavos)
+      function roundHalfUpCentena(centavos) {
+        return Math.floor((centavos + 5000) / 10000) * 10000;
+      }
+
+      // Fórmula en cascada multiplicativa
+      function calcCascade(listaCentavos, d1Pct, d2Pct, fletePct, ganPct) {
+        const d1Bp = Math.round(Number(d1Pct || 0) * 100);
+        const d2Bp = Math.round(Number(d2Pct || 0) * 100);
+        const flBp = Math.round(Number(fletePct || 0) * 100);
+        const gnBp = Math.round(Number(ganPct || 0) * 100);
+
+        const p1 = mulBP(listaCentavos, 10000 - d1Bp);
+        const p2 = mulBP(p1, 10000 - d2Bp);
+        const costoAterrizado = mulBP(p2, 10000 + flBp);
+        const crudoVenta = mulBP(costoAterrizado, 10000 + gnBp);
+        const sugeridoHalfUp = roundHalfUpCentena(crudoVenta);
+        return { costoAterrizado, crudoVenta, sugeridoHalfUp };
+      }
+
+      function uuidV4() {
+        if (crypto && crypto.randomUUID) return crypto.randomUUID();
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+          const r = (Math.random() * 16) | 0;
+          return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+        });
+      }
+
+      function withVT(fn) {
+        if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          document.startViewTransition(fn);
+        } else {
+          fn();
+        }
+      }
+
+      function toast(msg, tone = "emerald") {
+        const stack = document.getElementById("toast-stack");
+        const el = document.createElement("div");
+        el.className = `toast toast--${tone}`;
+        el.textContent = msg;
+        stack.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function nowHHMM() {
+        const d = new Date();
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+
+      /* ======================================================================
+         2. DATOS REALISTAS ARGENTINOS
+         ====================================================================== */
+      const state = {
+        activeTab: "compras",
+        providers: [
+          { id: 1, nombre: "Distribuidora Ferretera del Sur S.A.", cuit: "30-71422891-4", saldoCentavos: 48500000, pagos: 2 },
+          { id: 2, nombre: "Bulonera Industrial Oeste SRL", cuit: "30-68911420-9", saldoCentavos: 19250000, pagos: 1 },
+          { id: 3, nombre: "Sanitarios Pampa Mayorista", cuit: "30-70981234-2", saldoCentavos: 31800000, pagos: 0 },
+          { id: 4, nombre: "Pinturas & Abrasivos Litoral", cuit: "30-71654321-8", saldoCentavos: 12400000, pagos: 1 }
+        ],
+        invoiceItems: [
+          { sku: "FER-001", nombre: "Taladro Percutor 750W Bosch", qty: 4, listaPesos: 62000, d1: 10, d2: 5, flete: 3, gan: 45, overrideOn: false, overridePesos: 81500 },
+          { sku: "FER-042", nombre: "Tornillo Autoperforante T2 x100", qty: 25, listaPesos: 3400, d1: 15, d2: 0, flete: 2, gan: 60, overrideOn: true, overridePesos: 4900 },
+          { sku: "SAN-115", nombre: "Llave de Paso Esférica 1/2\"", qty: 15, listaPesos: 5200, d1: 8, d2: 5, flete: 2.5, gan: 50, overrideOn: false, overridePesos: 7000 }
+        ],
+        invoicesHistory: [
+          {
+            id: "FAC-901", provId: 1, provNombre: "Distribuidora Ferretera del Sur S.A.",
+            tipo: "FA-A", pv: "0004", nro: "00018410", fecha: "18/12/2026 06:15",
+            netoCentavos: 24500000, percCentavos: 480000, estado: "CONFIRMADA",
+            blockReason: null
+          },
+          {
+            id: "FAC-899", provId: 2, provNombre: "Bulonera Industrial Oeste SRL",
+            tipo: "FA-A", pv: "0002", nro: "00004120", fecha: "17/12/2026 16:40",
+            netoCentavos: 18400000, percCentavos: 310000, estado: "CONFIRMADA",
+            blockReason: "Ventas posteriores registradas sobre SKU FER-042 (Ticket VTA-9001)."
+          },
+          {
+            id: "FAC-895", provId: 3, provNombre: "Sanitarios Pampa Mayorista",
+            tipo: "FA-A", pv: "0001", nro: "00009912", fecha: "16/12/2026 11:20",
+            netoCentavos: 31800000, percCentavos: 620000, estado: "CONFIRMADA",
+            blockReason: "Pago imputado #PAG-104 ($ 15.000,00) vinculado a esta factura."
+          }
+        ],
+        comparatorProducts: [
+          {
+            id: "FER-001", nombre: "Taladro Percutor 750W", gananciaPct: 45,
+            offers: [
+              { provId: 1, listaCentavos: 6200000, d1: 10, d2: 5, flete: 3 },
+              { provId: 2, listaCentavos: 6050000, d1: 5, d2: 0, flete: 4 },
+              { provId: 4, listaCentavos: 6400000, d1: 15, d2: 5, flete: 2 }
+            ]
+          },
+          {
+            id: "FER-042", nombre: "Tornillo Autoperforante T2 x100", gananciaPct: 60,
+            offers: [
+              { provId: 2, listaCentavos: 320000, d1: 15, d2: 5, flete: 2 },
+              { provId: 1, listaCentavos: 340000, d1: 10, d2: 0, flete: 3 }
+            ]
+          },
+          {
+            id: "SAN-115", nombre: "Llave de Paso Esférica 1/2\"", gananciaPct: 50,
+            offers: [
+              { provId: 3, listaCentavos: 495000, d1: 12, d2: 5, flete: 2 },
+              { provId: 1, listaCentavos: 520000, d1: 8, d2: 5, flete: 2.5 }
+            ]
+          },
+          {
+            id: "ABR-060", nombre: "Disco Flap Grano 60 115mm", gananciaPct: 55,
+            offers: [
+              { provId: 4, listaCentavos: 245000, d1: 18, d2: 5, flete: 2 },
+              { provId: 1, listaCentavos: 260000, d1: 10, d2: 5, flete: 3 }
+            ]
+          }
+        ],
+        catalog: [
+          { sku: "FER-001", nombre: "Taladro Percutor 750W Bosch", rubro: "FERRETERIA", marca: "BOSCH", precioCentavos: 8250000 },
+          { sku: "FER-089", nombre: "Disco de Corte 115mm Tyrolit", rubro: "FERRETERIA", marca: "TYROLIT", precioCentavos: 190000 },
+          { sku: "ELE-219", nombre: "Disyuntor Diferencial 2x25A SICA", rubro: "ELECTRICIDAD", marca: "SICA", precioCentavos: 2640000 },
+          { sku: "SAN-108", nombre: "Caño Termofusión 25mm PN20", rubro: "SANITARIOS", marca: "ACQUASYSTEM", precioCentavos: 920000 },
+          { sku: "PIN-305", nombre: "Látex Interior Mate 20L Alba", rubro: "PINTURERIA", marca: "ALBA", precioCentavos: 6890000 },
+          { sku: "FER-015", nombre: "Amoladora Angular 115mm Bosch", rubro: "FERRETERIA", marca: "BOSCH", precioCentavos: 8450000 }
+        ],
+        remAudit: [
+          {
+            fecha: "15/12/2026 09:10", usuario: "admin", alcance: "RUBRO: FERRETERIA · MARCA: BOSCH",
+            bp: 800, skus: 2, idem: "4a1e8b20-9c3d-4f1a-8e21-7b4d90c1a5f2"
+          }
+        ],
+        exportRows: [
+          { comp: "FA-A 0004-00018410", concepto: "Distribuidora Ferretera del Sur S.A.", totalCentavos: 24980000 },
+          { comp: "FA-B 0001-00000412", concepto: "=CMD|' /C calc'!A0", totalCentavos: 1245000 },
+          { comp: "FA-A 0002-00004120", concepto: "+SUM(A1:A5) Bulonera Oeste", totalCentavos: 18710000 },
+          { comp: "FA-C 0001-00000089", concepto: "@IMPORTXML('http://evil.local')", totalCentavos: 450000 }
+        ]
+      };
+
+      /* ======================================================================
+         3. SUB-VISTA 1: CARGA DE FACTURA + BORRADOR localStorage + UNIQUE
+         ====================================================================== */
+      function saveDraftToLocalStorage() {
+        const draft = {
+          provId: document.getElementById("inv-prov").value,
+          tipo: document.getElementById("inv-tipo").value,
+          pv: document.getElementById("inv-pv").value,
+          nro: document.getElementById("inv-nro").value,
+          iibb: document.getElementById("inv-perc-iibb").value,
+          iva: document.getElementById("inv-perc-iva").value,
+          items: state.invoiceItems,
+          savedAt: nowHHMM()
+        };
+        try {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+          document.getElementById("draft-badge").innerHTML = `<span class="dot"></span>Borrador localStorage: ${draft.savedAt}`;
+        } catch (_) {}
+      }
+
+      function checkUniqueConflict() {
+        const provId = Number(document.getElementById("inv-prov").value);
+        const tipo = document.getElementById("inv-tipo").value;
+        const pv = document.getElementById("inv-pv").value.trim();
+        const nro = document.getElementById("inv-nro").value.trim();
+
+        const dup = state.invoicesHistory.some(f =>
+          f.estado === "CONFIRMADA" &&
+          f.provId === provId && f.tipo === tipo && f.pv === pv && f.nro === nro
+        );
+        const warn = document.getElementById("unique-warning");
+        warn.classList.toggle("hidden", !dup);
+        warn.setAttribute("data-conflict", String(dup));
+        document.getElementById("btn-confirm-inv").disabled = dup;
+        return dup;
+      }
+
+      function renderInvoiceItems() {
+        const tbody = document.getElementById("invoice-items-tbody");
+        let netoCentavos = 0;
+
+        tbody.innerHTML = state.invoiceItems.map((it, idx) => {
+          const listaC = Math.max(0, Math.round(Number(it.listaPesos) * 100));
+          const { costoAterrizado, sugeridoHalfUp } = calcCascade(listaC, it.d1, it.d2, it.flete, it.gan);
+          netoCentavos += costoAterrizado * it.qty;
+
+          return `
+            <tr>
+              <td class="mono">${it.sku}</td>
+              <td><strong>${it.nombre}</strong></td>
+              <td class="text-right"><input class="ctrl ctrl--compact mono" type="number" min="1" value="${it.qty}" data-i="${idx}" data-f="qty"></td>
+              <td class="text-right"><input class="ctrl ctrl--compact mono" type="number" min="1" value="${it.listaPesos}" data-i="${idx}" data-f="listaPesos"></td>
+              <td class="text-right"><input class="ctrl ctrl--compact mono" type="number" min="0" max="90" step="0.5" value="${it.d1}" data-i="${idx}" data-f="d1"></td>
+              <td class="text-right"><input class="ctrl ctrl--compact mono" type="number" min="0" max="90" step="0.5" value="${it.d2}" data-i="${idx}" data-f="d2"></td>
+              <td class="text-right"><input class="ctrl ctrl--compact mono" type="number" min="0" max="90" step="0.5" value="${it.flete}" data-i="${idx}" data-f="flete"></td>
+              <td class="text-right mono text-cobalt"><strong>${formatARS(costoAterrizado)}</strong></td>
+              <td class="text-right mono">${it.gan}%</td>
+              <td class="text-right mono text-emerald"><strong>${formatARS(sugeridoHalfUp)}</strong></td>
+              <td>
+                <div style="display:flex; align-items:center; gap:0.35rem;">
+                  <input type="checkbox" class="override-toggle" ${it.overrideOn ? "checked" : ""} data-i="${idx}" data-f="overrideOn" aria-label="Activar override puntual para ${it.sku}">
+                  ${it.overrideOn
+                    ? `<input class="ctrl ctrl--compact mono" type="number" min="100" step="100" value="${it.overridePesos}" data-i="${idx}" data-f="overridePesos" title="Override puntual sin alterar Ganancia Objetivo (${it.gan}%)">`
+                    : `<span class="text-muted" style="font-size:0.72rem;">Auto</span>`
+                  }
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+
+        const iibbC = Math.max(0, Math.round(Number(document.getElementById("inv-perc-iibb").value || 0) * 100));
+        const ivaC = Math.max(0, Math.round(Number(document.getElementById("inv-perc-iva").value || 0) * 100));
+        const percTotal = iibbC + ivaC;
+
+        document.getElementById("sum-neto").textContent = formatARS(netoCentavos);
+        document.getElementById("sum-perc").textContent = formatARS(percTotal);
+        document.getElementById("sum-total-inv").textContent = formatARS(netoCentavos + percTotal);
+      }
+
+      function renderInvoicesHistory() {
+        const wrap = document.getElementById("invoices-history");
+        wrap.innerHTML = state.invoicesHistory.map((f, idx) => `
+          <details class="inv-item" name="facturas-hist" ${idx === 0 ? "open" : ""}>
+            <summary>
+              <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <strong class="mono">${f.id}</strong>
+                <span class="badge mono">${f.tipo} ${f.pv}-${f.nro}</span>
+                <span>${f.provNombre}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem;">
+                <span class="mono">${formatARS(f.netoCentavos + f.percCentavos)}</span>
+                ${f.estado === "ANULADA"
+                  ? `<span class="badge badge--crimson">ANULADA</span>`
+                  : (f.blockReason
+                      ? `<span class="badge badge--crimson" data-blocked="true">BLOQUEADA</span>`
+                      : `<span class="badge badge--emerald">ANULABLE</span>`
+                    )
+                }
+              </div>
+            </summary>
+            <div class="inv-detail">
+              <div class="text-muted">
+                Fecha: <span class="mono">${f.fecha}</span> · Neto: <span class="mono">${formatARS(f.netoCentavos)}</span> · Percepciones: <span class="mono">${formatARS(f.percCentavos)}</span>
+                ${f.blockReason ? `<div class="text-crimson" style="margin-top:0.25rem; font-weight:700;">⛔ Bloqueo: ${f.blockReason}</div>` : ""}
+              </div>
+              <button type="button" class="btn btn--sm btn--crimson" data-annul-id="${f.id}" ${f.estado === "ANULADA" ? "disabled" : ""}>
+                Anular Factura
+              </button>
+            </div>
+          </details>
+        `).join("");
+      }
+
+      /* ======================================================================
+         4. SUB-VISTA 2: PROVEEDORES & COMPARADOR POR COSTO ATERRIZADO
+         ====================================================================== */
+      function renderProviders() {
+        const grid = document.getElementById("providers-grid");
+        grid.innerHTML = state.providers.map(p => `
+          <article class="provider-card">
+            <div class="row-between">
+              <strong style="font-size:0.84rem;">${p.nombre}</strong>
+              <span class="badge mono">CUIT ${p.cuit}</span>
+            </div>
+            <div>
+              <div class="text-muted" style="font-size:0.72rem;">Saldo Cuenta Corriente Proveedor</div>
+              <div class="mono text-cobalt" style="font-size:1.2rem; font-weight:800;">${formatARS(p.saldoCentavos)}</div>
+            </div>
+            <div class="row-between" style="padding-top:0.4rem; border-top:1px dashed var(--border-subtle);">
+              <span class="text-muted mono" style="font-size:0.72rem;">${p.pagos} pagos registrados</span>
+              <button type="button" class="btn btn--sm btn--emerald" data-pay-prov="${p.id}">Registrar Pago</button>
+            </div>
+          </article>
+        `).join("");
+      }
+
+      function renderComparator() {
+        const sel = document.getElementById("comp-product");
+        if (sel.options.length === 0) {
+          sel.innerHTML = state.comparatorProducts.map(p => `<option value="${p.id}">${p.id} · ${p.nombre}</option>`).join("");
+        }
+        const prod = state.comparatorProducts.find(p => p.id === sel.value) || state.comparatorProducts[0];
+        const evaluated = prod.offers.map(o => {
+          const prov = state.providers.find(pr => pr.id === o.provId);
+          const res = calcCascade(o.listaCentavos, o.d1, o.d2, o.flete, prod.gananciaPct);
+          return { ...o, provNombre: prov.nombre, ...res };
+        }).sort((a, b) => a.costoAterrizado - b.costoAterrizado);
+
+        const bestCost = evaluated[0].costoAterrizado;
+
+        document.getElementById("comparator-body").innerHTML = `
+          <div class="row-between" style="padding:0.55rem 0.75rem; background:var(--bg-subtle); border-radius:var(--radius-sm); border:1px solid var(--border-subtle);">
+            <div>
+              <strong>${prod.nombre}</strong> <span class="mono text-muted">(${prod.id})</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <label for="comp-gan" style="font-size:0.76rem; font-weight:700;">Ganancia Objetivo (%):</label>
+              <input id="comp-gan" class="ctrl ctrl--compact mono" type="number" min="0" max="300" step="1" value="${prod.gananciaPct}">
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>Proveedor</th>
+                  <th class="text-right">Precio Lista</th>
+                  <th class="text-right">Cascada (D1 / D2 / Flete)</th>
+                  <th class="text-right">Costo Aterrizado</th>
+                  <th class="text-right">Sugerido Half-Up ($100)</th>
+                  <th>Calificación</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${evaluated.map(e => {
+                  const isBest = e.costoAterrizado === bestCost;
+                  return `
+                    <tr style="${isBest ? "background:var(--emerald-soft);" : ""}">
+                      <td><strong>${e.provNombre}</strong></td>
+                      <td class="text-right mono">${formatARS(e.listaCentavos)}</td>
+                      <td class="text-right mono">-${e.d1}% / -${e.d2}% / +${e.flete}%</td>
+                      <td class="text-right mono"><strong>${formatARS(e.costoAterrizado)}</strong></td>
+                      <td class="text-right mono text-emerald"><strong>${formatARS(e.sugeridoHalfUp)}</strong></td>
+                      <td>${isBest ? `<span class="badge badge--emerald" data-best="true">★ Mejor Costo Aterrizado</span>` : `<span class="text-muted mono">+${formatARS(e.costoAterrizado - bestCost)}</span>`}</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        document.getElementById("comp-gan").addEventListener("input", e => {
+          prod.gananciaPct = Math.max(0, Math.min(300, Number(e.target.value) || 0));
+          renderComparator();
+        });
+      }
+
+      /* ======================================================================
+         5. SUB-VISTA 3: REMARCADOR MASIVO + AUDITORÍA APPEND-ONLY
+         ====================================================================== */
+      function getRemFiltered() {
+        const r = document.getElementById("rem-rubro").value;
+        const m = document.getElementById("rem-marca").value;
+        return state.catalog.filter(p => (r === "TODOS" || p.rubro === r) && (m === "TODAS" || p.marca === m));
+      }
+
+      function renderRemarcador() {
+        const pct = Number(document.getElementById("rem-pct").value) || 0;
+        const bp = Math.round(pct * 100);
+        document.getElementById("rem-bp-display").textContent = `${bp >= 0 ? "+" : ""}${bp} bp`;
+
+        const items = getRemFiltered();
+        document.getElementById("rem-preview-tbody").innerHTML = items.map(p => {
+          const crudo = mulBP(p.precioCentavos, 10000 + bp);
+          const nuevo = roundHalfUpCentena(crudo);
+          const diff = nuevo - p.precioCentavos;
+          return `
+            <tr>
+              <td class="mono">${p.sku}</td>
+              <td><strong>${p.nombre}</strong></td>
+              <td class="mono text-muted">${p.rubro} / ${p.marca}</td>
+              <td class="text-right mono">${formatARS(p.precioCentavos)}</td>
+              <td class="text-right mono text-muted">${formatARS(crudo)}</td>
+              <td class="text-right mono text-cobalt"><strong>${formatARS(nuevo)}</strong></td>
+              <td class="text-right mono ${diff >= 0 ? "text-emerald" : "text-crimson"}">${diff >= 0 ? "+" : ""}${formatARS(diff)}</td>
+            </tr>
+          `;
+        }).join("");
+
+        document.getElementById("rem-audit-count").textContent = `${state.remAudit.length} registros`;
+        document.getElementById("rem-audit-tbody").innerHTML = state.remAudit.map(a => `
+          <tr>
+            <td class="mono">${a.fecha}</td>
+            <td class="mono">${a.usuario}</td>
+            <td>${a.alcance}</td>
+            <td class="text-right mono">${a.bp >= 0 ? "+" : ""}${a.bp} bp</td>
+            <td class="text-right mono">${a.skus}</td>
+            <td class="mono text-muted" style="font-size:0.72rem;">${a.idem}</td>
+          </tr>
+        `).join("");
+      }
+
+      /* ======================================================================
+         6. SUB-VISTA 4: CSV ALL-OR-NOTHING & PUENTE CONTABLE
+         ====================================================================== */
+      const CSV_VALID = `sku,nombre,precio_ars
+FER-501,Pinza Universal Aislada 8",14500
+FER-502,Destornillador Phillips PH2,4200
+ELE-503,Llave Térmica Bipolar 20A,11800
+SAN-504,Codo Termofusión 25mm 90°,1600
+PIN-505,Pincel Cerda Negra N°20,3900`;
+
+      const CSV_INVALID = `sku,nombre,precio_ars
+FER-501,Pinza Universal Aislada 8",14500
+FER-502,Destornillador Phillips PH2,4200
+FER-501,SKU Duplicado y Precio Negativo,-500
+SAN-504,Codo Termofusión 25mm 90°,1600`;
+
+      function neutralizeCSVCell(val) {
+        const s = String(val);
+        if (/^[=+\-@]/.test(s)) return `'${s}`;
+        return s;
+      }
+
+      function renderExportCSVTable() {
+        document.getElementById("csv-export-tbody").innerHTML = state.exportRows.map(r => {
+          const safe = neutralizeCSVCell(r.concepto);
+          const flagged = safe !== r.concepto;
+          return `
+            <tr>
+              <td class="mono">${r.comp}</td>
+              <td class="mono ${flagged ? "text-crimson" : ""}">${r.concepto}</td>
+              <td class="mono ${flagged ? "text-emerald" : "text-muted"}">${safe} ${flagged ? `<span class="badge badge--emerald">NEUTRALIZADO</span>` : ""}</td>
+              <td class="text-right mono">${formatARS(r.totalCentavos)}</td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      function runAtomicCSVImport() {
+        const lines = document.getElementById("csv-input").value.trim().split(/\r?\n/);
+        const seen = new Set();
+        const errors = [];
+        const parsed = [];
+
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(",");
+          const sku = (cols[0] || "").trim();
+          const nombre = (cols[1] || "").trim();
+          const precio = Number((cols[2] || "").trim());
+
+          if (!sku || seen.has(sku)) errors.push(`Fila ${i + 1}, Col 1 (sku): SKU "${sku}" vacío o duplicado.`);
+          if (!Number.isFinite(precio) || precio <= 0) errors.push(`Fila ${i + 1}, Col 3 (precio_ars): valor "${cols[2]}" inválido o negativo.`);
+          seen.add(sku);
+          parsed.push({ sku, nombre, precio });
+        }
+
+        const box = document.getElementById("csv-result");
+        if (errors.length > 0) {
+          box.style.borderColor = "var(--crimson)";
+          box.style.backgroundColor = "var(--crimson-soft)";
+          box.innerHTML = `<strong class="text-crimson">⛔ ROLLBACK TOTAL (0 filas aplicadas):</strong><br>${errors.join("<br>")}`;
+          toast("CSV rechazado: ROLLBACK atómico ejecutado", "crimson");
+        } else {
+          box.style.borderColor = "var(--emerald)";
+          box.style.backgroundColor = "var(--emerald-soft)";
+          box.innerHTML = `<strong class="text-emerald">✓ COMMIT ATÓMICO EXITOSO:</strong> ${parsed.length} SKUs validados e importados en una única transacción.`;
+          toast(`CSV importado: ${parsed.length} SKUs confirmados`, "emerald");
+        }
+      }
+
+      /* ======================================================================
+         7. NAVEGACIÓN, EVENTOS Y ATAJOS DE TECLADO
+         ====================================================================== */
+      function switchTab(tabId) {
+        state.activeTab = tabId;
+        withVT(() => {
+          ["compras", "proveedores", "remarcador", "csv"].forEach(id => {
+            document.getElementById(`view-${id}`).classList.toggle("hidden", id !== tabId);
+          });
+          document.querySelectorAll(".tab-btn").forEach(b => {
+            b.setAttribute("aria-selected", String(b.dataset.tab === tabId));
+          });
+        });
+      }
+
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        b.addEventListener("click", () => switchTab(b.dataset.tab));
+      });
+
+      // Inicializar selector de proveedores en factura
+      const invProvSel = document.getElementById("inv-prov");
+      invProvSel.innerHTML = state.providers.map(p => `<option value="${p.id}">${p.nombre}</option>`).join("");
+
+      ["inv-prov", "inv-tipo", "inv-pv", "inv-nro", "inv-perc-iibb", "inv-perc-iva"].forEach(id => {
+        document.getElementById(id).addEventListener("input", () => {
+          checkUniqueConflict();
+          renderInvoiceItems();
+          saveDraftToLocalStorage();
+        });
+      });
+
+      document.getElementById("invoice-items-tbody").addEventListener("input", e => {
+        const el = e.target;
+        const idx = Number(el.dataset.i);
+        const field = el.dataset.f;
+        if (Number.isNaN(idx) || !field) return;
+        if (field === "overrideOn") {
+          state.invoiceItems[idx].overrideOn = el.checked;
+        } else {
+          state.invoiceItems[idx][field] = Number(el.value) || 0;
+        }
+        renderInvoiceItems();
+        saveDraftToLocalStorage();
+      });
+
+      document.getElementById("invoice-form").addEventListener("submit", e => {
+        e.preventDefault();
+        if (checkUniqueConflict()) {
+          toast("409 Conflict: Factura duplicada rechazada", "crimson");
+          return;
+        }
+        if (!e.target.checkValidity()) {
+          e.target.reportValidity();
+          return;
+        }
+        const prov = state.providers.find(p => p.id === Number(invProvSel.value));
+        const neto = state.invoiceItems.reduce((acc, it) => {
+          const { costoAterrizado } = calcCascade(Math.round(it.listaPesos * 100), it.d1, it.d2, it.flete, it.gan);
+          return acc + costoAterrizado * it.qty;
+        }, 0);
+        const perc = Math.round((Number(document.getElementById("inv-perc-iibb").value || 0) + Number(document.getElementById("inv-perc-iva").value || 0)) * 100);
+        const newId = `FAC-${902 + state.invoicesHistory.length}`;
+
+        state.invoicesHistory.unshift({
+          id: newId,
+          provId: prov.id,
+          provNombre: prov.nombre,
+          tipo: document.getElementById("inv-tipo").value,
+          pv: document.getElementById("inv-pv").value,
+          nro: document.getElementById("inv-nro").value,
+          fecha: `18/12/2026 ${nowHHMM()}`,
+          netoCentavos: neto,
+          percCentavos: perc,
+          estado: "CONFIRMADA",
+          blockReason: null
+        });
+        prov.saldoCentavos += (neto + perc);
+        localStorage.removeItem(DRAFT_KEY);
+        document.getElementById("draft-badge").innerHTML = `<span class="dot"></span>Borrador limpio`;
+
+        withVT(() => {
+          renderInvoicesHistory();
+          renderProviders();
+          checkUniqueConflict();
+        });
+        toast(`Factura ${newId} confirmada (key: ${uuidV4().slice(0, 8)}…)`, "emerald");
+      });
+
+      document.getElementById("btn-restore-draft").addEventListener("click", () => {
+        const raw = localStorage.getItem(DRAFT_KEY);
+        if (!raw) { toast("No hay borrador guardado en localStorage", "amber"); return; }
+        const d = JSON.parse(raw);
+        document.getElementById("inv-prov").value = d.provId;
+        document.getElementById("inv-tipo").value = d.tipo;
+        document.getElementById("inv-pv").value = d.pv;
+        document.getElementById("inv-nro").value = d.nro;
+        document.getElementById("inv-perc-iibb").value = d.iibb;
+        document.getElementById("inv-perc-iva").value = d.iva;
+        state.invoiceItems = d.items;
+        renderInvoiceItems();
+        checkUniqueConflict();
+        toast("Borrador restaurado desde localStorage", "emerald");
+      });
+
+      document.getElementById("btn-discard-draft").addEventListener("click", () => {
+        localStorage.removeItem(DRAFT_KEY);
+        document.getElementById("draft-badge").innerHTML = `<span class="dot"></span>Borrador descartado`;
+        toast("Borrador eliminado de localStorage", "amber");
+      });
+
+      // Delegación global de clicks para modales
+      let activePayProvId = null;
+      document.addEventListener("click", e => {
+        const closeBtn = e.target.closest("[data-close-dlg]");
+        if (closeBtn) { document.getElementById(closeBtn.dataset.closeDlg).close(); return; }
+
+        const annulBtn = e.target.closest("[data-annul-id]");
+        if (annulBtn) {
+          const fac = state.invoicesHistory.find(f => f.id === annulBtn.dataset.annulId);
+          if (!fac) return;
+          const body = document.getElementById("dlg-annul-body");
+          if (fac.blockReason) {
+            body.innerHTML = `
+              <div class="badge badge--crimson" style="padding:0.6rem; white-space:normal;">
+                ⛔ ANULACIÓN BLOQUEADA POR INVARIANTE DE DOMINIO:<br>${fac.blockReason}
+              </div>
+              <p class="text-muted" style="font-size:0.78rem;">Para preservar la trazabilidad contable, Mini-ERP impide anular facturas con ventas posteriores o pagos imputados.</p>
+              <div class="row-between" style="justify-content:flex-end;">
+                <button type="button" class="btn btn--sm" data-close-dlg="dlg-annul">Entendido</button>
+              </div>
+            `;
+          } else {
+            body.innerHTML = `
+              <p style="font-size:0.8rem;">Se generará un <strong>Asiento Compensatorio</strong> para <strong>${fac.id}</strong> (${fac.tipo} ${fac.pv}-${fac.nro}) y se restaurarán los costos y precios previos de sus SKUs.</p>
+              <div class="row-between" style="justify-content:flex-end;">
+                <button type="button" class="btn btn--sm" data-close-dlg="dlg-annul">Cancelar</button>
+                <button type="button" id="btn-do-annul" class="btn btn--sm btn--crimson">Confirmar Anulación Integral</button>
+              </div>
+            `;
+            setTimeout(() => {
+              const btn = document.getElementById("btn-do-annul");
+              if (btn) btn.addEventListener("click", () => {
+                fac.estado = "ANULADA";
+                document.getElementById("dlg-annul").close();
+                withVT(renderInvoicesHistory);
+                toast(`Factura ${fac.id} anulada con asiento compensatorio`, "amber");
+              });
+            }, 0);
+          }
+          document.getElementById("dlg-annul").showModal();
+          return;
+        }
+
+        const payBtn = e.target.closest("[data-pay-prov]");
+        if (payBtn) {
+          activePayProvId = Number(payBtn.dataset.payProv);
+          const prov = state.providers.find(p => p.id === activePayProvId);
+          document.getElementById("pay-prov-meta").innerHTML = `Proveedor: <strong>${prov.nombre}</strong> · Saldo actual: <strong class="mono">${formatARS(prov.saldoCentavos)}</strong>`;
+          document.getElementById("pay-prov-amount").value = Math.min(50000, Math.floor(prov.saldoCentavos / 100));
+          document.getElementById("pay-prov-idem").textContent = uuidV4();
+          document.getElementById("dlg-pay-prov").showModal();
+        }
+      });
+
+      document.getElementById("form-pay-prov").addEventListener("submit", e => {
+        e.preventDefault();
+        if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+        const prov = state.providers.find(p => p.id === activePayProvId);
+        const amountC = Math.round(Number(document.getElementById("pay-prov-amount").value) * 100);
+        const impact = document.getElementById("pay-prov-impact").value;
+        prov.saldoCentavos = Math.max(0, prov.saldoCentavos - amountC);
+        prov.pagos += 1;
+        document.getElementById("dlg-pay-prov").close();
+        withVT(renderProviders);
+        toast(`Pago ${formatARS(amountC)} registrado (${impact})`, "emerald");
+      });
+
+      document.getElementById("comp-product").addEventListener("change", renderComparator);
+      ["rem-rubro", "rem-marca", "rem-pct"].forEach(id => {
+        document.getElementById(id).addEventListener("input", renderRemarcador);
+      });
+
+      document.getElementById("btn-open-rem-dlg").addEventListener("click", () => {
+        const items = getRemFiltered();
+        const pct = Number(document.getElementById("rem-pct").value) || 0;
+        const bp = Math.round(pct * 100);
+        const idem = uuidV4();
+        const body = document.getElementById("dlg-rem-body");
+        body.innerHTML = `
+          <p style="font-size:0.8rem;">Se remarcarán <strong>${items.length} productos</strong> en <strong class="mono">${bp >= 0 ? "+" : ""}${bp} bp</strong> con redondeo Half-Up a la centena ($100,00).</p>
+          <div class="mono text-muted" style="font-size:0.72rem;">idempotency_key: ${idem}</div>
+          <div class="row-between" style="justify-content:flex-end;">
+            <button type="button" class="btn btn--sm" data-close-dlg="dlg-rem">Cancelar</button>
+            <button type="button" id="btn-do-rem" class="btn btn--sm btn--cobalt">Aplicar Atómicamente</button>
+          </div>
+        `;
+        document.getElementById("dlg-rem").showModal();
+        document.getElementById("btn-do-rem").addEventListener("click", () => {
+          items.forEach(p => {
+            p.precioCentavos = roundHalfUpCentena(mulBP(p.precioCentavos, 10000 + bp));
+          });
+          state.remAudit.unshift({
+            fecha: `18/12/2026 ${nowHHMM()}`,
+            usuario: "admin",
+            alcance: `RUBRO: ${document.getElementById("rem-rubro").value} · MARCA: ${document.getElementById("rem-marca").value}`,
+            bp,
+            skus: items.length,
+            idem
+          });
+          document.getElementById("dlg-rem").close();
+          withVT(renderRemarcador);
+          toast(`Remarcación atómica aplicada a ${items.length} SKUs`, "emerald");
+        });
+      });
+
+      // CSV botones
+      document.getElementById("csv-input").value = CSV_VALID;
+      document.getElementById("btn-csv-valid").addEventListener("click", () => { document.getElementById("csv-input").value = CSV_VALID; });
+      document.getElementById("btn-csv-invalid").addEventListener("click", () => { document.getElementById("csv-input").value = CSV_INVALID; });
+      document.getElementById("btn-csv-import").addEventListener("click", runAtomicCSVImport);
+
+      document.getElementById("btn-csv-download").addEventListener("click", () => {
+        const header = "comprobante,concepto,total_ars";
+        const rows = state.exportRows.map(r => {
+          const safe = neutralizeCSVCell(r.concepto).replace(/"/g, '""');
+          return `${r.comp},"${safe}",${(r.totalCentavos / 100).toFixed(2)}`;
+        });
+        const csvContent = "\uFEFF" + [header, ...rows].join("\r\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "mini-erp-puente-contable.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+        toast("Puente Contable CSV descargado con BOM UTF-8 y fórmulas neutralizadas", "emerald");
+      });
+
+      // Toggle Tema con View Transitions
+      document.getElementById("btn-theme").addEventListener("click", e => {
+        const isLight = document.documentElement.getAttribute("data-theme") === "light";
+        const next = isLight ? "dark" : "light";
+        withVT(() => {
+          document.documentElement.setAttribute("data-theme", next);
+          e.target.textContent = next === "light" ? "Papel Técnico" : "Plano Nocturno";
+        });
+      });
+
+      // Atajos de teclado (Alt+1..4 y F9)
+      document.addEventListener("keydown", e => {
+        if (e.altKey && e.key === "1") { e.preventDefault(); switchTab("compras"); }
+        else if (e.altKey && e.key === "2") { e.preventDefault(); switchTab("proveedores"); }
+        else if (e.altKey && e.key === "3") { e.preventDefault(); switchTab("remarcador"); }
+        else if (e.altKey && e.key === "4") { e.preventDefault(); switchTab("csv"); }
+        else if (e.key === "F9") {
+          e.preventDefault();
+          if (state.activeTab === "compras") document.getElementById("btn-confirm-inv").click();
+          else if (state.activeTab === "remarcador") document.getElementById("btn-open-rem-dlg").click();
+          else if (state.activeTab === "csv") runAtomicCSVImport();
+        }
+      });
+
+      // Reloj de sesión
+      setInterval(() => {
+        document.getElementById("session-clock").textContent = `Sesión ${nowHHMM()}`;
+      }, 30000);
+
+      // Render inicial
+      renderInvoiceItems();
+      renderInvoicesHistory();
+      renderProviders();
+      renderComparator();
+      renderRemarcador();
+      renderExportCSVTable();
+      checkUniqueConflict();
+    })();
+  </script>
+</body>
+</html>
