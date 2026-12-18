@@ -60,8 +60,10 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
 
 ### 3.2 Turnos de Caja, Pagos Mixtos, Transferencias y Devoluciones (§5, §6, §7, §8)
 * **Turnos de Caja y Arqueo Ciego:** No se puede cobrar sin un `caja_turno` abierto (con `fondo_inicial_centavos`). Todo retiro/egreso de efectivo registra motivo obligatorio y usuario. Al cerrar, el operador ingresa el conteo físico **sin ver el saldo teórico** (`fondo_inicial + ventas_efectivo + cobros_cc_efectivo - devoluciones_efectivo - retiros`); al confirmar, se sella el cierre inmutable y se expone la diferencia a Admin.
-* **Pagos Combinados (`venta_pagos` 1:N):** Una venta puede cobrarse con 1 o N medios cuya suma iguala el total.
+* **Pagos Combinados (`venta_pagos` 1:N) y Medios de Pago con Costos:** Una venta puede cobrarse con 1 o N medios cuya suma iguala el total. Los medios se configuran desde el catálogo `medios_pago` (por `ADMIN`), admitiendo opcionalmente recargo/descuento porcentual (`recargo_bp` en `BasisPoints`) y/o costo fijo (`costo_fijo_centavos`), calculados en backend con `i64` + `rust_decimal` (`MidpointAwayFromZero`), sumados al **Total a cobrar** y desglosados en la venta y el comprobante.
 * **Tarjetas y cumplimiento legal (§15.7):** `tasa_bp INTEGER NULL` (`NULL` = cuotas no ofrecidas; `0` = sin interés). **1 cuota se fija en `0 %` por defecto** con advertencia legal explícita (Ley 25.065 Art. 37 inc. c y Res. 51/2017).
+* **Mostrador POS Directo (`F4`), Cola POS (`F6`) y Regla `$ 0`:** Desde `/pos/panel`, el cajero opera sin cambiar de módulo (edición en vivo de cantidades con precio unitario bloqueado, selección rápida de medio de pago y apertura/cierre de turno en `<dialog>`). `Confirmar Cobro (F4)` confirma la venta atómica directa sin enviarla a la cola de Caja (`Enviar a Cola F6` queda como acción secundaria). Se bloquea cualquier cobro con carrito vacío, total `<= $ 0` o artículo con precio `<= $ 0`.
+* **Visualización Humana en UI:** En toda la interfaz de usuario se prohíbe exponer `Mili-unidad`, `centavos`/`ctvs` o `Basis Points`. Se muestran **Unidades enteras (`UN`)** para productos no fraccionables, **gramos (`g`)** para productos por peso (`permite_fraccion = 1`, precio `$/kg`, aprovechando `1 MiliUnidad = 1 g`), **Pesos ARS (`$`)** y **porcentajes (`%`)**.
 * **Control anti-estafas en Transferencias:** Todo cobro por transferencia registra `cuenta_destino_id` (ej. Mercado Pago, Banco), estado `VERIFICADA` / `PENDIENTE` y `referencia_corta` opcional.
 * **Descuentos/Recargos en mostrador:** Permitidos por ítem o total respetando un tope porcentual por rol; superar el tope exige autorización rápida con **PIN de supervisor** validado en el servidor.
 * **Devoluciones y Anulaciones con efecto financiero:** Se reemplaza el ajuste manual de stock por `devoluciones` (Nota de Crédito Interna vinculada a la venta original o autorizada por Admin), con destino monetario explícito: reintegro de efectivo contra el turno abierto, reducción de saldo en boleta CC o imputación directa en cambio.
@@ -78,7 +80,7 @@ Para lograr latencia mínima, bajo consumo de memoria en notebooks de 4 GB de RA
 ## 4. Modelo de Datos Fundacional (Esquema SQLite v1)
 
 Para evitar migraciones destructivas post-lanzamiento, el esquema v1 ([migrations/0001_init.sql](migrations/0001_init.sql)) incluye desde el inicio:
-* **Seguridad y Configuración:** `usuarios`, `sesiones`, `api_tokens`, `config_comercio`, `tarjetas_tasas`, `cuentas_transferencia`.
+* **Seguridad y Configuración:** `usuarios`, `sesiones`, `api_tokens`, `config_comercio`, `medios_pago`, `tarjetas_tasas`, `cuentas_transferencia`.
 * **Catálogo e Inventario:** `categorias` (rubro/marca), `productos` (con `stock_mili`, `unidad_medida`, `permite_fraccion`, `ganancia_objetivo_bp`, `ultima_venta_ts`, `ultima_compra_ts`), `producto_codigos` (SKU interno + múltiples EAN-13), `productos_fts` (FTS5 trigram), `stock_movimientos`, `ingesta_lotes` (auditoría *append-only* de lotes de ingesta).
 * **Operación Comercial:** `pedidos` (`terminal_lock_id`, `locked_at`), `pedido_items`, `caja_turnos`, `caja_movimientos`, `ventas` (`idempotency_key`, `requiere_factura_fiscal`, `nro_comprobante_fiscal`), `venta_items` (con `costo_unitario_snapshot_centavos`), `venta_pagos`, `devoluciones`, `comprobantes`.
 * **Cuentas Corrientes y Compras:** `clientes`, `cc_boletas` (`saldo_pendiente_centavos`), `cc_movimientos` (ledger `COBRO`/`REVERSION`), `proveedores`, `facturas_compra` (`tipo_comp`, `nro_comp`, `percepciones_centavos`, `saldo_pendiente_centavos`), `factura_compra_items` (`unidades_por_bulto`), `proveedor_pagos`.
@@ -129,6 +131,13 @@ El detalle de esta evolución vive en [UI.md](UI.md) y [specs-workspace/roadmap.
 * **`now`:** `rbac-solo-admin-y-caja`, `ui-blueprint-tokens-shell-y-login`, `ui-blueprint-terminal-cajero`, `ui-blueprint-consola-administrador`.
 * **`next`:** `ui-blueprint-compras-proveedores-remarcador`, `ui-blueprint-wcag-fallbacks-y-limpieza`, `admin-sistema-usuarios-caja-y-pin`.
 * **`future`:** `ui-blueprint-impresion-termica-y-telemetria-lan`.
+
+### Evolución v3.0 — Mostrador POS Operativo, Reactividad HTMX y Catálogo Vivo
+
+El detalle funcional, UX y técnico de esta evolución vive en [POS_OPERATIVO_V3.md](POS_OPERATIVO_V3.md) y [specs-workspace/roadmap.md](specs-workspace/roadmap.md):
+
+* **`now`:** `ux-reactividad-htmx-y-unidades-humanas`, `medios-pago-costos-configurables`, `pos-mostrador-operativo-y-cobro-directo`, `admin-catalogo-codigos-tiempo-real`.
+* **`next`:** `pos-codigos-balanza-ean13`, `pos-atajos-cliente-rapido-y-ticket-postcobro`.
 
 ### `Non-Goals` (Explícitamente Descartado — Evitar Sobreingeniería)
 * Emisión fiscal directa ARCA (WSFEv1/WSAA/CAEA/RG 5614/AGIP 169) o controladores fiscales en v1.

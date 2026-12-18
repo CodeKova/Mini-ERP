@@ -7,7 +7,7 @@ description: Protocolo de triage ante alertas de unchained tamper-check (PROTECT
 
 ## 1. Ámbito de Activación
 
-- Este protocolo aplica únicamente cuando `npx unchained tamper-check --require-lock --strict` falla durante `/spec-verify` o `/spec-autopilot` exclusivamente sobre archivos de pruebas o *step definitions* cubiertos por `testing.step_definitions_globs` (por ejemplo, `tests/steps/**/*.rs`).
+- Este protocolo aplica únicamente cuando `npx unchained tamper-check --require-lock --strict` falla durante `/spec-verify`, `/spec-autopilot` o `/spec-autoroadmap` exclusivamente sobre archivos de pruebas o *step definitions* cubiertos por `testing.step_definitions_globs` (por ejemplo, `tests/steps/**/*.rs`).
 
 ## 2. Exclusión Dura (Nunca Elegible para Re-sellado)
 
@@ -30,5 +30,6 @@ Cuando los archivos reportados pertenezcan exclusivamente a `testing.step_defini
   - Emitir `VERDICT: REJECTED_TAMPER_ESCALATION`, detener *fail-closed* y escalar al usuario con archivo, líneas afectadas y evidencia exacta.
 - **`LEGITIMATE_TEST_EXTENSION`** (únicamente si todos los archivos son *step definitions*, hay cero debilitamiento o mutación de *steps* existentes, solo se agregaron `imports` y *helpers*/*steps* nuevos con aserciones reales alineadas al `.feature` del cambio, y `check-invariants`, `lint` y la suite BDD del cambio están en verde):
   1. Documentar el veredicto `LEGITIMATE_TEST_EXTENSION` junto con la evidencia del `git diff`.
-  2. Actualizar el sello del lock con `npx unchained lock --change <change-id>` (si el CLI rechaza sobrescribir un lock existente, ejecutar `npx unchained unlock` seguido inmediatamente de `npx unchained lock --change <change-id>`).
-  3. Re-ejecutar `spec-verify` en una **sesión limpia nueva** para validar `npx unchained tamper-check --require-lock --strict` y todas las compuertas bloqueantes antes de aprobar y liberar el lock.
+  2. **Si es un caso mixto** (además de la extensión legítima existen fallos remediables en código de producto o en un *helper*/*step* recién agregado en `tests/steps/**`): remediar primero el fallo sin debilitar aserciones ni mutar *steps* preexistentes, y re-auditar `git diff` antes de re-sellar.
+  3. Actualizar el sello del lock con `npx unchained lock --change <change-id>` (si el CLI rechaza sobrescribir un lock existente, ejecutar `npx unchained unlock` seguido inmediatamente de `npx unchained lock --change <change-id>`).
+  4. Re-ejecutar `spec-verify` en una **sesión limpia nueva** para validar `npx unchained tamper-check --require-lock --strict` y todas las compuertas bloqueantes antes de aprobar y liberar el lock.

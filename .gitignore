@@ -6,3 +6,8 @@
 .env
 /graphify-out/
 .mcp.json
+
+# Scripts personales de ingesta SEPA y data auxiliar local
+/sepa-import.sh
+/.sepa-import/
+/*.zip

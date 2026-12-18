@@ -28,7 +28,8 @@
 1. Planificar horizontes en `specs-workspace/roadmap.md` (`now`, `next`, `future`).
 2. Proponer cambios en `specs-workspace/changes/<change-id>/` (`/spec-propose`), aplicar con ATDD (`/spec-apply`), verificar (`/spec-verify`) y archivar hacia `specs-workspace/specs/` (`/spec-archive`).
 3. Opcionalmente, orquestar automáticamente `explore -> interview -> propose -> apply -> verify/apply` con subagentes aislados mediante `/spec-autopilot <change-id>` (`.agents/skills/spec-autopilot/SKILL.md`) hasta dejar el cambio listo para `/spec-archive`.
-4. Compuertas obligatorias (en PowerShell usar `npx unchained`):
+4. Para ejecutar automáticamente un roadmap completo (`Active Increment` + promoción de `Next Increment`), usar `/spec-autoroadmap` (`.agents/skills/spec-autoroadmap/SKILL.md`), que lanza un `spec-pilot` aislado por cada spec hasta archivar, mergear y pushear a `origin/main`.
+5. Compuertas obligatorias (en PowerShell usar `npx unchained`):
    - `npx unchained sync --update-lock`
    - `npx unchained check-invariants`
    - `npx unchained lint specs-workspace/specs --corpus`
