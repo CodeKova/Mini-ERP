@@ -433,8 +433,8 @@
       }
       if (targetInput && totalCentavos > 0) {
         const pesos = Math.floor(totalCentavos / 100);
-        const ctvs = String(totalCentavos % 100).padStart(2, "0");
-        targetInput.value = `${pesos},${ctvs}`;
+        const restoDec = String(totalCentavos % 100).padStart(2, "0");
+        targetInput.value = `${pesos},${restoDec}`;
       }
     }
 
@@ -442,6 +442,31 @@
       inp.addEventListener("input", recalc);
     }
   }
+
+  document.addEventListener("erp:close-dialog", () => {
+    const openDialogs = document.querySelectorAll("dialog[open]");
+    for (const dlg of openDialogs) {
+      if (dlg.id) {
+        closeModal(dlg.id);
+      } else if (typeof dlg.close === "function") {
+        dlg.close();
+      }
+    }
+  });
+
+  document.addEventListener("htmx:beforeSwap", (ev) => {
+    const xhr = ev.detail && ev.detail.xhr;
+    if (!xhr) return;
+    const status = xhr.status || 0;
+    if (
+      status >= 400 &&
+      typeof xhr.responseText === "string" &&
+      xhr.responseText.includes("alert-danger")
+    ) {
+      ev.detail.shouldSwap = true;
+      ev.detail.isError = false;
+    }
+  });
 
   window.addEventListener("storage", (ev) => {
     if (ev.key === THEME_STORAGE_KEY) {

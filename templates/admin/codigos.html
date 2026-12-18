@@ -72,7 +72,7 @@
                 {% endif %}
               </td>
               <td>
-                <form method="post" action="/admin/productos/{{ p.id }}/codigos" class="form-grid">
+                <form method="post" action="/admin/productos/{{ p.id }}/codigos" hx-post="/admin/productos/{{ p.id }}/codigos" hx-target="#admin-codigos-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="form-grid">
                   <input type="text" name="codigo" placeholder="Código" maxlength="64" required>
                   <select name="tipo" aria-label="Tipo de código">
                     <option value="SKU">SKU</option>
@@ -96,7 +96,7 @@
 </div>
 
 <dialog id="dlg-eliminar-codigo" class="modal" aria-labelledby="dlg-eliminar-codigo-title">
-  <form method="post" action="/admin/productos/0/codigos/0/eliminar" hx-disabled-elt="find button[type='submit']">
+  <form method="post" action="/admin/productos/0/codigos/0/eliminar" hx-post="/admin/productos/0/codigos/0/eliminar" hx-target="#admin-codigos-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
     <div class="modal-header dlg-head">
       <h2 id="dlg-eliminar-codigo-title">Confirmar eliminación de código asociado</h2>
     </div>

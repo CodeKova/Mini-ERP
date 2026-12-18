@@ -289,11 +289,7 @@ async fn revocar_sesion_handler(
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
     if !pin_ok {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({ "error": "PIN de supervisor inválido" })),
-        )
-            .into_response();
+        return error_response(&headers, StatusCode::FORBIDDEN, "PIN de supervisor inválido");
     }
 
     let current_hash = extract_current_token_hash(&headers);
@@ -318,34 +314,37 @@ async fn revocar_sesion_handler(
             if is_htmx(&headers) {
                 return (
                     StatusCode::OK,
-                    [("HX-Refresh", "true")],
-                    "<div class=\"alert alert-success\">Sesión revocada y registrada en auditoría.</div>",
+                    [
+                        ("HX-Refresh", "true"),
+                        ("HX-Trigger", "erp:close-dialog"),
+                    ],
+                    Html("<div class=\"alert alert-success\" role=\"status\">Sesión revocada y registrada en auditoría.</div>"),
                 )
                     .into_response();
             }
             Redirect::to("/admin/sistema").into_response()
         }
-        Err(RevocarSesionError::NoEncontrada) => (
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "sesión no encontrada" })),
-        )
-            .into_response(),
-        Err(RevocarSesionError::AutoRevocacion) => (
+        Err(RevocarSesionError::NoEncontrada) => {
+            error_response(&headers, StatusCode::NOT_FOUND, "sesión no encontrada")
+        }
+        Err(RevocarSesionError::AutoRevocacion) => error_response(
+            &headers,
             StatusCode::CONFLICT,
-            Json(json!({ "error": "no se permite revocar la propia sesión administrativa actual" })),
-        )
-            .into_response(),
-        Err(RevocarSesionError::YaRevocada) => (
+            "no se permite revocar la propia sesión administrativa actual",
+        ),
+        Err(RevocarSesionError::YaRevocada) => error_response(
+            &headers,
             StatusCode::CONFLICT,
-            Json(json!({ "error": "la sesión ya fue revocada previamente" })),
-        )
-            .into_response(),
-        Err(RevocarSesionError::Db(DbError::WriterBusyTimeout)) => (
+            "la sesión ya fue revocada previamente",
+        ),
+        Err(RevocarSesionError::Db(DbError::WriterBusyTimeout)) => error_response(
+            &headers,
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({ "error": "escritor ocupado, reintente en unos segundos" })),
-        )
-            .into_response(),
-        Err(RevocarSesionError::Db(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            "escritor ocupado, reintente en unos segundos",
+        ),
+        Err(RevocarSesionError::Db(_)) => {
+            error_response(&headers, StatusCode::INTERNAL_SERVER_ERROR, "Error interno")
+        }
     }
 }
 
@@ -369,8 +368,13 @@ fn ok_response(headers: &HeaderMap, json_body: serde_json::Value, htmx_msg: &str
     if is_htmx(headers) {
         return (
             StatusCode::OK,
-            [("HX-Refresh", "true")],
-            format!("<div class=\"alert alert-success\">{htmx_msg}</div>"),
+            [
+                ("HX-Refresh", "true"),
+                ("HX-Trigger", "erp:close-dialog"),
+            ],
+            Html(format!(
+                "<div class=\"alert alert-success\" role=\"status\">{htmx_msg}</div>"
+            )),
         )
             .into_response();
     }

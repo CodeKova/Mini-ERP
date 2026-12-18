@@ -10,9 +10,11 @@
       </div>
     </header>
 
+    <div id="categorias-feedback" class="alert-region" aria-live="polite"></div>
+
     <div class="card">
       <h2>Nueva Categoría</h2>
-      <form method="post" action="/admin/categorias" class="form-grid">
+      <form method="post" action="/admin/categorias" hx-post="/admin/categorias" hx-target="#categorias-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="form-grid">
         <div class="field">
           <label for="cat-nombre">Nombre</label>
           <input id="cat-nombre" type="text" name="nombre" placeholder="Ej: Pinturería, Alba..." required>
@@ -46,7 +48,7 @@
               <td>{{ c.nombre }}</td>
               <td><span class="badge">{{ c.tipo }}</span></td>
               <td>
-                <form method="post" action="/admin/categorias/{{ c.id }}/eliminar" class="inline-form">
+                <form method="post" action="/admin/categorias/{{ c.id }}/eliminar" hx-post="/admin/categorias/{{ c.id }}/eliminar" hx-target="#categorias-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="inline-form">
                   <button type="submit" class="btn btn-danger btn-touch">Eliminar</button>
                 </form>
               </td>

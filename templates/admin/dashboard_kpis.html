@@ -2,12 +2,12 @@
 <div class="panel-section">
   <h2 class="panel-title" style="margin-bottom:0.75rem;">Indicadores — {{ resumen.periodo_etiqueta }}</h2>
   <div class="kpi-grid">
-    {{ kpi_card("Ventas devengadas", "$" ~ ((resumen.ventas_devengadas_centavos / 100) | round(0)), resumen.ventas_devengadas_centavos ~ " centavos") }}
-    {{ kpi_card("Dinero real percibido", "$" ~ ((resumen.dinero_real_centavos / 100) | round(0)), resumen.dinero_real_centavos ~ " centavos", "emerald") }}
-    {{ kpi_card("Transferencias pendientes (" ~ resumen.transferencias_pendientes_cantidad ~ ")", "$" ~ ((resumen.transferencias_pendientes_centavos / 100) | round(0)), resumen.transferencias_pendientes_centavos ~ " centavos", "amber") }}
-    {{ kpi_card("Margen bruto estimado", "$" ~ ((resumen.margen_bruto_centavos / 100) | round(0)), resumen.margen_bruto_centavos ~ " centavos") }}
-    {{ kpi_card("Deuda CC a cobrar", "$" ~ ((resumen.deuda_cc_centavos / 100) | round(0)), resumen.deuda_cc_centavos ~ " centavos") }}
-    {{ kpi_card("Deuda a proveedores", "$" ~ ((resumen.deuda_proveedores_centavos / 100) | round(0)), resumen.deuda_proveedores_centavos ~ " centavos", "coral") }}
+    {{ kpi_card("Ventas devengadas", resumen.ventas_devengadas_centavos | ars, "Facturación del período") }}
+    {{ kpi_card("Dinero real percibido", resumen.dinero_real_centavos | ars, "Cobros acreditados", "emerald") }}
+    {{ kpi_card("Transferencias pendientes (" ~ resumen.transferencias_pendientes_cantidad ~ ")", resumen.transferencias_pendientes_centavos | ars, "Pendientes de conciliación", "amber") }}
+    {{ kpi_card("Margen bruto estimado", resumen.margen_bruto_centavos | ars, "Estimado sobre costo") }}
+    {{ kpi_card("Deuda CC a cobrar", resumen.deuda_cc_centavos | ars, "Saldo en cuentas corrientes") }}
+    {{ kpi_card("Deuda a proveedores", resumen.deuda_proveedores_centavos | ars, "Saldo pendiente de pago", "coral") }}
   </div>
 
   <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-kpis-title" style="margin-top:1rem;">
@@ -16,33 +16,33 @@
       <thead>
         <tr>
           <th scope="col">Indicador</th>
-          <th scope="col" class="num">Monto (centavos)</th>
+          <th scope="col" class="num">Monto ($)</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <th scope="row">Ventas devengadas</th>
-          <td class="num">{{ resumen.ventas_devengadas_centavos }}</td>
+          <td class="num">{{ resumen.ventas_devengadas_centavos | ars }}</td>
         </tr>
         <tr>
           <th scope="row">Dinero real percibido</th>
-          <td class="num">{{ resumen.dinero_real_centavos }}</td>
+          <td class="num">{{ resumen.dinero_real_centavos | ars }}</td>
         </tr>
         <tr>
           <th scope="row">Transferencias pendientes</th>
-          <td class="num">{{ resumen.transferencias_pendientes_centavos }}</td>
+          <td class="num">{{ resumen.transferencias_pendientes_centavos | ars }}</td>
         </tr>
         <tr>
           <th scope="row">Margen bruto estimado</th>
-          <td class="num">{{ resumen.margen_bruto_centavos }}</td>
+          <td class="num">{{ resumen.margen_bruto_centavos | ars }}</td>
         </tr>
         <tr>
           <th scope="row">Deuda CC a cobrar</th>
-          <td class="num">{{ resumen.deuda_cc_centavos }}</td>
+          <td class="num">{{ resumen.deuda_cc_centavos | ars }}</td>
         </tr>
         <tr>
           <th scope="row">Deuda a proveedores</th>
-          <td class="num">{{ resumen.deuda_proveedores_centavos }}</td>
+          <td class="num">{{ resumen.deuda_proveedores_centavos | ars }}</td>
         </tr>
       </tbody>
     </table>

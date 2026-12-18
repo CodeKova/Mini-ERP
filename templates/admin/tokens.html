@@ -25,9 +25,11 @@
       </div>
     {% endif %}
 
+    <div id="tokens-feedback" class="alert-region" aria-live="polite"></div>
+
     <div class="card">
       <h2>Emitir nuevo API token</h2>
-      <form method="post" action="/admin/tokens" class="form-grid">
+      <form method="post" action="/admin/tokens" hx-post="/admin/tokens" hx-target="#tokens-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']" class="form-grid">
         <label for="token-nombre">Nombre identificador</label>
         <input id="token-nombre" name="nombre" type="text" required maxlength="100" placeholder="ej. sync-proveedor">
 
@@ -73,7 +75,7 @@
                   </td>
                   <td>
                     {% if tok.estado == "activo" %}
-                      <form method="post" action="/admin/tokens/{{ tok.id }}/revocar">
+                      <form method="post" action="/admin/tokens/{{ tok.id }}/revocar" hx-post="/admin/tokens/{{ tok.id }}/revocar" hx-target="#tokens-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
                         {{ btn("Revocar", "danger", "submit") }}
                       </form>
                     {% else %}

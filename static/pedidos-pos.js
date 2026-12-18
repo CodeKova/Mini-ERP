@@ -84,7 +84,7 @@
         const totalTxt =
           window.ErpUi && typeof window.ErpUi.formatCentavosArs === "function"
             ? window.ErpUi.formatCentavosArs(p.total_centavos)
-            : `${p.total_centavos} centavos`;
+            : `$ ${(Number(p.total_centavos || 0) / 100).toFixed(2).replace(".", ",")}`;
         const lockBadge = lockVencido
           ? ` <span class="badge badge-danger">Bloqueo vencido (&ge; 600 s)</span>`
           : p.estado === "EN_PROCESO" && !esMio
