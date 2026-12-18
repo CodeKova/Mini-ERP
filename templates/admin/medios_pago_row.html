@@ -1,0 +1,50 @@
+<tr id="medio-pago-{{ m.id }}">
+  <th scope="row">
+    <div><strong>{{ m.codigo }}</strong></div>
+    <span class="badge">{{ m.tipo_base }}</span>
+    {% if not m.activo %}
+      <span class="badge badge--danger">INACTIVO</span>
+    {% endif %}
+    {% if m.advertencia_legal %}
+      <div class="alert alert--warning" role="note">
+        Aviso legal (Ley 25.065 Art. 37 inc. c / Res. 51/2017): tarjeta en 1 cuota con recargo distinto de cero.
+      </div>
+    {% endif %}
+  </th>
+  <td colspan="6">
+    <form method="post"
+          action="/admin/medios-pago/{{ m.id }}"
+          hx-post="/admin/medios-pago/{{ m.id }}"
+          hx-target="#medio-pago-{{ m.id }}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="find button[type='submit']"
+          class="form-inline-row">
+      <div class="field">
+        <label for="mp-nombre-{{ m.id }}">Nombre</label>
+        <input id="mp-nombre-{{ m.id }}" type="text" name="nombre" value="{{ m.nombre }}" required maxlength="80">
+      </div>
+      <div class="field">
+        <label for="mp-recargo-{{ m.id }}">Recargo / Desc. (%)</label>
+        <input id="mp-recargo-{{ m.id }}" type="text" name="recargo_porcentaje" value="{{ m.recargo_input }}" class="num tabular-nums" inputmode="decimal" required>
+        <small class="tabular-nums">{{ m.recargo_humano }}</small>
+      </div>
+      <div class="field">
+        <label for="mp-costo-{{ m.id }}">Costo fijo ($)</label>
+        <input id="mp-costo-{{ m.id }}" type="text" name="costo_fijo_pesos" value="{{ m.costo_fijo_input }}" class="num tabular-nums" inputmode="decimal" required>
+        <small class="tabular-nums">{{ m.costo_fijo_humano }}</small>
+      </div>
+      <div class="field">
+        <label for="mp-cuotas-{{ m.id }}">Cuotas</label>
+        <input id="mp-cuotas-{{ m.id }}" type="number" name="cuotas" min="1" step="1" value="{{ m.cuotas_input }}" class="num tabular-nums" placeholder="—">
+      </div>
+      <div class="field">
+        <label><input type="checkbox" name="requiere_cuenta_transferencia" value="1"{% if m.requiere_cuenta_transferencia %} checked{% endif %}> Req. cuenta</label>
+        <label><input type="checkbox" name="requiere_cliente" value="1"{% if m.requiere_cliente %} checked{% endif %}> Req. cliente</label>
+        <label><input type="checkbox" name="activo" value="1"{% if m.activo %} checked{% endif %}> Activo</label>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+      </div>
+    </form>
+  </td>
+</tr>

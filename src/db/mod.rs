@@ -8,6 +8,7 @@ pub mod dashboard_repo;
 pub mod devoluciones_repo;
 pub mod ingesta_repo;
 pub mod mcp_repo;
+pub mod medios_pago_repo;
 pub mod migrations;
 pub mod pedidos_repo;
 pub mod proveedores_repo;

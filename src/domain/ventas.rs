@@ -78,6 +78,8 @@ pub struct ItemVentaInput {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PagoVentaInput {
     pub medio: MedioPago,
+    #[serde(default)]
+    pub medio_pago_id: Option<i64>,
     pub monto_centavos: i64,
     #[serde(default)]
     pub cuotas: Option<i64>,
@@ -115,6 +117,10 @@ pub struct VentaConfirmada {
     pub venta_id: i64,
     pub idempotency_key: String,
     pub turno_id: i64,
+    #[serde(default)]
+    pub subtotal_neto_centavos: i64,
+    #[serde(default)]
+    pub recargo_total_centavos: i64,
     pub total_centavos: i64,
     pub descuento_total_bp: i64,
     pub autorizado_por_id: Option<i64>,
@@ -159,6 +165,8 @@ pub enum VentaError {
     },
     #[error("pago inválido: {0}")]
     PagoInvalido(String),
+    #[error("medio de pago inválido o inactivo: {0}")]
+    MedioPagoInvalido(i64),
     #[error("cuotas no ofrecidas para tarjeta '{tarjeta}' ({cuotas} cuotas)")]
     CuotasNoOfrecidas { tarjeta: String, cuotas: i64 },
     #[error("cuenta de transferencia no encontrada o inactiva: {0}")]
@@ -245,6 +253,7 @@ mod tests {
             }],
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 1000,
                 cuotas: None,
                 nombre_tarjeta: None,

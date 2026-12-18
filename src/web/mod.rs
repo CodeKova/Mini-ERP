@@ -8,6 +8,7 @@ pub mod devoluciones_routes;
 pub mod htmx;
 pub mod ingesta_routes;
 pub mod mcp_routes;
+pub mod medios_pago_routes;
 pub mod pedidos_routes;
 pub mod remarcador_routes;
 pub mod routes;

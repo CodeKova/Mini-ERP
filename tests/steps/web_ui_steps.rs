@@ -106,6 +106,7 @@ async fn when_requests_named_view(world: &mut ErpWorld, vista: String) {
         }
         "Alertas" | "Alertas Operativas" => "/admin/alertas",
         "Códigos" => "/admin/codigos",
+        "Medios de Pago" => "/admin/medios-pago",
         "Sistema" => "/admin/sistema",
         "Compras y Precios" => "/admin/compras",
         "Proveedores" => "/admin/proveedores",
@@ -881,6 +882,7 @@ async fn when_attempts_cash_cc_reversion_without_turno(world: &mut ErpWorld) {
             }],
             pagos: vec![erp_mini::domain::ventas::PagoVentaInput {
                 medio: erp_mini::domain::ventas::MedioPago::CuentaCorriente,
+                medio_pago_id: None,
                 monto_centavos: 10_000,
                 cuotas: None,
                 nombre_tarjeta: None,

@@ -797,6 +797,7 @@ mod tests {
                 }],
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::CuentaCorriente,
+                    medio_pago_id: None,
                     monto_centavos: 20_000,
                     cuotas: None,
                     nombre_tarjeta: None,

@@ -233,6 +233,7 @@ mod tests {
             descuento_total_bp: 500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 19000,
                 cuotas: None,
                 nombre_tarjeta: None,

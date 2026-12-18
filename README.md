@@ -161,6 +161,7 @@ cargo build --release
 - `POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`: ingesta estructurada de maestros por lotes JSON (`crear_solo` / `upsert`, `dry-run` e idempotencia auditable; `ADMIN` vía Bearer o cookie `erp_session`).
 - `POST /mcp`: servidor MCP (*Model Context Protocol*) Streamable HTTP (JSON-RPC 2.0) embebido en `erp-mini serve` (`ADMIN` vía Bearer o cookie `erp_session`; `GET /mcp` responde `405` con `Allow: POST`), con flujo obligatorio en 2 pasos (`ingesta_simular` → `ingesta_confirmar`) y 5 herramientas (`ingesta_esquema`, `catalogo_consultar`, `ingesta_simular`, `ingesta_confirmar`, `ingesta_consultar_lote`).
 - `GET/POST /admin/tokens`, `POST /admin/tokens/{id}/revocar`: gestión administrativa de API tokens revocables (`ADMIN`).
+- `GET/POST /admin/medios-pago`, `POST /admin/medios-pago/{id}`, `POST /admin/medios-pago/{id}/toggle`: gestión administrativa en tiempo real del catálogo de medios de pago con costos `%`/`$` (`ADMIN`).
 
 ---
 

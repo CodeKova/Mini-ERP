@@ -165,6 +165,14 @@ impl TemplateEngine {
             "admin/sistema.html",
             include_str!("../../templates/admin/sistema.html"),
         )?;
+        env.add_template(
+            "admin/medios_pago_row.html",
+            include_str!("../../templates/admin/medios_pago_row.html"),
+        )?;
+        env.add_template(
+            "admin/medios_pago.html",
+            include_str!("../../templates/admin/medios_pago.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -455,6 +463,29 @@ impl TemplateEngine {
             usuarios_caja => view.usuarios_caja,
             tiene_pin_supervisor => view.tiene_pin_supervisor
         ))
+    }
+
+    pub fn render_admin_medios_pago(
+        &self,
+        username: &str,
+        rol: &str,
+        medios: &[super::medios_pago_routes::MedioPagoView],
+    ) -> Result<String, minijinja::Error> {
+        self.env.get_template("admin/medios_pago.html")?.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "medios_pago",
+            medios => medios
+        ))
+    }
+
+    pub fn render_admin_medios_pago_row(
+        &self,
+        m: &super::medios_pago_routes::MedioPagoView,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/medios_pago_row.html")?
+            .render(context!(m => m))
     }
 }
 

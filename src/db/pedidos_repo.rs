@@ -967,6 +967,7 @@ mod tests {
                 descuento_total_bp: 1500,
                 pagos: vec![PagoVentaInput {
                     medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
                     monto_centavos: 17_000,
                     cuotas: None,
                     nombre_tarjeta: None,
@@ -993,6 +994,7 @@ mod tests {
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 17_000,
                 cuotas: None,
                 nombre_tarjeta: None,
@@ -1028,6 +1030,7 @@ mod tests {
             descuento_total_bp: 1500,
             pagos: vec![PagoVentaInput {
                 medio: MedioPago::Efectivo,
+                medio_pago_id: None,
                 monto_centavos: 17_000,
                 cuotas: None,
                 nombre_tarjeta: None,
