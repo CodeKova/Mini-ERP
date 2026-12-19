@@ -6,16 +6,17 @@
 
 ## Active Increment
 
+(Sin ítems activos; todo el alcance v3.0 completado.)
+
 ## Next Increment
 
-- **`pos-atajos-cliente-rapido-y-ticket-postcobro`**: Alta rápida de cliente de Cuenta Corriente desde el flujo de cobro POS y cierre automático del resumen post-cobro al iniciar el siguiente escaneo HID.
 
 ### Open Questions
 
 | ID | Incógnita | Ítem | Owner | Trigger |
 | :--- | :--- | :--- | :--- | :--- |
 | `OQ-V3-01` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-18):** Estructura por defecto `20PPPPGGGGGGV` (prefijo `20`, PLU de 4 dígitos `PPPP`, peso en gramos `GGGGGG` = `cantidad_mili` en `i64` sin `f64`), con soporte configurable para prefijo de importe `21PPPPIIIIIIV` (o modo importe) que deriva `cantidad_mili` entera con redondeo Half-Up; lookup exacto previo del código completo antes de extraer PLU y validación estricta de dígito verificador EAN-13. | `pos-codigos-balanza-ean13` | Operaciones / Producto | Cerrado previo a `/spec-propose`. |
-| `OQ-V3-02` | ¿El resumen post-cobro en `/pos/panel` debe abrir automáticamente `@media print` o esperar atajo/clic explícito del cajero antes de limpiar al siguiente escaneo? | `pos-atajos-cliente-rapido-y-ticket-postcobro` | Product Owner | Antes de promover a `now` (`/spec-propose`). |
+| `OQ-V3-02` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-18):** El resumen post-cobro en `/pos/panel` (`#pos-post-cobro-card`) no abre automáticamente `@media print`; espera clic explícito o atajo del cajero (`Imprimir comprobante` / `data-print-doc` poblando `#dlg-doc` con la venta confirmada) y se oculta/limpia automáticamente al iniciar el siguiente escaneo HID o agregar un producto al carrito. | `pos-atajos-cliente-rapido-y-ticket-postcobro` | Product Owner | Cerrado previo a `/spec-propose`. |
 | `OQ-NEXT-01` | **Resuelto en entrevista autónoma (`1A 2A 3A 4A 5A`, 2026-12-18):** CRUD acotado a usuarios `CAJA` (alta, activar/desactivar y reset de contraseña con revocación atómica de sesiones) protegido por PIN Supervisor `Argon2id` y `admin_auditoria`, más rotación de PIN del `ADMIN` autenticado validando contraseña actual y PIN vigente (`4–8` dígitos). | `admin-sistema-usuarios-caja-y-pin` | Product Owner | Cerrado previo a `/spec-propose`. |
 | `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
 | `OQ-NEXT-03` | **Resuelto (2026-12-18):** El comparador por Costo Aterrizado y el Remarcador Masivo/CSV se derivan de la gramática Blueprint Técnico existente (`static/app.css`, `templates/components/macros.html`) sin agregar vistas nuevas en `docs/design/blueprint-admin.html` (`1A 2A 3A 4A 5A`). | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Cerrado en `spec-propose`. |
@@ -64,3 +65,4 @@
 - [x] pos-mostrador-operativo-y-cobro-directo (archived 2026-12-18)
 - [x] admin-catalogo-codigos-tiempo-real (archived 2026-12-18)
 - [x] pos-codigos-balanza-ean13 (archived 2026-12-18)
+- [x] pos-atajos-cliente-rapido-y-ticket-postcobro (archived 2026-12-18)

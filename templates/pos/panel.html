@@ -161,7 +161,10 @@
             </fieldset>
 
             <div id="pos-cliente-wrap" class="field" hidden>
-              <label for="pos-cliente-id">Cliente (Cuenta Corriente)</label>
+              <div class="row-between">
+                <label for="pos-cliente-id">Cliente (Cuenta Corriente)</label>
+                <button type="button" id="pos-nuevo-cliente-btn" class="btn btn--sm btn-secondary" data-modal-open="modal-pos-nuevo-cliente">+ Nuevo cliente</button>
+              </div>
               <select id="pos-cliente-id" name="cliente_id">
                 <option value="">Seleccionar cliente...</option>
                 {% for c in clientes %}
@@ -284,6 +287,37 @@
     {% endif %}
 
     {{ ui.doc_interno_dialog(username) }}
+
+    <dialog id="modal-pos-nuevo-cliente" class="modal" aria-labelledby="modal-pos-nuevo-cliente-title">
+      <div class="modal-header dlg-head">
+        <h1 id="modal-pos-nuevo-cliente-title">Nuevo Cliente (Cuenta Corriente)</h1>
+      </div>
+      <div class="modal-body dlg-body">
+        <form id="pos-nuevo-cliente-form" class="form-grid" novalidate>
+          <div class="field">
+            <label for="pos-cli-nombre">Nombre o razón social</label>
+            <input id="pos-cli-nombre" type="text" name="nombre" required autofocus autocomplete="off" aria-invalid="false">
+          </div>
+          <div class="field">
+            <label for="pos-cli-documento">DNI / CUIT (opcional)</label>
+            <input id="pos-cli-documento" type="text" name="documento" autocomplete="off" aria-invalid="false">
+          </div>
+          <div class="field">
+            <label for="pos-cli-telefono">Teléfono (opcional)</label>
+            <input id="pos-cli-telefono" type="tel" name="telefono" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="pos-cli-limite-pesos">Límite de crédito ($)</label>
+            <input id="pos-cli-limite-pesos" class="num" type="text" inputmode="decimal" name="limite_credito_pesos" value="0" placeholder="Ej: 50000,00" autocomplete="off" aria-invalid="false">
+          </div>
+          <div id="pos-nuevo-cliente-feedback" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-nuevo-cliente">Cancelar</button>
+            <button type="submit" id="pos-nuevo-cliente-submit" class="btn btn-primary">Guardar cliente</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
 
     <script src="/static/busqueda-hid.js"></script>
     <script src="/static/pedidos-pos.js"></script>

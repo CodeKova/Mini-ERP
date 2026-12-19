@@ -381,6 +381,16 @@
             showPosError("Seleccioná un cliente para cobrar en Cuenta Corriente.");
             return;
           }
+          const clienteNombre =
+            clienteIdVal && clienteSelect && clienteSelect.selectedIndex >= 0
+              ? clienteSelect.options[clienteSelect.selectedIndex].textContent
+              : "";
+          const checkedRadio = document.querySelector('input[name="pos_medio_pago"]:checked');
+          const medioLabelEl = checkedRadio
+            ? checkedRadio.closest("label")?.querySelector(".pos-medio-nombre")
+            : null;
+          const medioNombre = medioLabelEl ? medioLabelEl.textContent : medio.codigo;
+          const itemsSnapshot = cartItems.map((it) => ({ ...it }));
 
           const pagos = [];
           const segundoSelect = document.getElementById("pos-segundo-medio");
@@ -473,11 +483,22 @@
             const totalTxt = hidApi.formatCentavosArs(venta.total_centavos);
             const vueltoTxt = hidApi.formatCentavosArs(vueltoCent);
             if (postCobroCard && postCobroResumen) {
-              postCobroResumen.textContent =
-                vueltoCent > 0
-                  ? `Venta #${venta.venta_id} confirmada por ${totalTxt}. Vuelto: ${vueltoTxt}.`
-                  : `Venta #${venta.venta_id} confirmada por ${totalTxt}.`;
+              const partes = [`Venta #${venta.venta_id} confirmada por ${totalTxt} (${medioNombre}).`];
+              if (clienteNombre) partes.push(`Cliente: ${clienteNombre}.`);
+              if (vueltoCent > 0) partes.push(`Vuelto: ${vueltoTxt}.`);
+              postCobroResumen.textContent = partes.join(" ");
               postCobroCard.hidden = false;
+            }
+            const docDetalle = document.getElementById("dlg-doc-detalle");
+            if (docDetalle && typeof hidApi.formatDocInternoVentaHtml === "function") {
+              docDetalle.innerHTML = hidApi.formatDocInternoVentaHtml({
+                venta_id: venta.venta_id,
+                total_centavos: venta.total_centavos,
+                medio_nombre: medioNombre,
+                vuelto_centavos: vueltoCent,
+                cliente_nombre: clienteNombre,
+                items: itemsSnapshot,
+              });
             }
             showPosOk(`Cobro confirmado: Venta #${venta.venta_id} (${totalTxt}).`);
             const searchInput = document.getElementById("erp-busqueda-input");
@@ -486,6 +507,94 @@
             showPosError("Error de conexión al confirmar cobro.");
           } finally {
             cobrarDirectoBtn.disabled = false;
+          }
+        });
+      }
+
+      const nuevoClienteForm = document.getElementById("pos-nuevo-cliente-form");
+      if (nuevoClienteForm) {
+        const cliNombre = document.getElementById("pos-cli-nombre");
+        const cliDoc = document.getElementById("pos-cli-documento");
+        const cliTel = document.getElementById("pos-cli-telefono");
+        const cliLimite = document.getElementById("pos-cli-limite-pesos");
+        const cliFeedback = document.getElementById("pos-nuevo-cliente-feedback");
+        const cliSubmit = document.getElementById("pos-nuevo-cliente-submit");
+        const cliModal = document.getElementById("modal-pos-nuevo-cliente");
+        const clienteSelect = document.getElementById("pos-cliente-id");
+
+        function resetCliErrors() {
+          if (cliFeedback) {
+            cliFeedback.hidden = true;
+            cliFeedback.textContent = "";
+          }
+          [cliNombre, cliDoc, cliLimite].forEach((el) => {
+            if (el) el.setAttribute("aria-invalid", "false");
+          });
+        }
+
+        function showCliError(msg, targetInput) {
+          if (cliFeedback) {
+            cliFeedback.textContent = msg;
+            cliFeedback.hidden = false;
+          }
+          if (targetInput) {
+            targetInput.setAttribute("aria-invalid", "true");
+            targetInput.focus();
+          }
+        }
+
+        nuevoClienteForm.addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          resetCliErrors();
+
+          const hidApi = window.ErpBusquedaHid;
+          const built = hidApi.buildNuevoClientePayload({
+            nombre: cliNombre ? cliNombre.value : "",
+            documento: cliDoc ? cliDoc.value : "",
+            telefono: cliTel ? cliTel.value : "",
+            limitePesos: cliLimite ? cliLimite.value : "0",
+          });
+          if (!built.ok) {
+            const target = built.field === "limite" ? cliLimite : cliNombre;
+            showCliError(built.error, target);
+            return;
+          }
+
+          if (cliSubmit) cliSubmit.disabled = true;
+          try {
+            const resp = await fetch("/caja/clientes", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Accept: "application/json",
+              },
+              body: JSON.stringify(built.payload),
+            });
+            if (!resp.ok) {
+              const errMsg = (await resp.text()).trim();
+              const target = resp.status === 409 ? cliDoc : cliNombre;
+              showCliError(errMsg || "No se pudo registrar el cliente.", target);
+              return;
+            }
+            const cli = await resp.json();
+            if (clienteSelect) {
+              const opt = document.createElement("option");
+              opt.value = String(cli.id);
+              opt.textContent = hidApi.formatClienteOptionLabel(cli);
+              clienteSelect.appendChild(opt);
+              clienteSelect.value = String(cli.id);
+            }
+            nuevoClienteForm.reset();
+            resetCliErrors();
+            if (cliModal && typeof cliModal.close === "function") {
+              cliModal.close();
+            }
+            showPosOk(`Cliente "${cli.nombre}" registrado y seleccionado.`);
+            if (clienteSelect) clienteSelect.focus();
+          } catch (_) {
+            showCliError("Error de conexión al registrar cliente.", cliNombre);
+          } finally {
+            if (cliSubmit) cliSubmit.disabled = false;
           }
         });
       }
