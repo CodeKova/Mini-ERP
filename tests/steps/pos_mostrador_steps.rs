@@ -210,3 +210,177 @@ fn then_venta_confirmada_total_exacto(world: &mut ErpWorld, total_esperado: i64)
     let json = world.last_json.as_ref().expect("last_json");
     assert_eq!(json["total_centavos"].as_i64(), Some(total_esperado));
 }
+
+#[then("la vista expone el acceso de alta rápida de cliente dentro del bloque de Cuenta Corriente")]
+fn then_vista_expone_alta_rapida_cliente(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let wrap_idx = html
+        .find(r#"id="pos-cliente-wrap""#)
+        .expect("pos-cliente-wrap");
+    let slice = &html[wrap_idx..html.len().min(wrap_idx + 900)];
+    assert!(slice.contains(r#"id="pos-cliente-id""#));
+    assert!(slice.contains(r#"id="pos-nuevo-cliente-btn""#));
+    assert!(slice.contains(r#"data-modal-open="modal-pos-nuevo-cliente""#));
+}
+
+#[then("la vista incluye un diálogo modal nativo para crear cliente sin salir del POS")]
+fn then_vista_incluye_dialogo_nuevo_cliente(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let dlg_idx = html
+        .find(r#"<dialog id="modal-pos-nuevo-cliente""#)
+        .expect("dialog modal-pos-nuevo-cliente");
+    let tag_end = html[dlg_idx..].find('>').expect("cierre tag dialog");
+    let dlg_tag = &html[dlg_idx..dlg_idx + tag_end];
+    assert!(!dlg_tag.contains(r#"role="dialog""#));
+    assert!(!dlg_tag.contains("aria-modal"));
+    assert!(html.contains(r#"id="pos-nuevo-cliente-form""#));
+    assert!(html.contains(r#"id="pos-cli-nombre""#));
+    assert!(html.contains(r#"id="pos-cli-documento""#));
+    assert!(html.contains(r#"id="pos-nuevo-cliente-feedback""#));
+    assert!(html.contains(r#"aria-live="assertive""#));
+}
+
+#[when(expr = "registra un cliente rápido con nombre {string} con documento {string}")]
+async fn when_registra_cliente_rapido(world: &mut ErpWorld, nombre: String, documento: String) {
+    let cookie = world
+        .caja_cookie
+        .clone()
+        .or_else(|| world.session_cookie.clone())
+        .expect("cookie");
+    let body = json!({
+        "nombre": nombre,
+        "documento": documento,
+        "telefono": null,
+        "limite_credito_centavos": 0
+    });
+    let (status, val) = world.post_json("/caja/clientes", &cookie, body).await;
+    world.last_http_status = Some(status);
+    world.last_json = Some(val);
+}
+
+#[then("el alta rápida responde con estado 201")]
+fn then_alta_rapida_201(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CREATED));
+}
+
+#[then(expr = "el cliente {string} queda disponible en el selector de clientes del Mostrador POS")]
+async fn then_cliente_disponible_en_selector_pos(world: &mut ErpWorld, nombre: String) {
+    use axum::body::{to_bytes, Body};
+    use axum::http::{header::COOKIE, Request};
+    use tower::ServiceExt;
+
+    let cookie = world
+        .caja_cookie
+        .clone()
+        .or_else(|| world.session_cookie.clone())
+        .expect("cookie");
+    let app = world.build_app();
+    let req = Request::builder()
+        .method("GET")
+        .uri("/pos/panel")
+        .header(COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
+    let html = String::from_utf8_lossy(&bytes);
+    let sel_idx = html.find(r#"id="pos-cliente-id""#).expect("select pos-cliente-id");
+    let sel_end = html[sel_idx..].find("</select>").expect("cierre select");
+    let select_html = &html[sel_idx..sel_idx + sel_end];
+    assert!(
+        select_html.contains(&nombre),
+        "El selector de clientes no contiene a '{nombre}': {select_html}"
+    );
+}
+
+#[given(expr = "ya existe un cliente registrado con documento {string}")]
+async fn given_existe_cliente_con_documento(world: &mut ErpWorld, documento: String) {
+    let db = world.db.as_ref().expect("db");
+    db.writer()
+        .execute(move |conn| {
+            conn.execute(
+                "INSERT INTO clientes (nombre, documento, telefono, limite_credito_centavos, activo, creado_ts)
+                 VALUES (?1, ?2, NULL, 0, 1, 1700000000)",
+                rusqlite::params![format!("Cliente {documento}"), documento],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("insert cliente existente");
+}
+
+#[when(expr = "intenta registrar un cliente rápido con documento duplicado {string}")]
+async fn when_intenta_cliente_documento_duplicado(world: &mut ErpWorld, documento: String) {
+    let cookie = world
+        .caja_cookie
+        .clone()
+        .or_else(|| world.session_cookie.clone())
+        .expect("cookie");
+    let body = json!({
+        "nombre": "Cliente Duplicado",
+        "documento": documento,
+        "telefono": null,
+        "limite_credito_centavos": 0
+    });
+    let (status, _val) = world.post_json("/caja/clientes", &cookie, body).await;
+    world.last_http_status = Some(status);
+}
+
+#[then("el alta rápida es rechazada con estado 409 por documento duplicado")]
+fn then_alta_rapida_rechazada_409(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CONFLICT));
+}
+
+#[when("intenta registrar un cliente rápido sin nombre")]
+async fn when_intenta_cliente_sin_nombre(world: &mut ErpWorld) {
+    let cookie = world
+        .caja_cookie
+        .clone()
+        .or_else(|| world.session_cookie.clone())
+        .expect("cookie");
+    let body = json!({
+        "nombre": "   ",
+        "documento": null,
+        "telefono": null,
+        "limite_credito_centavos": 0
+    });
+    let (status, _val) = world.post_json("/caja/clientes", &cookie, body).await;
+    world.last_http_status = Some(status);
+}
+
+#[then("el alta rápida es rechazada con estado 422 por datos inválidos")]
+fn then_alta_rapida_rechazada_422(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::UNPROCESSABLE_ENTITY));
+}
+
+#[then("el flujo post-cobro evita disparar window.print automáticamente tras confirmar cobro")]
+fn then_flujo_post_cobro_sin_autoprint(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="pos-post-cobro-card""#));
+    assert!(html.contains("data-print-doc"));
+    let js = std::fs::read_to_string("static/pedidos-pos.js").expect("read pedidos-pos.js");
+    assert!(
+        !js.contains("window.print("),
+        "pedidos-pos.js no debe disparar window.print() automáticamente"
+    );
+}
+
+#[then("la vista vincula el resumen post-cobro con el Documento Interno imprimible de la venta")]
+fn then_vista_vincula_post_cobro_doc_interno(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="dlg-doc""#));
+    assert!(html.contains(r#"id="dlg-doc-detalle""#));
+    assert!(html.contains("DOCUMENTO INTERNO — NO VÁLIDO COMO FACTURA"));
+    let js = std::fs::read_to_string("static/pedidos-pos.js").expect("read pedidos-pos.js");
+    assert!(js.contains("formatDocInternoVentaHtml"));
+}
+
+#[then("el resumen post-cobro se oculta automáticamente al agregar un producto al carrito")]
+fn then_resumen_post_cobro_se_oculta_al_agregar(world: &mut ErpWorld) {
+    let _ = world;
+    let js = std::fs::read_to_string("static/busqueda-hid.js").expect("read busqueda-hid.js");
+    assert!(js.contains("hidePostCobroCardIfCartNotEmpty"));
+    assert!(js.contains("erp:pos-cart-updated"));
+    assert!(js.contains("postCobroCard.hidden = true"));
+}

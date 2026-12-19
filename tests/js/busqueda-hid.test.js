@@ -13,6 +13,9 @@ const {
   parsePorcentajeToBp,
   calcularTotalesCarrito,
   calcularVueltoCentavos,
+  buildNuevoClientePayload,
+  formatClienteOptionLabel,
+  formatDocInternoVentaHtml,
 } = require("../../static/busqueda-hid.js");
 
 test("ráfaga <= 65 ms de >= 4 caracteres + Enter emite SCAN_COMPLETE", () => {
@@ -254,4 +257,62 @@ test("carrito POS aplica cantidad_mili de balanza sin pedir foco manual", () => 
   const r2 = cart.addOrIncrement(pan, 150);
   assert.equal(r2.focusQty, false);
   assert.equal(r2.item.cantidad_mili, 500);
+});
+
+test("buildNuevoClientePayload valida nombre, convierte límite en pesos a centavos sin parseFloat y formatea option", () => {
+  const empty = buildNuevoClientePayload({ nombre: "   ", documento: "20-11111111-2" });
+  assert.equal(empty.ok, false);
+  assert.equal(empty.field, "nombre");
+
+  const badLim = buildNuevoClientePayload({ nombre: "Juan", limitePesos: "abc" });
+  assert.equal(badLim.ok, false);
+  assert.equal(badLim.field, "limite");
+
+  const ok = buildNuevoClientePayload({
+    nombre: "  Ferretería Sur ",
+    documento: " 30-71234567-9 ",
+    telefono: " 11-5555-0000 ",
+    limitePesos: "50.000,75",
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.payload, {
+    nombre: "Ferretería Sur",
+    documento: "30-71234567-9",
+    telefono: "11-5555-0000",
+    limite_credito_centavos: 5000075,
+  });
+
+  assert.equal(
+    formatClienteOptionLabel({ nombre: "Ferretería Sur", documento: "30-71234567-9" }),
+    "Ferretería Sur (30-71234567-9)"
+  );
+  assert.equal(
+    formatClienteOptionLabel({ nombre: "Consumidor Final", documento: null }),
+    "Consumidor Final"
+  );
+});
+
+test("formatDocInternoVentaHtml genera detalle escapado de la venta con unidades y vuelto", () => {
+  const html = formatDocInternoVentaHtml({
+    venta_id: 42,
+    total_centavos: 15000,
+    medio_nombre: "Efectivo",
+    vuelto_centavos: 5000,
+    cliente_nombre: "Ferretería <Sur>",
+    items: [
+      {
+        nombre: "Martillo",
+        precio_venta_centavos: 15000,
+        permite_fraccion: false,
+        cantidad_mili: 1000,
+        descuento_bp: 0,
+      },
+    ],
+  });
+  assert.match(html, /#42/);
+  assert.match(html, /Efectivo/);
+  assert.match(html, /Ferretería &lt;Sur&gt;/);
+  assert.match(html, /1 UN/);
+  assert.match(html, /\$ 150,00/);
+  assert.match(html, /\$ 50,00/);
 });

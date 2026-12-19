@@ -230,6 +230,91 @@
     return Math.max(0, paga - total);
   }
 
+  function escapeHtml(text) {
+    return String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function buildNuevoClientePayload(input) {
+    const nombre = String((input && input.nombre) || "").trim();
+    if (!nombre) {
+      return {
+        ok: false,
+        field: "nombre",
+        error: "El nombre del cliente es obligatorio.",
+      };
+    }
+    const documentoRaw = String((input && input.documento) || "").trim();
+    const telefonoRaw = String((input && input.telefono) || "").trim();
+    const limiteRaw = String((input && input.limitePesos) || "").trim();
+    let limiteCentavos = 0;
+    if (limiteRaw !== "") {
+      const parsed = parsePesosToCentavos(limiteRaw);
+      if (parsed === null || parsed < 0) {
+        return {
+          ok: false,
+          field: "limite",
+          error: "El límite de crédito debe ser un monto válido mayor o igual a cero.",
+        };
+      }
+      limiteCentavos = parsed;
+    }
+    return {
+      ok: true,
+      payload: {
+        nombre,
+        documento: documentoRaw || null,
+        telefono: telefonoRaw || null,
+        limite_credito_centavos: limiteCentavos,
+      },
+    };
+  }
+
+  function formatClienteOptionLabel(cliente) {
+    const nombre = String((cliente && cliente.nombre) || "").trim();
+    const doc = String((cliente && cliente.documento) || "").trim();
+    return doc ? `${nombre} (${doc})` : nombre;
+  }
+
+  function formatDocInternoVentaHtml(snapshot) {
+    const s = snapshot || {};
+    const ventaId = Math.trunc(Number(s.venta_id || 0));
+    const totalTxt = formatCentavosArs(s.total_centavos || 0);
+    const medio = escapeHtml(s.medio_nombre || "Efectivo");
+    const cliente = s.cliente_nombre ? escapeHtml(s.cliente_nombre) : "";
+    const vuelto = Math.trunc(Number(s.vuelto_centavos || 0));
+    const items = Array.isArray(s.items) ? s.items : [];
+
+    const rowsHtml = items
+      .map((it) => {
+        const cant = it.permite_fraccion
+          ? `${Math.trunc(Number(it.cantidad_mili || 0))} g`
+          : `${Math.trunc(Number(it.cantidad_mili || 0) / 1000)} UN`;
+        const sub = formatCentavosArs(calcularSubtotalItemCentavos(it));
+        return `<tr><td>${escapeHtml(it.nombre)}</td><td class="num">${cant}</td><td class="num">${sub}</td></tr>`;
+      })
+      .join("");
+
+    return [
+      `<div class="row-between"><span>Venta:</span><strong>#${ventaId}</strong></div>`,
+      `<div class="row-between"><span>Medio:</span><span>${medio}</span></div>`,
+      cliente
+        ? `<div class="row-between"><span>Cliente CC:</span><span>${cliente}</span></div>`
+        : "",
+      items.length > 0
+        ? `<table class="doc-items-table"><thead><tr><th>Ítem</th><th class="num">Cant.</th><th class="num">Subtotal</th></tr></thead><tbody>${rowsHtml}</tbody></table>`
+        : "",
+      `<div class="row-between"><strong>Total:</strong><strong class="mono num">${totalTxt}</strong></div>`,
+      vuelto > 0
+        ? `<div class="row-between"><span>Vuelto:</span><span class="mono num">${formatCentavosArs(vuelto)}</span></div>`
+        : "",
+    ].join("");
+  }
+
   function createHidStateMachine(options = {}) {
     const maxIntervalMs =
       Number.isInteger(options.maxIntervalMs) && options.maxIntervalMs > 0
@@ -696,6 +781,7 @@
             cart.removeItem(id);
           }
           persistCart();
+          hidePostCobroCardIfCartNotEmpty();
           renderCart();
         });
 
@@ -713,6 +799,7 @@
           const newMili = it.permite_fraccion ? parsed : parsed * 1000;
           cart.updateQuantity(id, newMili);
           persistCart();
+          hidePostCobroCardIfCartNotEmpty();
           renderCart();
         });
       }
@@ -734,8 +821,19 @@
         radio.addEventListener("change", updatePaymentUiAndTotals);
       });
 
+      function hidePostCobroCardIfCartNotEmpty() {
+        if (cart.getItems().length === 0) return;
+        const postCobroCard = document.getElementById("pos-post-cobro-card");
+        if (postCobroCard && !postCobroCard.hidden) {
+          postCobroCard.hidden = true;
+          const postCobroResumen = document.getElementById("pos-post-cobro-resumen");
+          if (postCobroResumen) postCobroResumen.textContent = "";
+        }
+      }
+
       window.addEventListener("erp:pos-cart-updated", () => {
         persistCart();
+        hidePostCobroCardIfCartNotEmpty();
         renderCart();
       });
 
@@ -751,6 +849,7 @@
           return;
         }
         persistCart();
+        hidePostCobroCardIfCartNotEmpty();
         if (prodIdInput) prodIdInput.value = String(res.item.producto_id);
         if (qtyInput) qtyInput.value = String(res.item.cantidad_mili);
         renderCart();
@@ -968,6 +1067,9 @@
     calcularSubtotalItemCentavos,
     calcularTotalesCarrito,
     calcularVueltoCentavos,
+    buildNuevoClientePayload,
+    formatClienteOptionLabel,
+    formatDocInternoVentaHtml,
     createHidStateMachine,
     createCartState,
     getActiveCart,
