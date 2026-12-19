@@ -49,6 +49,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0012_medios_pago_costos",
         include_str!("../../migrations/0012_medios_pago_costos.sql"),
     ),
+    (
+        "0013_fts5_rowid_y_categorias_lower_idx",
+        include_str!("../../migrations/0013_fts5_rowid_y_categorias_lower_idx.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -826,5 +830,104 @@ mod tests {
 
         drop(db);
         let _db2 = Database::open(&db_path, 5000).unwrap();
+    }
+
+    #[test]
+    fn migracion_0013_usa_rowid_en_fts5_e_indice_lower_en_categorias() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_pre_0013.db");
+
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            super::apply_migrations_up_to(&conn, 12).unwrap();
+
+            conn.execute(
+                "INSERT INTO categorias (nombre, tipo) VALUES ('Bosch', 'MARCA')",
+                [],
+            )
+            .unwrap();
+            let marca_id = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO productos (
+                    marca_id, nombre, nombre_normalizado, unidad_medida,
+                    permite_fraccion, stock_mili, stock_minimo_mili,
+                    costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos,
+                    activo, creado_ts
+                ) VALUES (?1, 'Taladro Preexistente', 'taladro preexistente', 'UN', 0, 1000, 0, 1000, 2000, 1500, 1, 100)",
+                [marca_id],
+            )
+            .unwrap();
+            let pid_pre = conn.last_insert_rowid();
+
+            conn.execute(
+                "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, '7790000000011', 'EAN13')",
+                [pid_pre],
+            )
+            .unwrap();
+        }
+
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.writer()
+            .execute_blocking(|conn| {
+            // Insertar nuevo producto y código después de 0013
+            conn.execute(
+                "INSERT INTO productos (
+                    nombre, nombre_normalizado, unidad_medida,
+                    permite_fraccion, stock_mili, stock_minimo_mili,
+                    costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos,
+                    activo, creado_ts
+                ) VALUES ('Amoladora Nueva', 'amoladora nueva', 'UN', 0, 2000, 0, 2000, 2000, 2500, 1, 200)",
+                [],
+            )?;
+            let pid_new = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, '7790000000028', 'EAN13')",
+                [pid_new],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        db.reader()
+            .query_blocking(|conn| {
+                // 1. Verificar que rowid == producto_id en productos_fts para todos los productos
+                let mismatch: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM productos_fts WHERE rowid != producto_id",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(mismatch, 0, "productos_fts debe mantener rowid == producto_id");
+
+                let fts_count: i64 =
+                    conn.query_row("SELECT COUNT(*) FROM productos_fts", [], |r| r.get(0))?;
+                assert_eq!(fts_count, 2);
+
+                // 2. Verificar que LOWER(nombre) usa idx_categorias_nombre_lower
+                let mut stmt = conn.prepare(
+                    "EXPLAIN QUERY PLAN SELECT id, tipo FROM categorias WHERE LOWER(nombre) = 'bosch'",
+                )?;
+                let plans: Vec<String> = stmt
+                    .query_map([], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                assert!(
+                    plans.iter().any(|p| p.contains("idx_categorias_nombre_lower")),
+                    "El plan debe usar idx_categorias_nombre_lower, obtenido: {plans:?}"
+                );
+
+                // 3. Verificar búsqueda FTS5 funcional tras la migración
+                let hits = crate::db::catalogo_repo::buscar_productos_sync(conn, "taladro", true, 10)
+                    .map_err(|e| crate::db::DbError::Migration(e.to_string()))?;
+                assert_eq!(hits.len(), 1);
+                assert_eq!(hits[0].nombre, "Taladro Preexistente");
+
+                let hits_new = crate::db::catalogo_repo::buscar_productos_sync(conn, "amoladora", true, 10)
+                    .map_err(|e| crate::db::DbError::Migration(e.to_string()))?;
+                assert_eq!(hits_new.len(), 1);
+                assert_eq!(hits_new[0].nombre, "Amoladora Nueva");
+                Ok(())
+            })
+            .unwrap();
     }
 }
