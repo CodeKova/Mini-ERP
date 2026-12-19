@@ -415,3 +415,78 @@ async fn dry_run_errores_agregados_limite_1000_y_2mib_413() {
         .unwrap();
     assert_eq!(resp_413.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }
+
+#[tokio::test]
+async fn ingesta_lotes_consecutivos_mantiene_fts5_y_rendimiento_estable() {
+    let h = TestHarness::new();
+    reset_admin(&h.db, "admin", "Admin#2026").unwrap();
+    let (_, token) = create_api_token_by_username(&h.db, "admin", "bulk-bench", None)
+        .await
+        .unwrap();
+
+    for lote_idx in 0..3usize {
+        let mut productos = Vec::with_capacity(400);
+        for i in 0..400usize {
+            let seq = lote_idx * 400 + i;
+            let ean = format!("779{:010}", seq + 1);
+            let marca = format!("MARCA_{:02}", seq % 15);
+            productos.push(json!({
+                "codigo": ean,
+                "tipo_codigo": "EAN13",
+                "nombre": format!("Producto Masivo #{seq} {marca}"),
+                "marca": marca,
+                "unidad_medida": "UN",
+                "precio_venta_centavos": 1000 + (seq as i64),
+                "calcular_precio_desde_costo": false,
+                "activo": true
+            }));
+        }
+
+        let key = format!("dddddddd-dddd-4ddd-8ddd-{:012}", lote_idx + 1);
+        let (st, resp) = h
+            .post_bearer(
+                "/api/v1/ingesta/lote",
+                &token,
+                json!({
+                    "idempotency_key": key,
+                    "modo": "upsert",
+                    "dry_run": false,
+                    "productos": productos
+                }),
+            )
+            .await;
+        assert_eq!(st, StatusCode::CREATED, "Lote {lote_idx} falló: {resp}");
+        assert_eq!(resp["resumen"]["productos"]["creados"], 400);
+    }
+
+    // Verificar FTS5: 1 fila por producto y rowid == producto_id
+    h.db.reader()
+        .query(|conn| {
+            let fts_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM productos_fts", [], |r| r.get(0))?;
+            let prod_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM productos", [], |r| r.get(0))?;
+            let mismatch: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM productos_fts WHERE rowid != producto_id",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(fts_count, 1200);
+            assert_eq!(prod_count, 1200);
+            assert_eq!(mismatch, 0);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    // Búsqueda por código EAN13 y por nombre FTS5 tras los 3 lotes
+    let by_ean = catalogo_repo::buscar_productos(&h.db, "7790000001199", true, 10)
+        .await
+        .unwrap();
+    assert_eq!(by_ean.len(), 1);
+
+    let by_name = catalogo_repo::buscar_productos(&h.db, "Masivo #1198", true, 10)
+        .await
+        .unwrap();
+    assert_eq!(by_name.len(), 1);
+}

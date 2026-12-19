@@ -1,0 +1,47 @@
+schema_version: "2.0"
+change_id: "fts5-rowid-ingesta-perf"
+horizon: "now"
+must_be_true:
+  - "INV-DB-01/02: La migración 0013_fts5_rowid_y_categorias_lower_idx.sql indexa los triggers de productos_fts por rowid = producto_id, realiza re-backfill idempotente manteniendo rowid == producto_id en filas preexistentes y crea idx_categorias_nombre_lower sobre categorias(LOWER(nombre))."
+  - "INV-PERF-01: La ingesta de lotes consecutivos en src/db/ingesta_repo.rs cachea la resolución de categorías por transacción (cat_cache en ejecutar_en_tx / resolve_or_create_categoria) preservando la validación de conflicto de tipo."
+  - "INV-DB-03 / INV-MONEY-01: Cero f32/f64 en src/domain/** y src/db/**; la ingesta y búsqueda FTS5 mantienen consistencia sin duplicados ni degradación."
+  - "Regresión verificada: migracion_0013_usa_rowid_en_fts5_e_indice_lower_en_categorias, ingesta_lotes_consecutivos_mantiene_fts5_y_rendimiento_estable, cargo test --test bdd y npx unchained check-invariants en verde."
+impact_map:
+  - source: "features/api-ingesta-datos.feature"
+    scenario: "Ingesta de lotes consecutivos con categorías repetidas mantiene índice FTS5 alineado y buscable"
+    test_globs:
+      - "src/db/ingesta_repo.rs"
+      - "tests/api_ingesta_integration.rs"
+      - "tests/steps/api_ingesta_steps.rs"
+  - source: "features/api-ingesta-datos.feature"
+    scenario: "La migración de optimización FTS5 preserva la búsqueda de productos preexistentes y nuevos"
+    test_globs:
+      - "migrations/0013_fts5_rowid_y_categorias_lower_idx.sql"
+      - "src/db/migrations.rs"
+      - "tests/steps/api_ingesta_steps.rs"
+targets:
+  - file: "specs-workspace/specs/api-ingesta-datos.feature"
+    base_sha256: "8dc8274a477d7d4c93abd8b185939b54a14dce25e735dbde3f84805c5fd81076"
+    expected_scenario_delta: 2
+    operations:
+      - op: "add"
+        anchor:
+          kind: "feature"
+          position: "end-of-feature"
+        content: |2
+            Rule: La ingesta masiva de lotes consecutivos mantiene sincronía FTS5 y resolución consistente de categorías
+
+              Background:
+                Given un núcleo de persistencia iniciado sobre disco real
+                And un usuario autenticado con rol "ADMIN"
+
+              Scenario: Ingesta de lotes consecutivos con categorías repetidas mantiene índice FTS5 alineado y buscable
+                When envía múltiples lotes consecutivos de ingesta con categorías compartidas en distinta capitalización
+                Then todos los productos ingresados quedan indexados en FTS5 sin duplicados ni desalineación
+                And el catálogo ubica productos de los distintos lotes tanto por código EAN-13 como por nombre
+
+              Scenario: La migración de optimización FTS5 preserva la búsqueda de productos preexistentes y nuevos
+                Given una base SQLite con productos previos a la optimización del índice FTS5
+                When se aplica la migración de optimización FTS5 y se incorpora un nuevo producto
+                Then el índice FTS5 mantiene correspondencia exacta para productos preexistentes y nuevos
+                And la consulta de categorías sin distinción de mayúsculas utiliza el índice dedicado

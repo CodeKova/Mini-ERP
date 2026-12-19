@@ -66,3 +66,5 @@
 - [x] admin-catalogo-codigos-tiempo-real (archived 2026-12-18)
 - [x] pos-codigos-balanza-ean13 (archived 2026-12-18)
 - [x] pos-atajos-cliente-rapido-y-ticket-postcobro (archived 2026-12-18)
+- [x] fts5-rowid-ingesta-perf (archived 2026-12-18)
+- [x] fts5-rowid-ingesta-perf (archived 2026-12-19)

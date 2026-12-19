@@ -506,8 +506,19 @@ fn resolve_or_create_categoria(
     conn: &Connection,
     nombre: &str,
     esperado: TipoCategoria,
+    cat_cache: &mut HashMap<String, (i64, String)>,
 ) -> Result<Result<i64, String>, rusqlite::Error> {
     let lower = nombre.to_lowercase();
+    if let Some((id, tipo_db)) = cat_cache.get(&lower) {
+        if tipo_db != esperado.as_str() {
+            return Ok(Err(format!(
+                "La categoría '{nombre}' ya existe con tipo '{tipo_db}' (esperado '{}')",
+                esperado.as_str()
+            )));
+        }
+        return Ok(Ok(*id));
+    }
+
     let existing: Option<(i64, String)> = conn
         .query_row(
             "SELECT id, tipo FROM categorias WHERE LOWER(nombre) = ?1",
@@ -517,6 +528,7 @@ fn resolve_or_create_categoria(
         .optional()?;
 
     if let Some((id, tipo_db)) = existing {
+        cat_cache.insert(lower, (id, tipo_db.clone()));
         if tipo_db != esperado.as_str() {
             return Ok(Err(format!(
                 "La categoría '{nombre}' ya existe con tipo '{tipo_db}' (esperado '{}')",
@@ -530,7 +542,9 @@ fn resolve_or_create_categoria(
         "INSERT INTO categorias (nombre, tipo) VALUES (?1, ?2)",
         rusqlite::params![nombre, esperado.as_str()],
     )?;
-    Ok(Ok(conn.last_insert_rowid()))
+    let id = conn.last_insert_rowid();
+    cat_cache.insert(lower, (id, esperado.as_str().to_string()));
+    Ok(Ok(id))
 }
 
 fn ejecutar_en_tx(
@@ -553,6 +567,7 @@ fn ejecutar_en_tx(
     let mut resumen = IngestaResumen::default();
     let mut errors = ErrorCollector::new();
     let mut has_conflict = false;
+    let mut cat_cache: HashMap<String, (i64, String)> = HashMap::new();
 
     // 1. Categorías
     for cat in &lote.categorias {
@@ -564,7 +579,8 @@ fn ejecutar_en_tx(
             )
             .optional()?;
         match existing {
-            Some((_id, tipo_db)) => {
+            Some((id, tipo_db)) => {
+                cat_cache.insert(cat.nombre_lower.clone(), (id, tipo_db.clone()));
                 if tipo_db != cat.tipo.as_str() {
                     has_conflict = true;
                     errors.push(
@@ -592,6 +608,8 @@ fn ejecutar_en_tx(
                     "INSERT INTO categorias (nombre, tipo) VALUES (?1, ?2)",
                     rusqlite::params![cat.nombre, cat.tipo.as_str()],
                 )?;
+                let id = conn.last_insert_rowid();
+                cat_cache.insert(cat.nombre_lower.clone(), (id, cat.tipo.as_str().to_string()));
                 resumen.categorias.creados += 1;
             }
         }
@@ -713,7 +731,7 @@ fn ejecutar_en_tx(
     // 4. Productos + códigos + stock inicial
     for prod in &lote.productos {
         let rubro_id = match prod.rubro.as_deref() {
-            Some(r) => match resolve_or_create_categoria(conn, r, TipoCategoria::Rubro)? {
+            Some(r) => match resolve_or_create_categoria(conn, r, TipoCategoria::Rubro, &mut cat_cache)? {
                 Ok(id) => Some(id),
                 Err(msg) => {
                     has_conflict = true;
@@ -730,7 +748,7 @@ fn ejecutar_en_tx(
             None => None,
         };
         let marca_id = match prod.marca.as_deref() {
-            Some(m) => match resolve_or_create_categoria(conn, m, TipoCategoria::Marca)? {
+            Some(m) => match resolve_or_create_categoria(conn, m, TipoCategoria::Marca, &mut cat_cache)? {
                 Ok(id) => Some(id),
                 Err(msg) => {
                     has_conflict = true;
