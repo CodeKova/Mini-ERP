@@ -868,3 +868,181 @@ async fn then_tabla_lotes_rechaza_modificaciones(world: &mut ErpWorld) {
         .await;
     assert!(res_del.is_err());
 }
+
+#[when("envía múltiples lotes consecutivos de ingesta con categorías compartidas en distinta capitalización")]
+async fn when_envia_multiples_lotes_con_categorias(world: &mut ErpWorld) {
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let marcas = ["Bosch", "bosch", "BOSCH"];
+
+    for lote_idx in 0..2usize {
+        let mut productos = Vec::with_capacity(20);
+        for i in 0..20usize {
+            let seq = lote_idx * 20 + i;
+            let ean = format!("779{:010}", seq + 1);
+            let marca = marcas[seq % marcas.len()];
+            productos.push(json!({
+                "codigo": ean,
+                "tipo_codigo": "EAN13",
+                "nombre": format!("Herramienta Lote {lote_idx} Item #{seq:03}"),
+                "marca": marca,
+                "unidad_medida": "UN",
+                "precio_venta_centavos": 1500 + (seq as i64),
+                "calcular_precio_desde_costo": false,
+                "activo": true
+            }));
+        }
+        let key = format!("eeeeeeee-eeee-4eee-8eee-{:012}", lote_idx + 1);
+        let (st, body) = world
+            .post_json(
+                "/api/v1/ingesta/lote",
+                &cookie,
+                json!({
+                    "idempotency_key": key,
+                    "modo": "upsert",
+                    "dry_run": false,
+                    "productos": productos
+                }),
+            )
+            .await;
+        assert_eq!(st, StatusCode::CREATED, "Lote {lote_idx} falló: {body}");
+    }
+}
+
+#[then("todos los productos ingresados quedan indexados en FTS5 sin duplicados ni desalineación")]
+async fn then_productos_indexados_fts5_sin_desalineacion(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("db");
+    db.reader()
+        .query(|conn| {
+            let prod_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM productos", [], |r| r.get(0))?;
+            let fts_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM productos_fts", [], |r| r.get(0))?;
+            let mismatch: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM productos_fts WHERE rowid != producto_id",
+                [],
+                |r| r.get(0),
+            )?;
+            let cat_count: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM categorias WHERE LOWER(nombre) = 'bosch'",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(prod_count, 40);
+            assert_eq!(fts_count, 40);
+            assert_eq!(mismatch, 0);
+            assert_eq!(cat_count, 1);
+            Ok(())
+        })
+        .await
+        .expect("verificar fts5 y categorias");
+}
+
+#[then("el catálogo ubica productos de los distintos lotes tanto por código EAN-13 como por nombre")]
+async fn then_catalogo_ubica_productos_distintos_lotes(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("db");
+    let by_ean = catalogo_repo::buscar_productos(db, "7790000000035", true, 10)
+        .await
+        .expect("buscar por ean");
+    assert_eq!(by_ean.len(), 1);
+
+    let by_name = catalogo_repo::buscar_productos(db, "Item #005", true, 10)
+        .await
+        .expect("buscar por nombre lote 0");
+    assert_eq!(by_name.len(), 1);
+}
+
+#[given("una base SQLite con productos previos a la optimización del índice FTS5")]
+async fn given_base_con_productos_previos_fts5(world: &mut ErpWorld) {
+    crear_producto_seed(world, "Taladro Preexistente", "TAL-PRE", 10_000, 25_000).await;
+    let db = world.db.as_ref().expect("db");
+    db.writer()
+        .execute(|conn| {
+            // Simular estado previo con rowid desalineado respecto a producto_id
+            conn.execute("DELETE FROM productos_fts", [])?;
+            conn.execute(
+                "INSERT INTO productos_fts(rowid, producto_id, nombre_normalizado, codigo)
+                 SELECT 999, p.id, p.nombre_normalizado, 'TAL-PRE' FROM productos p LIMIT 1",
+                [],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("desalinear rowid previo");
+}
+
+#[when("se aplica la migración de optimización FTS5 y se incorpora un nuevo producto")]
+async fn when_aplica_migracion_fts5_y_nuevo_producto(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("db").clone();
+    let sql = include_str!("../../migrations/0013_fts5_rowid_y_categorias_lower_idx.sql");
+    db.writer()
+        .execute(move |conn| {
+            conn.execute_batch(sql)?;
+            conn.execute(
+                "INSERT INTO categorias (nombre, tipo) VALUES ('Bosch', 'MARCA')
+                 ON CONFLICT DO NOTHING",
+                [],
+            )?;
+            let norm = erp_mini::domain::catalogo::normalizar_texto_busqueda("Amoladora Nueva");
+            conn.execute(
+                "INSERT INTO productos (nombre, nombre_normalizado, unidad_medida, stock_mili, precio_venta_centavos, activo, creado_ts)
+                 VALUES ('Amoladora Nueva', ?1, 'UN', 5000, 30000, 1, 200)",
+                [norm],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, 'AMO-NEW', 'SKU')",
+                [pid],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("aplicar migracion 0013 e insertar producto");
+}
+
+#[then("el índice FTS5 mantiene correspondencia exacta para productos preexistentes y nuevos")]
+async fn then_fts5_correspondencia_exacta(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("db");
+    db.reader()
+        .query(|conn| {
+            let mismatch: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM productos_fts WHERE rowid != producto_id",
+                [],
+                |r| r.get(0),
+            )?;
+            let fts_count: i64 =
+                conn.query_row("SELECT COUNT(*) FROM productos_fts", [], |r| r.get(0))?;
+            assert_eq!(mismatch, 0);
+            assert_eq!(fts_count, 2);
+
+            let hits_old = catalogo_repo::buscar_productos_sync(conn, "taladro", true, 10)
+                .expect("buscar taladro");
+            assert_eq!(hits_old.len(), 1);
+            let hits_new = catalogo_repo::buscar_productos_sync(conn, "amoladora", true, 10)
+                .expect("buscar amoladora");
+            assert_eq!(hits_new.len(), 1);
+            Ok(())
+        })
+        .await
+        .expect("verificar fts5 post-migracion");
+}
+
+#[then("la consulta de categorías sin distinción de mayúsculas utiliza el índice dedicado")]
+async fn then_consulta_categorias_usa_indice_dedicado(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("db");
+    db.reader()
+        .query(|conn| {
+            let mut stmt = conn.prepare(
+                "EXPLAIN QUERY PLAN SELECT id, tipo FROM categorias WHERE LOWER(nombre) = 'bosch'",
+            )?;
+            let plans: Vec<String> = stmt
+                .query_map([], |r| r.get::<_, String>(3))?
+                .collect::<Result<Vec<_>, _>>()?;
+            assert!(
+                plans.iter().any(|p| p.contains("idx_categorias_nombre_lower")),
+                "Se esperaba idx_categorias_nombre_lower en EXPLAIN QUERY PLAN: {plans:?}"
+            );
+            Ok(())
+        })
+        .await
+        .expect("verificar explain query plan");
+}
