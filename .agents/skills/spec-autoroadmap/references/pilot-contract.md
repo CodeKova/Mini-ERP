@@ -47,9 +47,17 @@ Si recibís `ORIGIN: NEXT_PROMOTION`:
    - Resuelva las `Open Questions` (`OQ-*`) asociadas durante `spec-interview` eligiendo la **Opción A (Más recomendada)** alineada con `.unchained/invariants.yaml` y simplicidad Lean, y registre la resolución fechada en la tabla `### Open Questions` de `specs-workspace/roadmap.md`.
 2. Si el cambio es clasificado `Lane 0` o `Tier 1` (`ABORTED_LANE_0` / `ABORTED_TIER_1`), devolvé ese estado al orquestador raíz sin tocar `main`.
 
-### Regla 3 — Bucle `verify <-> apply` y Triage Anti-Tamper Extendido (Casos Puros y Mixtos)
+### Regla 3 — Bucle `verify <-> apply`, Auto-gestión de Escape Valve y Triage Anti-Tamper Extendido (Casos Puros y Mixtos)
 Ejecutá hasta `MAX_RETRIES` rondas (default `3`):
-1. Si `unchained-applier` devuelve `STATUS: ESCAPE_VALVE`, detené inmediatamente y devolvé `STATUS: FAILED_ESCAPE_VALVE` (con lock intacto).
+1. Si `unchained-applier` devuelve `STATUS: ESCAPE_VALVE`:
+   - Evaluá si el motivo es un defecto de **precondición Gherkin** (`Background`/`Given` faltante o step reutilizado con precondición no satisfecha en `specs-workspace/changes/<change-id>/features/*.feature`).
+   - Si es así (y aún no se aplicó auto-corrección en esta spec; máximo **1** auto-corrección por spec), **gestionarlo autónomamente**:
+     1. Ejecutar `npx unchained unlock`.
+     2. Corregir únicamente los pasos `Background`/`Given` en `specs-workspace/changes/<change-id>/features/*.feature` y espejar el mismo cambio en `delta.yaml` (**PROHIBIDO** debilitar `When`/`Then` o eliminar escenarios).
+     3. Re-validar `npx unchained lint specs-workspace/changes/<change-id>/features` y re-sellar `npx unchained lock --change <change-id>`.
+     4. Relanzar un **nuevo** `unchained-applier` en sesión limpia.
+     5. Documentar exactamente qué se corrigió en el campo `ESCAPE_VALVE_NOTES` del reporte final.
+   - Solo devolver `STATUS: FAILED_ESCAPE_VALVE` (con lock intacto) si el Escape Valve responde a una contradicción arquitectónica/de negocio no subsanable por precondiciones Gherkin o vuelve a dispararse tras la auto-corrección.
 2. Si `unchained-verifier` devuelve `VERDICT: REJECTED_REMEDIABLE`:
    - Si quedan rondas (`k < MAX_RETRIES`), lanzá un nuevo `unchained-applier` de remediación (`k+1`) sin ejecutar `lock`/`unlock` y luego un nuevo `unchained-verifier`.
    - Si `k == MAX_RETRIES`, devolvé `STATUS: FAILED_MAX_RETRIES` (con lock intacto).
@@ -89,6 +97,7 @@ VERIFY_ROUNDS: <N>
 TAMPER_TRIAGE: NONE | LEGITIMATE_TEST_EXTENSION (puro/mixto) | TAMPER_CONFIRMED
 RESOLVED_OQS: <"Ninguna" o lista breve OQ-ID: decisión Opción A>
 INTERVIEW_SUMMARY: <1 línea con decisiones clave 1A 2A...>
+ESCAPE_VALVE_NOTES: <"Ninguna" o detalle breve de cómo se gestionó el Escape Valve>
 SOURCE_OF_TRUTH_NOTES: <"Ninguna" o resumen corto de enmiendas sugeridas>
 ADVISORY_HIGHLIGHTS: <"Ninguna" o hasta 2 recomendaciones clave no bloqueantes>
 FAILURE_DETAIL: <"N/A" o causa exacta + archivo/línea + paso para destrabar>

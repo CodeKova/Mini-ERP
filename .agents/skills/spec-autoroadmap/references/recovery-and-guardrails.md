@@ -49,7 +49,8 @@ Si llega `[Notice] All your background tasks have been stopped due to server res
 | `LEGITIMATE_TEST_EXTENSION` mixto (steps nuevos + fallo código/helper nuevo) | **Auto-resuelto** | Remediar código o helper nuevo sin debilitar aserciones -> re-auditar `git diff` -> re-sellar lock -> nuevo `unchained-verifier`. |
 | `SOURCE_OF_TRUTH_NOTES` no vacío | **Auto-resuelto (acotado)** | NO editar `source_of_truth.md`; archivar y mergear la spec igualmente, acumulando notas para revisión humana al final. |
 | `TAMPER_CONFIRMED` (cualquier archivo fuera de `step_definitions_globs` o trampa en diff) | **Fail-fast global** | Prohibido `unlock`/re-`lock`; dejar en `feat/<slug>`, detener roadmap y escalar. |
-| `ESCAPE_VALVE` en `spec-apply` | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener roadmap y escalar. |
+| `ESCAPE_VALVE` por precondición Gherkin (`Background`/`Given`) | **Auto-resuelto (máx. 1 por spec)** | `unlock` -> corregir solo `Background`/`Given` en `.feature` y espejar en `delta.yaml` (prohibido debilitar `When`/`Then` o borrar escenarios) -> `lint` -> re-`lock` -> nuevo `unchained-applier`. Registrar en `ESCAPE_VALVE_NOTES`. |
+| `ESCAPE_VALVE` arquitectónico/de negocio o reincidente en `spec-apply` | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener roadmap y escalar. |
 | `MAX_RETRIES` agotado en `verify <-> apply` | **Fail-fast global** | Dejar lock activo en `feat/<slug>`, detener roadmap y reportar hallazgos. |
 | Conflicto `git merge-tree` / *span* en `archive --dry-run` | **Fail-fast global** | Abortar sin mutar `specs/`, dejar en `feat/<slug>`, detener roadmap. |
 | Conflicto en `git merge` hacia `main` o fallo en `git push origin main` | **Fail-fast global** | Si hubo conflicto de merge: `git merge --abort` y volver a `feat/<slug>`; detener roadmap. |
