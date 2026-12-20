@@ -280,6 +280,53 @@
     return doc ? `${nombre} (${doc})` : nombre;
   }
 
+  function serializarItemsPedidoPayload(cartItems) {
+    const list = Array.isArray(cartItems) ? cartItems : [];
+    return list
+      .map((it) => ({
+        producto_id: Math.trunc(Number(it.producto_id || 0)),
+        cantidad_mili: Math.trunc(Number(it.cantidad_mili || 0)),
+        descuento_bp: Math.trunc(Number(it.descuento_bp || 0)),
+      }))
+      .filter((it) => it.producto_id > 0 && it.cantidad_mili > 0)
+      .sort((a, b) => a.producto_id - b.producto_id);
+  }
+
+  function hidratarItemsDesdePedido(detalle) {
+    const rawItems =
+      detalle && Array.isArray(detalle.items) ? detalle.items : [];
+    const items = [];
+    for (const it of rawItems) {
+      const id = Math.trunc(Number(it.producto_id || 0));
+      const qty = Math.trunc(Number(it.cantidad_mili || 0));
+      const precio = Math.trunc(Number(it.precio_unitario_centavos || 0));
+      if (id <= 0 || qty <= 0 || precio <= 0) continue;
+      const permiteFraccion =
+        typeof it.permite_fraccion === "boolean"
+          ? it.permite_fraccion
+          : qty % 1000 !== 0;
+      items.push({
+        producto_id: id,
+        nombre: String(it.producto_nombre || it.nombre || ""),
+        precio_venta_centavos: precio,
+        permite_fraccion: permiteFraccion,
+        cantidad_mili: qty,
+        descuento_bp: Math.trunc(Number(it.descuento_bp || 0)),
+        es_original: true,
+      });
+    }
+    return {
+      items,
+      descuento_bp: 0,
+      snapshot: JSON.stringify(serializarItemsPedidoPayload(items)),
+    };
+  }
+
+  function pedidoItemsCambiaron(snapshot, cartItems) {
+    const actual = JSON.stringify(serializarItemsPedidoPayload(cartItems));
+    return String(snapshot || "") !== actual;
+  }
+
   function formatDocInternoVentaHtml(snapshot) {
     const s = snapshot || {};
     const ventaId = Math.trunc(Number(s.venta_id || 0));
@@ -1069,6 +1116,9 @@
     calcularVueltoCentavos,
     buildNuevoClientePayload,
     formatClienteOptionLabel,
+    serializarItemsPedidoPayload,
+    hidratarItemsDesdePedido,
+    pedidoItemsCambiaron,
     formatDocInternoVentaHtml,
     createHidStateMachine,
     createCartState,

@@ -731,3 +731,257 @@ fn then_pedido_cancelado_sin_bloqueo(world: &mut ErpWorld) {
     assert_eq!(val["estado"], "CANCELADO");
     assert!(val["terminal_lock_id"].is_null());
 }
+
+// ============================================================================
+// Edición de Pedido POS tomado en panel POS con bloqueo y precios congelados
+// ============================================================================
+
+async fn crear_segundo_producto_pedido(
+    world: &mut ErpWorld,
+    precio_centavos: i64,
+) -> i64 {
+    let db = world.ensure_db(5000).clone();
+    let pid = db
+        .writer()
+        .execute(move |conn| {
+            conn.execute(
+                "INSERT INTO productos (nombre, nombre_normalizado, unidad_medida, permite_fraccion, stock_mili, stock_minimo_mili, costo_neto_centavos, ganancia_objetivo_bp, precio_venta_centavos, activo, creado_ts)
+                 VALUES ('Segundo Producto Pedido', 'segundo producto pedido', 'UN', 0, 5000, 1000, 3000, 5000, ?1, 1, 1000)",
+                params![precio_centavos],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .expect("crear segundo producto pedido");
+    world.segundo_producto_id = Some(pid);
+    pid
+}
+
+#[given(expr = "existe un segundo producto activo con precio vigente de {int} centavos")]
+async fn given_segundo_producto_activo(world: &mut ErpWorld, precio_centavos: i64) {
+    crear_segundo_producto_pedido(world, precio_centavos).await;
+}
+
+#[when(expr = "la terminal A edita el Pedido POS ajustando el ítem original a {int} Mili-unidad")]
+async fn when_terminal_a_edita_item_original(world: &mut ErpWorld, nueva_cantidad_mili: i64) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let prod_id = world.producto_id.expect("producto_id");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-A",
+                "items": [{
+                    "producto_id": prod_id,
+                    "cantidad_mili": nueva_cantidad_mili,
+                    "descuento_bp": 0
+                }]
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "editar ítem original: {val}");
+    world.pedido_edit_qty_original = Some(nueva_cantidad_mili);
+    world.pedido_base_centavos = val["pedido"]["total_centavos"].as_i64();
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[when(expr = "la terminal A suma {int} Mili-unidad del segundo producto al Pedido POS")]
+async fn when_terminal_a_suma_segundo_producto(world: &mut ErpWorld, cantidad_mili: i64) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let prod_id = world.producto_id.expect("producto_id");
+    let seg_id = world.segundo_producto_id.expect("segundo_producto_id");
+    let qty_orig = world.pedido_edit_qty_original.unwrap_or(1000);
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-A",
+                "items": [
+                    { "producto_id": prod_id, "cantidad_mili": qty_orig, "descuento_bp": 0 },
+                    { "producto_id": seg_id, "cantidad_mili": cantidad_mili, "descuento_bp": 0 }
+                ]
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "sumar segundo producto: {val}");
+    world.pedido_base_centavos = val["pedido"]["total_centavos"].as_i64();
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[then(expr = "el total del Pedido POS queda en {int} centavos")]
+fn then_total_pedido_queda_en(world: &mut ErpWorld, esperado: i64) {
+    assert_eq!(world.last_http_status, Some(StatusCode::OK));
+    let val = world.last_json.as_ref().expect("last_json");
+    assert_eq!(val["pedido"]["total_centavos"].as_i64(), Some(esperado));
+}
+
+#[then(expr = "el ítem original del Pedido POS conserva {int} centavos congelados")]
+fn then_item_original_conserva_precio(world: &mut ErpWorld, precio_esperado: i64) {
+    let prod_id = world.producto_id.expect("producto_id");
+    let val = world.last_json.as_ref().expect("last_json");
+    let item = val["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|i| i["producto_id"].as_i64() == Some(prod_id))
+        .expect("ítem original en respuesta");
+    assert_eq!(
+        item["precio_unitario_centavos"].as_i64(),
+        Some(precio_esperado)
+    );
+}
+
+#[then(expr = "el nuevo ítem del Pedido POS registra precio unitario de {int} centavos")]
+fn then_nuevo_item_registra_precio(world: &mut ErpWorld, precio_esperado: i64) {
+    let seg_id = world.segundo_producto_id.expect("segundo_producto_id");
+    let val = world.last_json.as_ref().expect("last_json");
+    let item = val["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|i| i["producto_id"].as_i64() == Some(seg_id))
+        .expect("nuevo ítem en respuesta");
+    assert_eq!(
+        item["precio_unitario_centavos"].as_i64(),
+        Some(precio_esperado)
+    );
+}
+
+#[then(expr = "el Pedido POS conserva {int} Mili-unidad con total de {int} centavos")]
+async fn then_pedido_conserva_cantidad_y_total(
+    world: &mut ErpWorld,
+    cantidad_esperada: i64,
+    total_esperado: i64,
+) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world.get_json(&format!("/caja/pedidos/{pid}"), &cookie).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(val["pedido"]["total_centavos"].as_i64(), Some(total_esperado));
+    assert_eq!(
+        val["items"][0]["cantidad_mili"].as_i64(),
+        Some(cantidad_esperada)
+    );
+}
+
+#[when("la terminal B intenta editar el Pedido POS tomado por la terminal A")]
+async fn when_terminal_b_intenta_editar(world: &mut ErpWorld) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let prod_id = world.producto_id.expect("producto_id");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-B",
+                "items": [{ "producto_id": prod_id, "cantidad_mili": 2000, "descuento_bp": 0 }]
+            }),
+        )
+        .await;
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[then("la edición del Pedido POS es rechazada por terminal no autorizada")]
+fn then_edicion_rechazada_terminal_no_autorizada(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CONFLICT));
+}
+
+#[when("la terminal A intenta editar el Pedido POS ya cobrado")]
+async fn when_terminal_a_intenta_editar_cobrado(world: &mut ErpWorld) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let prod_id = world.producto_id.expect("producto_id");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-A",
+                "items": [{ "producto_id": prod_id, "cantidad_mili": 2000, "descuento_bp": 0 }]
+            }),
+        )
+        .await;
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[then("la edición del Pedido POS es rechazada por estado incompatible")]
+fn then_edicion_rechazada_estado_incompatible(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::CONFLICT));
+}
+
+#[when(expr = "la terminal A intenta editar el Pedido POS con {int} Mili-unidad del producto")]
+async fn when_terminal_a_intenta_editar_fraccionado(world: &mut ErpWorld, cantidad_mili: i64) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let prod_id = world.producto_id.expect("producto_id");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-A",
+                "items": [{ "producto_id": prod_id, "cantidad_mili": cantidad_mili, "descuento_bp": 0 }]
+            }),
+        )
+        .await;
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[when("la terminal A intenta agregar el producto de precio cero al Pedido POS")]
+async fn when_terminal_a_intenta_agregar_precio_cero(world: &mut ErpWorld) {
+    let pid = world.pedido_id.expect("pedido_id");
+    let cero_id = world.producto_id.expect("producto_id precio cero");
+    let cookie = world.caja_cookie.clone().expect("caja_cookie");
+    let (get_st, detalle) = world.get_json(&format!("/caja/pedidos/{pid}"), &cookie).await;
+    assert_eq!(get_st, StatusCode::OK, "obtener pedido: {detalle}");
+    let prod_orig_id = detalle["items"][0]["producto_id"]
+        .as_i64()
+        .expect("producto original del pedido");
+    let (st, val) = world
+        .put_json(
+            &format!("/caja/pedidos/{pid}/items"),
+            &cookie,
+            json!({
+                "terminal_lock_id": "term-A",
+                "items": [
+                    { "producto_id": prod_orig_id, "cantidad_mili": 1000, "descuento_bp": 0 },
+                    { "producto_id": cero_id, "cantidad_mili": 1000, "descuento_bp": 0 }
+                ]
+            }),
+        )
+        .await;
+    world.last_http_status = Some(st);
+    world.last_json = Some(val);
+}
+
+#[then("la edición del Pedido POS es rechazada por datos inválidos")]
+fn then_edicion_rechazada_datos_invalidos(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::UNPROCESSABLE_ENTITY));
+}
+
+#[then("la vista incluye controles para editar un Pedido POS tomado en panel")]
+fn then_vista_incluye_controles_edicion_pedido(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(
+        html.contains("id=\"pos-editando-pedido-banner\""),
+        "falta #pos-editando-pedido-banner en /pos/panel"
+    );
+    assert!(
+        html.contains("id=\"pos-guardar-pedido-btn\""),
+        "falta #pos-guardar-pedido-btn en /pos/panel"
+    );
+    assert!(
+        html.contains("id=\"pos-liberar-pedido-btn\""),
+        "falta #pos-liberar-pedido-btn en /pos/panel"
+    );
+}

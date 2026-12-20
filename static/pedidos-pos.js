@@ -94,9 +94,11 @@
           `<span>#${p.id} — ${p.estado}${lockBadge} — Total: <strong class="num">${totalTxt}</strong></span> ` +
           (p.estado === "PENDIENTE"
             ? `<button type="button" class="btn btn-secondary" data-action="tomar" data-id="${p.id}">Tomar</button> ` +
+              `<button type="button" class="btn btn-primary" data-action="tomar-editar" data-id="${p.id}">Tomar y editar</button> ` +
               `<button type="button" class="btn btn-ghost" data-action="papelera" data-id="${p.id}">Enviar a papelera</button>`
             : esMio
               ? `<button type="button" class="btn btn-ghost" data-action="liberar" data-id="${p.id}">Liberar</button> ` +
+                `<button type="button" class="btn btn-secondary" data-action="editar" data-id="${p.id}">Editar en POS</button> ` +
                 `<button type="button" class="btn btn-primary" data-action="cobrar" data-id="${p.id}" data-total="${p.total_centavos}">Cobrar Efectivo</button> ` +
                 `<button type="button" class="btn btn-ghost" data-action="papelera" data-id="${p.id}">Enviar a papelera</button>`
               : `<button type="button" class="btn btn-secondary" data-action="retomar" data-id="${p.id}">Liberar y retomar</button> ` +
@@ -175,6 +177,21 @@
           if (r.ok) startHeartbeat(id);
           else if (feedback) feedback.textContent = await r.text();
           refreshCajaCola();
+        } else if (action === "tomar-editar") {
+          const r = await fetch(`/caja/pedidos/${id}/tomar`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ terminal_lock_id: terminalLockId }),
+          });
+          if (r.ok) {
+            window.location.href = `/pos/panel?pedido_id=${id}`;
+            return;
+          }
+          if (feedback) feedback.textContent = await r.text();
+          refreshCajaCola();
+        } else if (action === "editar") {
+          window.location.href = `/pos/panel?pedido_id=${id}`;
+          return;
         } else if (action === "liberar") {
           const r = await fetch(`/caja/pedidos/${id}/liberar`, {
             method: "POST",
@@ -258,6 +275,160 @@
       const errAlert = document.getElementById("pos-error-alert");
       const postCobroCard = document.getElementById("pos-post-cobro-card");
       const postCobroResumen = document.getElementById("pos-post-cobro-resumen");
+      const editBanner = document.getElementById("pos-editando-pedido-banner");
+      const editLabel = document.getElementById("pos-editando-pedido-label");
+      const guardarPedidoBtn = document.getElementById("pos-guardar-pedido-btn");
+      const liberarPedidoBtn = document.getElementById("pos-liberar-pedido-btn");
+
+      let editingPedidoId = null;
+      let savedPedidoSnapshot = "";
+
+      function exitEditMode(clearCart) {
+        stopHeartbeat();
+        editingPedidoId = null;
+        activePedidoId = null;
+        savedPedidoSnapshot = "";
+        if (editBanner) editBanner.hidden = true;
+        if (clearCart) {
+          const cartApi =
+            window.ErpBusquedaHid && typeof window.ErpBusquedaHid.getActiveCart === "function"
+              ? window.ErpBusquedaHid.getActiveCart()
+              : null;
+          if (cartApi) cartApi.clear();
+          window.dispatchEvent(new CustomEvent("erp:pos-cart-updated"));
+        }
+        if (window.history && typeof window.history.replaceState === "function") {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has("pedido_id")) {
+            url.searchParams.delete("pedido_id");
+            window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
+          }
+        }
+      }
+
+      async function saveEditingPedidoItems() {
+        if (!editingPedidoId) return { ok: false, error: "Sin pedido en edición." };
+        const hidApi = window.ErpBusquedaHid;
+        const cartApi =
+          hidApi && typeof hidApi.getActiveCart === "function"
+            ? hidApi.getActiveCart()
+            : null;
+        const cartItems = cartApi ? cartApi.getItems() : [];
+        if (cartItems.length === 0) {
+          showPosError("El pedido debe incluir al menos un ítem.");
+          return { ok: false, error: "Pedido vacío." };
+        }
+        const itemsPayload = cartItems.map((it) => ({
+          producto_id: it.producto_id,
+          cantidad_mili: it.cantidad_mili,
+          descuento_bp: it.descuento_bp || 0,
+        }));
+        const resp = await fetch(`/caja/pedidos/${editingPedidoId}/items`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            terminal_lock_id: terminalLockId,
+            items: itemsPayload,
+          }),
+        });
+        if (!resp.ok) {
+          const msg = await resp.text();
+          showPosError(msg || "No se pudieron guardar los cambios del pedido.");
+          return { ok: false, error: msg };
+        }
+        const detalle = await resp.json();
+        const hidratado = hidApi.hidratarItemsDesdePedido(detalle);
+        if (cartApi) {
+          cartApi.hydrate(hidratado);
+          window.dispatchEvent(new CustomEvent("erp:pos-cart-updated"));
+        }
+        savedPedidoSnapshot = hidratado.snapshot;
+        showPosOk(`Cambios guardados en Pedido POS #${editingPedidoId}.`);
+        return { ok: true, detalle };
+      }
+
+      async function initEditPedidoFromQuery() {
+        const params = new URLSearchParams(window.location.search || "");
+        const rawId = params.get("pedido_id");
+        if (!rawId) return;
+        const pedidoId = Number.parseInt(rawId, 10);
+        if (!Number.isInteger(pedidoId) || pedidoId <= 0) {
+          showPosError("Identificador de Pedido POS inválido.");
+          return;
+        }
+        try {
+          const resp = await fetch(`/caja/pedidos/${pedidoId}`);
+          if (!resp.ok) {
+            showPosError(await resp.text() || "No se pudo cargar el Pedido POS para editar.");
+            return;
+          }
+          const detalle = await resp.json();
+          const ped = detalle && detalle.pedido;
+          if (!ped || ped.en_papelera || ped.estado !== "EN_PROCESO") {
+            showPosError("El Pedido POS no está en proceso o fue enviado a papelera.");
+            return;
+          }
+          if (ped.terminal_lock_id !== terminalLockId) {
+            showPosError("El Pedido POS está tomado por otra terminal y no puede editarse desde aquí.");
+            return;
+          }
+          const hidApi = window.ErpBusquedaHid;
+          const cartApi =
+            hidApi && typeof hidApi.getActiveCart === "function"
+              ? hidApi.getActiveCart()
+              : null;
+          const hidratado = hidApi.hidratarItemsDesdePedido(detalle);
+          if (cartApi) {
+            cartApi.hydrate(hidratado);
+            window.dispatchEvent(new CustomEvent("erp:pos-cart-updated"));
+          }
+          editingPedidoId = pedidoId;
+          savedPedidoSnapshot = hidratado.snapshot;
+          startHeartbeat(pedidoId);
+          if (editLabel) editLabel.textContent = `Editando Pedido POS #${pedidoId}`;
+          if (editBanner) editBanner.hidden = false;
+          showPosOk(`Editando Pedido POS #${pedidoId}.`);
+        } catch (_) {
+          showPosError("Error de conexión al cargar el Pedido POS.");
+        }
+      }
+
+      if (guardarPedidoBtn) {
+        guardarPedidoBtn.addEventListener("click", async () => {
+          if (guardarPedidoBtn.disabled || !editingPedidoId) return;
+          guardarPedidoBtn.disabled = true;
+          try {
+            await saveEditingPedidoItems();
+          } finally {
+            guardarPedidoBtn.disabled = false;
+          }
+        });
+      }
+
+      if (liberarPedidoBtn) {
+        liberarPedidoBtn.addEventListener("click", async () => {
+          if (liberarPedidoBtn.disabled || !editingPedidoId) return;
+          liberarPedidoBtn.disabled = true;
+          const idToRelease = editingPedidoId;
+          try {
+            const resp = await fetch(`/caja/pedidos/${idToRelease}/liberar`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ terminal_lock_id: terminalLockId }),
+            });
+            if (!resp.ok) {
+              showPosError(await resp.text() || "No se pudo liberar el Pedido POS.");
+              return;
+            }
+            exitEditMode(true);
+            showPosOk(`Pedido POS #${idToRelease} liberado a la cola pendiente.`);
+          } finally {
+            liberarPedidoBtn.disabled = false;
+          }
+        });
+      }
+
+      initEditPedidoFromQuery();
 
       function showPosError(msg) {
         if (errAlert) {
@@ -473,10 +644,23 @@
 
           cobrarDirectoBtn.disabled = true;
           try {
-            const resp = await fetch("/caja/ventas", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
+            let endpoint = "/caja/ventas";
+            let payload;
+            if (editingPedidoId) {
+              if (hidApi.pedidoItemsCambiaron(savedPedidoSnapshot, cartItems)) {
+                const saveRes = await saveEditingPedidoItems();
+                if (!saveRes.ok) return;
+              }
+              endpoint = `/caja/pedidos/${editingPedidoId}/cobrar`;
+              payload = {
+                idempotency_key: idempotencyKey,
+                terminal_lock_id: terminalLockId,
+                cliente_id: clienteIdVal,
+                descuento_total_bp: descuentoBp,
+                pagos,
+              };
+            } else {
+              payload = {
                 idempotency_key: idempotencyKey,
                 cliente_id: clienteIdVal,
                 descuento_total_bp: descuentoBp,
@@ -486,7 +670,12 @@
                   descuento_bp: it.descuento_bp || 0,
                 })),
                 pagos,
-              }),
+              };
+            }
+            const resp = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
             });
 
             if (!resp.ok) {
@@ -505,7 +694,11 @@
                 ? hidApi.calcularVueltoCentavos(pagaCent, venta.total_centavos)
                 : 0;
 
-            if (cartApi) cartApi.clear();
+            if (editingPedidoId) {
+              exitEditMode(true);
+            } else if (cartApi) {
+              cartApi.clear();
+            }
             const descInput = document.getElementById("pos-descuento-pct");
             if (descInput) descInput.value = "0";
             if (pagaConInput) pagaConInput.value = "";

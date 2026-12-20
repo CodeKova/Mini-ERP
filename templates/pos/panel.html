@@ -32,6 +32,14 @@
       </div>
     {% endif %}
 
+    <div id="pos-editando-pedido-banner" class="turno-banner no-print" role="region" aria-label="Edición de Pedido POS" hidden>
+      <span><strong id="pos-editando-pedido-label">Editando Pedido POS</strong> — Los ítems originales conservan su precio congelado.</span>
+      <div class="actions-row">
+        <button type="button" id="pos-guardar-pedido-btn" class="btn btn-secondary">Guardar cambios</button>
+        <button type="button" id="pos-liberar-pedido-btn" class="btn btn-ghost">Liberar pedido</button>
+      </div>
+    </div>
+
     <div class="pos-split no-print">
       <div class="pos-split-primary">
         <search id="erp-busqueda-root" class="card" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
