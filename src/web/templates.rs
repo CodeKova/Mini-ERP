@@ -157,6 +157,10 @@ impl TemplateEngine {
             include_str!("../../templates/admin/proveedores.html"),
         )?;
         env.add_template(
+            "admin/_proveedor_productos_fragment.html",
+            include_str!("../../templates/admin/_proveedor_productos_fragment.html"),
+        )?;
+        env.add_template(
             "admin/comparador_fragment.html",
             include_str!("../../templates/admin/comparador_fragment.html"),
         )?;
@@ -340,10 +344,30 @@ impl TemplateEngine {
         username: &str,
         rol: &str,
         proveedores: &[crate::domain::compras::ProveedorResumen],
+        filtro_q: Option<&str>,
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("admin/proveedores.html")?
-            .render(context!(username => username, rol => rol, active_nav => "proveedores", proveedores => proveedores))
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "proveedores",
+                proveedores => proveedores,
+                filtro_q => filtro_q
+            ))
+    }
+
+    pub fn render_admin_proveedor_productos_fragment(
+        &self,
+        proveedor_id: i64,
+        items: &[crate::domain::compras::ProveedorProductoItem],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_proveedor_productos_fragment.html")?
+            .render(context!(
+                proveedor_id => proveedor_id,
+                items => items
+            ))
     }
 
     pub fn render_admin_comparador_fragment(

@@ -699,8 +699,7 @@ mod tests {
             &db,
             NuevoProveedorInput {
                 razon_social: "Proveedor Uno".to_string(),
-                cuit: None,
-                telefono: None,
+                ..Default::default()
             },
         )
         .await

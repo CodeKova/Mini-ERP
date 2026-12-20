@@ -4,10 +4,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::db::caja_repo::with_savepoint;
 use crate::db::{Database, DbError};
+use crate::domain::catalogo::normalizar_texto_busqueda;
 use crate::domain::compras::{
-    calcular_payload_hash_pago_proveedor, ComparativaProveedorItem, ComprasError,
-    EstadoFacturaCompra, MedioPagoProveedor, NuevoPagoProveedorInput, NuevoProveedorInput,
-    PagoProveedorConfirmado, ProveedorResumen, TipoComprobanteCompra,
+    calcular_payload_hash_pago_proveedor, normalizar_campo_opcional, validar_email_opcional,
+    ActualizarProveedorInput, AsignarCodigoProveedorResponse, ComparativaProveedorItem,
+    ComprasError, EstadoFacturaCompra, MedioPagoProveedor, NuevoPagoProveedorInput,
+    NuevoProveedorInput, PagoProveedorConfirmado, ProveedorProductoItem, ProveedorResumen,
+    TipoComprobanteCompra,
 };
 use crate::domain::money::{calcular_costo_aterrizado, BasisPoints, Centavos};
 
@@ -16,6 +19,21 @@ fn now_ts() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+fn row_to_proveedor(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProveedorResumen> {
+    Ok(ProveedorResumen {
+        id: r.get(0)?,
+        razon_social: r.get(1)?,
+        cuit: r.get(2)?,
+        telefono: r.get(3)?,
+        email: r.get(4)?,
+        direccion: r.get(5)?,
+        contacto_nombre: r.get(6)?,
+        notas: r.get(7)?,
+        activo: r.get::<_, i64>(8)? == 1,
+        creado_ts: r.get(9)?,
+    })
 }
 
 pub async fn crear_proveedor(
@@ -28,14 +46,12 @@ pub async fn crear_proveedor(
             "la razón social es obligatoria".to_string(),
         ));
     }
-    let cuit = input
-        .cuit
-        .map(|c| c.trim().to_string())
-        .filter(|c| !c.is_empty());
-    let telefono = input
-        .telefono
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
+    let cuit = normalizar_campo_opcional(input.cuit);
+    let telefono = normalizar_campo_opcional(input.telefono);
+    let email = validar_email_opcional(input.email)?;
+    let direccion = normalizar_campo_opcional(input.direccion);
+    let contacto_nombre = normalizar_campo_opcional(input.contacto_nombre);
+    let notas = normalizar_campo_opcional(input.notas);
 
     db.writer()
         .execute(move |conn| {
@@ -55,9 +71,9 @@ pub async fn crear_proveedor(
 
                 let ts = now_ts();
                 conn.execute(
-                    "INSERT INTO proveedores (razon_social, cuit, telefono, activo, creado_ts)
-                     VALUES (?1, ?2, ?3, 1, ?4)",
-                    params![razon_social, cuit, telefono, ts],
+                    "INSERT INTO proveedores (razon_social, cuit, telefono, email, direccion, contacto_nombre, notas, activo, creado_ts)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8)",
+                    params![razon_social, cuit, telefono, email, direccion, contacto_nombre, notas, ts],
                 )
                 .map_err(DbError::from)?;
 
@@ -67,6 +83,10 @@ pub async fn crear_proveedor(
                     razon_social,
                     cuit,
                     telefono,
+                    email,
+                    direccion,
+                    contacto_nombre,
+                    notas,
                     activo: true,
                     creado_ts: ts,
                 })
@@ -75,30 +95,288 @@ pub async fn crear_proveedor(
         .await?
 }
 
+pub async fn editar_proveedor(
+    db: &Database,
+    proveedor_id: i64,
+    input: ActualizarProveedorInput,
+) -> Result<ProveedorResumen, ComprasError> {
+    let razon_social = input.razon_social.trim().to_string();
+    if razon_social.is_empty() {
+        return Err(ComprasError::ProveedorInvalido(
+            "la razón social es obligatoria".to_string(),
+        ));
+    }
+    let cuit = normalizar_campo_opcional(input.cuit);
+    let telefono = normalizar_campo_opcional(input.telefono);
+    let email = validar_email_opcional(input.email)?;
+    let direccion = normalizar_campo_opcional(input.direccion);
+    let contacto_nombre = normalizar_campo_opcional(input.contacto_nombre);
+    let notas = normalizar_campo_opcional(input.notas);
+
+    db.writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_editar_proveedor", |conn| {
+                let meta: Option<(bool, i64)> = conn
+                    .query_row(
+                        "SELECT activo = 1, creado_ts FROM proveedores WHERE id = ?1",
+                        [proveedor_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+                let Some((activo, creado_ts)) = meta else {
+                    return Err(ComprasError::ProveedorNoEncontrado(proveedor_id));
+                };
+
+                if let Some(ref c) = cuit {
+                    let exists: bool = conn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM proveedores WHERE cuit = ?1 AND id != ?2)",
+                            params![c, proveedor_id],
+                            |r| r.get(0),
+                        )
+                        .map_err(DbError::from)?;
+                    if exists {
+                        return Err(ComprasError::CuitDuplicado(c.clone()));
+                    }
+                }
+
+                conn.execute(
+                    "UPDATE proveedores
+                     SET razon_social = ?1, cuit = ?2, telefono = ?3, email = ?4,
+                         direccion = ?5, contacto_nombre = ?6, notas = ?7
+                     WHERE id = ?8",
+                    params![
+                        razon_social,
+                        cuit,
+                        telefono,
+                        email,
+                        direccion,
+                        contacto_nombre,
+                        notas,
+                        proveedor_id
+                    ],
+                )
+                .map_err(DbError::from)?;
+
+                Ok(ProveedorResumen {
+                    id: proveedor_id,
+                    razon_social,
+                    cuit,
+                    telefono,
+                    email,
+                    direccion,
+                    contacto_nombre,
+                    notas,
+                    activo,
+                    creado_ts,
+                })
+            })
+        })
+        .await?
+}
+
 pub async fn listar_proveedores(db: &Database) -> Result<Vec<ProveedorResumen>, ComprasError> {
+    listar_proveedores_filtrado(db, None).await
+}
+
+/// Lista proveedores con filtro opcional `q` normalizado en Rust para `es-AR` (`Ñ`, `Á`, `É`).
+pub async fn listar_proveedores_filtrado(
+    db: &Database,
+    filtro: Option<&str>,
+) -> Result<Vec<ProveedorResumen>, ComprasError> {
+    let q_norm = filtro
+        .map(normalizar_texto_busqueda)
+        .filter(|s| !s.is_empty());
+
     db.reader()
-        .query(|conn| {
+        .query(move |conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, razon_social, cuit, telefono, activo, creado_ts
+                "SELECT id, razon_social, cuit, telefono, email, direccion, contacto_nombre, notas, activo, creado_ts
                  FROM proveedores
                  ORDER BY razon_social ASC, id ASC",
             )?;
             let rows = stmt
-                .query_map([], |r| {
-                    Ok(ProveedorResumen {
-                        id: r.get(0)?,
-                        razon_social: r.get(1)?,
-                        cuit: r.get(2)?,
-                        telefono: r.get(3)?,
+                .query_map([], row_to_proveedor)?
+                .collect::<Result<Vec<_>, _>>()?;
+
+            let Some(ref q) = q_norm else {
+                return Ok(rows);
+            };
+            let filtered = rows
+                .into_iter()
+                .filter(|p| {
+                    normalizar_texto_busqueda(&p.razon_social).contains(q)
+                        || p.cuit
+                            .as_deref()
+                            .map(|c| normalizar_texto_busqueda(c).contains(q))
+                            .unwrap_or(false)
+                        || p.contacto_nombre
+                            .as_deref()
+                            .map(|c| normalizar_texto_busqueda(c).contains(q))
+                            .unwrap_or(false)
+                        || p.email
+                            .as_deref()
+                            .map(|e| normalizar_texto_busqueda(e).contains(q))
+                            .unwrap_or(false)
+                })
+                .collect();
+            Ok(filtered)
+        })
+        .await
+        .map_err(ComprasError::from)
+}
+
+pub async fn listar_productos_por_proveedor(
+    db: &Database,
+    proveedor_id: i64,
+) -> Result<Vec<ProveedorProductoItem>, ComprasError> {
+    db.reader()
+        .query(move |conn| {
+            let existe: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM proveedores WHERE id = ?1)",
+                [proveedor_id],
+                |r| r.get(0),
+            )?;
+            if !existe {
+                return Ok(Err(ComprasError::ProveedorNoEncontrado(proveedor_id)));
+            }
+
+            let mut stmt = conn.prepare(
+                "SELECT p.id,
+                        p.nombre,
+                        (SELECT pc.codigo FROM producto_codigos pc WHERE pc.producto_id = p.id ORDER BY pc.codigo ASC LIMIT 1),
+                        p.precio_venta_centavos,
+                        p.activo,
+                        pp.creado_ts
+                 FROM producto_proveedores pp
+                 JOIN productos p ON p.id = pp.producto_id
+                 WHERE pp.proveedor_id = ?1
+                 ORDER BY pp.creado_ts DESC, pp.producto_id ASC",
+            )?;
+            let rows = stmt
+                .query_map([proveedor_id], |r| {
+                    Ok(ProveedorProductoItem {
+                        producto_id: r.get(0)?,
+                        nombre: r.get(1)?,
+                        primer_codigo: r.get(2)?,
+                        precio_venta_centavos: r.get(3)?,
                         activo: r.get::<_, i64>(4)? == 1,
                         creado_ts: r.get(5)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(rows)
+            Ok(Ok(rows))
         })
-        .await
-        .map_err(ComprasError::from)
+        .await?
+}
+
+/// Asigna de forma idempotente un producto (resuelto por código exacto) a un proveedor.
+pub async fn asignar_producto_por_codigo(
+    db: &Database,
+    proveedor_id: i64,
+    codigo_raw: &str,
+) -> Result<AsignarCodigoProveedorResponse, ComprasError> {
+    let codigo = codigo_raw.trim().to_string();
+    if codigo.is_empty() {
+        return Err(ComprasError::DatosInvalidos(
+            "el código a escanear es obligatorio".to_string(),
+        ));
+    }
+
+    db.writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_asignar_prod_proveedor", |conn| {
+                let prov_existe: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM proveedores WHERE id = ?1 AND activo = 1)",
+                        [proveedor_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(DbError::from)?;
+                if !prov_existe {
+                    return Err(ComprasError::ProveedorNoEncontrado(proveedor_id));
+                }
+
+                let prod_row: Option<(i64, String, String)> = conn
+                    .query_row(
+                        "SELECT p.id, p.nombre, pc.codigo
+                         FROM producto_codigos pc
+                         JOIN productos p ON p.id = pc.producto_id
+                         WHERE UPPER(pc.codigo) = UPPER(?1) AND p.activo = 1
+                         LIMIT 1",
+                        [&codigo],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((producto_id, nombre, codigo_canonico)) = prod_row else {
+                    return Err(ComprasError::CodigoNoDisponible(codigo));
+                };
+
+                let ya_asignado: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(
+                            SELECT 1 FROM producto_proveedores
+                            WHERE producto_id = ?1 AND proveedor_id = ?2
+                        )",
+                        params![producto_id, proveedor_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(DbError::from)?;
+
+                if !ya_asignado {
+                    conn.execute(
+                        "INSERT INTO producto_proveedores (producto_id, proveedor_id, creado_ts)
+                         VALUES (?1, ?2, ?3)",
+                        params![producto_id, proveedor_id, now_ts()],
+                    )
+                    .map_err(DbError::from)?;
+                }
+
+                Ok(AsignarCodigoProveedorResponse {
+                    proveedor_id,
+                    producto_id,
+                    nombre,
+                    codigo: codigo_canonico,
+                    ya_asignado,
+                })
+            })
+        })
+        .await?
+}
+
+pub async fn desvincular_producto_proveedor(
+    db: &Database,
+    proveedor_id: i64,
+    producto_id: i64,
+) -> Result<bool, ComprasError> {
+    db.writer()
+        .execute(move |conn| {
+            with_savepoint(conn, "sp_desvincular_prod_proveedor", |conn| {
+                let prov_existe: bool = conn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM proveedores WHERE id = ?1)",
+                        [proveedor_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(DbError::from)?;
+                if !prov_existe {
+                    return Err(ComprasError::ProveedorNoEncontrado(proveedor_id));
+                }
+
+                let deleted = conn
+                    .execute(
+                        "DELETE FROM producto_proveedores
+                         WHERE proveedor_id = ?1 AND producto_id = ?2",
+                        params![proveedor_id, producto_id],
+                    )
+                    .map_err(DbError::from)?;
+                Ok(deleted > 0)
+            })
+        })
+        .await?
 }
 
 pub async fn actualizar_ganancia_objetivo_producto(
@@ -429,6 +707,7 @@ mod tests {
                 razon_social: "Distribuidora Alfa".to_string(),
                 cuit: Some("30-11111111-1".to_string()),
                 telefono: Some("11-4000-0000".to_string()),
+                ..Default::default()
             },
         )
         .await
@@ -440,7 +719,7 @@ mod tests {
             NuevoProveedorInput {
                 razon_social: "Otra".to_string(),
                 cuit: Some("30-11111111-1".to_string()),
-                telefono: None,
+                ..Default::default()
             },
         )
         .await;
@@ -474,8 +753,7 @@ mod tests {
             &db,
             NuevoProveedorInput {
                 razon_social: "Alfa".to_string(),
-                cuit: None,
-                telefono: None,
+                ..Default::default()
             },
         )
         .await
@@ -484,8 +762,7 @@ mod tests {
             &db,
             NuevoProveedorInput {
                 razon_social: "Beta".to_string(),
-                cuit: None,
-                telefono: None,
+                ..Default::default()
             },
         )
         .await
@@ -611,5 +888,104 @@ mod tests {
         )
         .await;
         assert!(matches!(sobre, Err(ComprasError::MontoSuperaSaldo { .. })));
+    }
+
+    #[tokio::test]
+    async fn contacto_edicion_busqueda_es_ar_y_asignacion_nm_con_indice() {
+        let (_dir, db, _admin_id, prod_id) = setup_db().await;
+
+        // Cargar código para el producto semilla
+        db.writer()
+            .execute(move |conn| {
+                conn.execute(
+                    "INSERT INTO producto_codigos (producto_id, codigo, tipo) VALUES (?1, 'CAB-25', 'SKU')",
+                    [prod_id],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let p = crear_proveedor(
+            &db,
+            NuevoProveedorInput {
+                razon_social: "ÑANDÚ ÁLAMO S.R.L.".to_string(),
+                cuit: Some("30-72223334-5".to_string()),
+                telefono: Some("11-5555-1234".to_string()),
+                email: Some("ventas@nandu.com.ar".to_string()),
+                direccion: Some("Av. Corrientes 1234".to_string()),
+                contacto_nombre: Some("María Pérez".to_string()),
+                notas: Some("Entrega martes y jueves".to_string()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(p.email.as_deref(), Some("ventas@nandu.com.ar"));
+
+        // Búsqueda no-ASCII es-AR
+        let hits = listar_proveedores_filtrado(&db, Some("ñandú")).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, p.id);
+
+        let hits_alamo = listar_proveedores_filtrado(&db, Some("alamo")).await.unwrap();
+        assert_eq!(hits_alamo.len(), 1);
+
+        // Edición preserva CUIT y actualiza contacto
+        let editado = editar_proveedor(
+            &db,
+            p.id,
+            ActualizarProveedorInput {
+                razon_social: "ÑANDÚ ÁLAMO S.R.L.".to_string(),
+                cuit: Some("30-72223334-5".to_string()),
+                telefono: Some("11-6666-9999".to_string()),
+                email: Some("compras@nandu.com.ar".to_string()),
+                direccion: Some("Av. Santa Fe 500".to_string()),
+                contacto_nombre: Some("José Gómez".to_string()),
+                notas: Some("Sin cargo".to_string()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(editado.cuit.as_deref(), Some("30-72223334-5"));
+        assert_eq!(editado.email.as_deref(), Some("compras@nandu.com.ar"));
+
+        // Asignación idempotente por código
+        let a1 = asignar_producto_por_codigo(&db, p.id, "CAB-25").await.unwrap();
+        assert!(!a1.ya_asignado);
+        let a2 = asignar_producto_por_codigo(&db, p.id, "cab-25").await.unwrap();
+        assert!(a2.ya_asignado);
+
+        let asignados = listar_productos_por_proveedor(&db, p.id).await.unwrap();
+        assert_eq!(asignados.len(), 1);
+
+        // Verificar EXPLAIN QUERY PLAN usando idx_producto_proveedores_proveedor_id
+        let prov_id = p.id;
+        let plans: Vec<String> = db
+            .reader()
+            .query(move |conn| {
+                let mut stmt = conn.prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT p.id, p.nombre, p.precio_venta_centavos, p.activo, pp.creado_ts
+                     FROM producto_proveedores pp
+                     JOIN productos p ON p.id = pp.producto_id
+                     WHERE pp.proveedor_id = ?1
+                     ORDER BY pp.creado_ts DESC, pp.producto_id ASC",
+                )?;
+                let rows = stmt
+                    .query_map([prov_id], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert!(
+            plans.iter().any(|s| s.contains("idx_producto_proveedores_proveedor_id")),
+            "EXPLAIN QUERY PLAN debe usar idx_producto_proveedores_proveedor_id, obtenido: {plans:?}"
+        );
+
+        // Desvincular
+        let removed = desvincular_producto_proveedor(&db, p.id, prod_id).await.unwrap();
+        assert!(removed);
+        assert!(listar_productos_por_proveedor(&db, p.id).await.unwrap().is_empty());
     }
 }

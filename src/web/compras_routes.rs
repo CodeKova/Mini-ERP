@@ -1,15 +1,16 @@
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 
 use crate::auth::rbac::RequireAdmin;
 use crate::db::{compras_repo, proveedores_repo, DbError};
 use crate::domain::compras::{
-    ComprasError, NuevaFacturaCompraInput, NuevoPagoProveedorInput, NuevoProveedorInput,
+    ActualizarProveedorInput, ComprasError, NuevaFacturaCompraInput, NuevoPagoProveedorInput,
+    NuevoProveedorInput,
 };
 
 use super::routes::AppState;
@@ -25,6 +26,17 @@ pub struct ActualizarGananciaObjetivoRequest {
     pub ganancia_objetivo_bp: i64,
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct ListarProveedoresQuery {
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AsignarCodigoProveedorRequest {
+    pub codigo: String,
+}
+
 pub fn compras_router() -> Router<AppState> {
     Router::new()
         .route("/admin/compras", get(compras_panel_handler))
@@ -36,6 +48,19 @@ pub fn compras_router() -> Router<AppState> {
         .route(
             "/admin/proveedores",
             get(listar_proveedores_handler).post(crear_proveedor_handler),
+        )
+        .route("/admin/proveedores/{id}", put(editar_proveedor_handler))
+        .route(
+            "/admin/proveedores/{id}/productos",
+            get(listar_productos_proveedor_handler),
+        )
+        .route(
+            "/admin/proveedores/{id}/productos/asignar-codigo",
+            post(asignar_codigo_proveedor_handler),
+        )
+        .route(
+            "/admin/proveedores/{id}/productos/{producto_id}",
+            delete(desvincular_producto_proveedor_handler),
         )
         .route("/admin/proveedores/pagos", post(registrar_pago_proveedor_handler))
         .route(
@@ -52,6 +77,7 @@ fn compras_error_to_response(err: ComprasError) -> Response {
     match err {
         ComprasError::ProveedorNoEncontrado(_)
         | ComprasError::ProductoNoEncontrado(_)
+        | ComprasError::CodigoNoDisponible(_)
         | ComprasError::FacturaNoEncontrada(_) => {
             (StatusCode::NOT_FOUND, err.to_string()).into_response()
         }
@@ -136,9 +162,11 @@ async fn anular_factura_compra_handler(
 async fn listar_proveedores_handler(
     State(state): State<AppState>,
     RequireAdmin(user): RequireAdmin,
+    Query(query): Query<ListarProveedoresQuery>,
     headers: HeaderMap,
 ) -> Response {
-    let proveedores = match proveedores_repo::listar_proveedores(&state.db).await {
+    let filtro = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let proveedores = match proveedores_repo::listar_proveedores_filtrado(&state.db, filtro).await {
         Ok(p) => p,
         Err(e) => return compras_error_to_response(e),
     };
@@ -155,11 +183,109 @@ async fn listar_proveedores_handler(
 
     match state
         .templates
-        .render_admin_proveedores(&user.username, user.rol.as_str(), &proveedores)
+        .render_admin_proveedores(&user.username, user.rol.as_str(), &proveedores, filtro)
     {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+async fn editar_proveedor_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path(proveedor_id): Path<i64>,
+    Json(input): Json<ActualizarProveedorInput>,
+) -> Response {
+    match proveedores_repo::editar_proveedor(&state.db, proveedor_id, input).await {
+        Ok(prov) => (StatusCode::OK, Json(prov)).into_response(),
+        Err(e) => compras_error_to_response(e),
+    }
+}
+
+fn is_htmx(headers: &HeaderMap) -> bool {
+    headers
+        .get("HX-Request")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
+async fn listar_productos_proveedor_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path(proveedor_id): Path<i64>,
+    headers: HeaderMap,
+) -> Response {
+    match proveedores_repo::listar_productos_por_proveedor(&state.db, proveedor_id).await {
+        Ok(items) => {
+            if is_htmx(&headers) {
+                match state
+                    .templates
+                    .render_admin_proveedor_productos_fragment(proveedor_id, &items)
+                {
+                    Ok(html) => Html(html).into_response(),
+                    Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            } else {
+                (StatusCode::OK, Json(items)).into_response()
+            }
+        }
+        Err(e) => compras_error_to_response(e),
+    }
+}
+
+async fn asignar_codigo_proveedor_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path(proveedor_id): Path<i64>,
+    Json(req): Json<AsignarCodigoProveedorRequest>,
+) -> Response {
+    match proveedores_repo::asignar_producto_por_codigo(&state.db, proveedor_id, &req.codigo).await {
+        Ok(res) => (StatusCode::OK, Json(res)).into_response(),
+        Err(e) => compras_error_to_response(e),
+    }
+}
+
+async fn desvincular_producto_proveedor_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    Path((proveedor_id, producto_id)): Path<(i64, i64)>,
+    headers: HeaderMap,
+) -> Response {
+    let removed = match proveedores_repo::desvincular_producto_proveedor(
+        &state.db,
+        proveedor_id,
+        producto_id,
+    )
+    .await
+    {
+        Ok(r) => r,
+        Err(e) => return compras_error_to_response(e),
+    };
+
+    if is_htmx(&headers) {
+        let items = match proveedores_repo::listar_productos_por_proveedor(&state.db, proveedor_id).await {
+            Ok(i) => i,
+            Err(e) => return compras_error_to_response(e),
+        };
+        return match state
+            .templates
+            .render_admin_proveedor_productos_fragment(proveedor_id, &items)
+        {
+            Ok(html) => Html(html).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    }
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "proveedor_id": proveedor_id,
+            "producto_id": producto_id,
+            "removed": removed,
+        })),
+    )
+        .into_response()
 }
 
 async fn crear_proveedor_handler(
@@ -296,6 +422,10 @@ mod tests {
         for (uri, method) in [
             ("/admin/compras", "GET"),
             ("/admin/proveedores", "GET"),
+            ("/admin/proveedores/1", "PUT"),
+            ("/admin/proveedores/1/productos", "GET"),
+            ("/admin/proveedores/1/productos/asignar-codigo", "POST"),
+            ("/admin/proveedores/1/productos/1", "DELETE"),
             ("/admin/productos/1/comparador", "GET"),
         ] {
             for c in [&cookie_caja] {
@@ -329,6 +459,7 @@ mod tests {
         assert_eq!(panel_res.status(), StatusCode::OK);
 
         let js_res = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/static/compras.js")
@@ -338,5 +469,16 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(js_res.status(), StatusCode::OK);
+
+        let hid_js_res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/static/proveedores-hid.js")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(hid_js_res.status(), StatusCode::OK);
     }
 }

@@ -97,17 +97,69 @@ pub struct ProveedorResumen {
     pub razon_social: String,
     pub cuit: Option<String>,
     pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub contacto_nombre: Option<String>,
+    #[serde(default)]
+    pub notas: Option<String>,
     pub activo: bool,
     pub creado_ts: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NuevoProveedorInput {
     pub razon_social: String,
     #[serde(default)]
     pub cuit: Option<String>,
     #[serde(default)]
     pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub contacto_nombre: Option<String>,
+    #[serde(default)]
+    pub notas: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActualizarProveedorInput {
+    pub razon_social: String,
+    #[serde(default)]
+    pub cuit: Option<String>,
+    #[serde(default)]
+    pub telefono: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub direccion: Option<String>,
+    #[serde(default)]
+    pub contacto_nombre: Option<String>,
+    #[serde(default)]
+    pub notas: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProveedorProductoItem {
+    pub producto_id: i64,
+    pub nombre: String,
+    pub primer_codigo: Option<String>,
+    pub precio_venta_centavos: i64,
+    pub activo: bool,
+    pub creado_ts: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsignarCodigoProveedorResponse {
+    pub proveedor_id: i64,
+    pub producto_id: i64,
+    pub nombre: String,
+    pub codigo: String,
+    pub ya_asignado: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +302,8 @@ pub enum ComprasError {
     CuitDuplicado(String),
     #[error("producto {0} no encontrado o inactivo")]
     ProductoNoEncontrado(i64),
+    #[error("código {0} no encontrado o producto inactivo")]
+    CodigoNoDisponible(String),
     #[error("factura de compra {0} no encontrada")]
     FacturaNoEncontrada(i64),
     #[error("la factura de compra {0} ya se encuentra anulada")]
@@ -272,6 +326,34 @@ pub enum ComprasError {
     Money(#[from] MoneyError),
     #[error("error de base de datos: {0}")]
     Db(#[from] DbError),
+}
+
+/// Normaliza un campo de texto opcional: `trim()` y convierte vacío en `None`.
+pub fn normalizar_campo_opcional(raw: Option<String>) -> Option<String> {
+    raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Valida un email opcional: si está presente y no vacío tras `trim()`,
+/// exige que contenga exactamente una `@` con texto antes y después y sin espacios.
+pub fn validar_email_opcional(raw: Option<String>) -> Result<Option<String>, ComprasError> {
+    let Some(email) = normalizar_campo_opcional(raw) else {
+        return Ok(None);
+    };
+    if email.chars().any(|c| c.is_whitespace()) {
+        return Err(ComprasError::ProveedorInvalido(format!(
+            "formato de email inválido: {email}"
+        )));
+    }
+    let mut parts = email.split('@');
+    let local = parts.next().unwrap_or("");
+    let domain = parts.next().unwrap_or("");
+    let extra = parts.next();
+    if local.is_empty() || domain.is_empty() || extra.is_some() {
+        return Err(ComprasError::ProveedorInvalido(format!(
+            "formato de email inválido: {email}"
+        )));
+    }
+    Ok(Some(email))
 }
 
 /// Resuelve la ganancia efectiva en Basis Points siguiendo la prioridad:
@@ -389,6 +471,28 @@ mod tests {
             resolver_ganancia_efectiva(0, 2000, None).unwrap(),
             (BasisPoints(2000), false)
         );
+    }
+
+    #[test]
+    fn validacion_email_opcional_proveedores() {
+        assert_eq!(validar_email_opcional(None).unwrap(), None);
+        assert_eq!(validar_email_opcional(Some("   ".to_string())).unwrap(), None);
+        assert_eq!(
+            validar_email_opcional(Some("  ventas@nandu.com.ar ".to_string())).unwrap(),
+            Some("ventas@nandu.com.ar".to_string())
+        );
+        assert!(matches!(
+            validar_email_opcional(Some("correo-sin-arroba".to_string())),
+            Err(ComprasError::ProveedorInvalido(_))
+        ));
+        assert!(matches!(
+            validar_email_opcional(Some("@dominio.com".to_string())),
+            Err(ComprasError::ProveedorInvalido(_))
+        ));
+        assert!(matches!(
+            validar_email_opcional(Some("a b@dominio.com".to_string())),
+            Err(ComprasError::ProveedorInvalido(_))
+        ));
     }
 
     #[test]
