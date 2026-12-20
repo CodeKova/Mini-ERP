@@ -1,0 +1,17 @@
+{
+  "url": "http://127.0.0.1:3000",
+  "token": "",
+  "modo": "upsert",
+  "price_strategy": "median",
+  "scope": "ean13",
+  "with_proveedores": false,
+  "batch_size": 1000,
+  "workers": 4,
+  "transport": "rest",
+  "dry_run": false,
+  "cache_dir": ".sepa-import/cache",
+  "auto_download": false,
+  "download_dir": ".sepa-import/downloads",
+  "dataset_url": "https://datos.produccion.gob.ar/dataset/sepa-precios",
+  "download_timeout": 60
+}

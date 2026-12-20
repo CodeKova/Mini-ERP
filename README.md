@@ -160,7 +160,8 @@ cargo build --release
 - `GET/POST /caja/clientes`, `GET /caja/cuentas-corrientes`, `GET /caja/cuentas-corrientes/clientes/{id}`, `POST /caja/cuentas-corrientes/cobros`, `POST /caja/cuentas-corrientes/movimientos/{id}/revertir`: gestión de clientes, `Boleta de Cuenta Corriente`, cobros idempotentes y reversiones (`ADMIN`, `CAJA`).
 - `GET/POST /caja/devoluciones`: circuito de `Devolución` con reingreso de stock y efecto financiero explícito (`ADMIN`, `CAJA`).
 - `POST /api/v1/ingesta/lote`, `GET /api/v1/ingesta/lotes/{idempotency_key}`: ingesta estructurada de maestros por lotes JSON (`crear_solo` / `upsert`, `dry-run` e idempotencia auditable; `ADMIN` vía Bearer o cookie `erp_session`).
-- `POST /mcp`: servidor MCP (*Model Context Protocol*) Streamable HTTP (JSON-RPC 2.0) embebido en `erp-mini serve` (`ADMIN` vía Bearer o cookie `erp_session`; `GET /mcp` responde `405` con `Allow: POST`), con flujo obligatorio en 2 pasos (`ingesta_simular` → `ingesta_confirmar`) y 5 herramientas (`ingesta_esquema`, `catalogo_consultar`, `ingesta_simular`, `ingesta_confirmar`, `ingesta_consultar_lote`).
+- `POST /mcp`: servidor MCP (*Model Context Protocol*) Streamable HTTP (JSON-RPC 2.0) embebido en `erp-mini serve` (`ADMIN` vía Bearer o cookie `erp_session`; `GET /mcp` responde `405` con `Allow: POST`), con flujo obligatorio en 2 pasos (`ingesta_simular` → `ingesta_confirmar`) y 5 herramientas (`ingesta_esquema`, `catalogo_consultar`, `ingesta_simular`, `ingesta_confirmar`, `ingesta_consultar_lote`). Ver guía operativa en [docs/mcp.md](docs/mcp.md).
+- Scripts operativos de ingesta SEPA versionados en [scripts/sepa/](scripts/sepa/) (`sepa_importer.py`, `sepa-import.sh`, `sepa-import.ps1`, `config.example.json`) con autodescarga atómica (`--auto-download` y `--fallback-local`).
 - `GET/POST /admin/tokens`, `POST /admin/tokens/{id}/revocar`: gestión administrativa de API tokens revocables (`ADMIN`).
 - `GET/POST /admin/medios-pago`, `POST /admin/medios-pago/{id}`, `POST /admin/medios-pago/{id}/toggle`: gestión administrativa en tiempo real del catálogo de medios de pago con costos `%`/`$` (`ADMIN`).
 
@@ -189,7 +190,9 @@ npx unchained doctor
 ## Estructura del Repositorio
 
 ```text
+├── docs/                  # Documentación operativa (docs/mcp.md) y blueprints de diseño
 ├── migrations/              # Migraciones SQL (0001_init.sql .. 0009_api_ingesta_y_tokens.sql)
+├── scripts/sepa/            # Importador SEPA multiplataforma (stdlib Python >= 3.9, wrappers .sh/.ps1)
 ├── specs-workspace/         # Roadmap, cambios archivados y specs Gherkin vivas
 ├── src/
 │   ├── auth/                # Argon2id, sesiones en DB y extractores RBAC

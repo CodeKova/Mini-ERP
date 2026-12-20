@@ -7,11 +7,11 @@
 
 ## Active Increment
 
-_(Sin ítems activos pendientes; listo para promover `docs-mcp-y-script-sepa-autodescarga` desde `## Next Increment`.)_
+_(Sin ítems pendientes en Active Increment.)_
 
 ## Next Increment
 
-- **`[V4-06]` `docs-mcp-y-script-sepa-autodescarga`**: Documentación operativa de uso del servidor MCP, incorporación versionada al repositorio del script de ingesta SEPA (actualmente local/ignorado en `.gitignore`) y descarga automática del último ZIP desde `https://datos.produccion.gob.ar/dataset/sepa-precios`. Ref.: [ROADMAP_V4.md §2.6](../ROADMAP_V4.md#26-documentación-de-uso-mcp-y-script-sepa-con-autodescarga-docs-mcp-y-script-sepa-autodescarga)
+_(Sin ítems pendientes en Next Increment.)_
 
 ### Open Questions
 
@@ -27,7 +27,7 @@ _(Sin ítems activos pendientes; listo para promover `docs-mcp-y-script-sepa-aut
 | `OQ-V4-02` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-20):** Al editar un `Pedido POS` tomado (`EN_PROCESO` y `en_papelera = 0`) por la terminal titular en `/pos/panel`, los ítems originales conservan su `precio_unitario_centavos` congelado al modificar unidades o descuentos (dentro del tope del rol), mientras que los nuevos ítems agregados usan el `precio_venta_centavos` vigente del catálogo (rechazando si es `<= 0`). El guardado es explícito y atómico vía `PUT /caja/pedidos/{id}/items` (renovando `locked_at` sin afectar stock); si el operador libera el pedido tras guardar cambios, persisten los cambios guardados al volver a `PENDIENTE` sin bloqueo de terminal, y cualquier edición no guardada en el navegador se descarta. | `pos-editar-pedido-tomado-en-panel` | Product Owner | Cerrado previo a `/spec-propose`. |
 | `OQ-V4-03` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-20):** El operador `CAJA` solo cuenta billetes e ingresa el efectivo físico (`conteo_fisico`); al confirmar el cierre, el backend autosuma en `i64` los medios no efectivos del turno (`TARJETA`, `TRANSFERENCIA` desglosando `VERIFICADA` y `PENDIENTE`, `CUENTA_CORRIENTE` y cobros CC no efectivos netos de `REVERSION`) y devuelve ese resumen al operador y el desglose completo a `ADMIN`, manteniendo **estrictamente ocultos** `saldo_teorico_centavos` y `diferencia_centavos` para `CAJA` (alineado con `source_of_truth.md` §3.2). Cálculo determinístico sin nueva migración destructiva. | `caja-arqueo-ciego-autosuma-no-efectivo` | Product Owner / Operaciones | Cerrado previo a `/spec-propose`. |
 | `OQ-V4-05` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-20):** `razon_social` obligatoria y `cuit` (único si no es nulo), `telefono`, `email`, `direccion`, `contacto_nombre` y `notas` opcionales (`#[serde(default)]`) preservando compatibilidad con `ingesta_repo`, `mcp_repo` y `compras_steps`. Relación producto–proveedor **N:M** en `producto_proveedores(producto_id, proveedor_id, creado_ts, PRIMARY KEY (producto_id, proveedor_id))` con índice `idx_producto_proveedores_proveedor_id` (`ON DELETE CASCADE`). Escaneo en cadena USB HID **idempotente y no bloqueante**: código ya asignado devuelve `200 OK` (`ya_asignado: true`) + aviso informativo en `aria-live`; código inexistente o inactivo devuelve `404 Not Found` + error en `aria-live`; en todos los casos limpia y conserva el foco en el input HID. | `admin-proveedores-contacto-y-asignacion-hid` | Product Owner / Tech Lead | Cerrado previo a `/spec-propose`. |
-| `OQ-V4-06` | ¿En qué ruta del repo se versiona el script SEPA (`scripts/sepa/`), qué runtime soporta (Python cross-platform + wrapper shell/PowerShell) y cómo maneja fallback si `datos.produccion.gob.ar` está caído o cambia la estructura del recurso? | `docs-mcp-y-script-sepa-autodescarga` | Tech Lead | Previo a `/spec-propose`. |
+| `OQ-V4-06` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-20):** El motor SEPA (Python `>= 3.9`, solo biblioteca estándar) se versiona en `scripts/sepa/sepa_importer.py` junto con wrappers delgados `scripts/sepa/sepa-import.sh` (bash) y `scripts/sepa/sepa-import.ps1` (PowerShell) y plantilla `scripts/sepa/config.example.json` sin token, manteniendo `/.sepa-import/`, `/*.zip`, `.mcp.json` y `.env` ignorados en `.gitignore`. La autodescarga consulta el endpoint público CKAN `package_show?id=sepa-precios` (con fallback a parsing HTML de enlaces `.zip`), descarga por streaming a `.part` validando `zipfile.is_zipfile()` antes de renombrar atómicamente (`os.replace`), y ante caída de red/timeout/cambio de formato falla explícitamente con código distinto de cero indicando `--zip <ruta-local>` (o fallback explícito con `--fallback-local`). | `docs-mcp-y-script-sepa-autodescarga` | Tech Lead | Cerrado previo a `/spec-propose`. |
 
 ## Future Possibilities
 
@@ -81,3 +81,4 @@ _(Sin ítems activos pendientes; listo para promover `docs-mcp-y-script-sepa-aut
 - [x] pos-editar-pedido-tomado-en-panel (archived 2026-12-20)
 - [x] caja-arqueo-ciego-autosuma-no-efectivo (archived 2026-12-20)
 - [x] admin-proveedores-contacto-y-asignacion-hid (archived 2026-12-20)
+- [x] docs-mcp-y-script-sepa-autodescarga (archived 2026-12-20)
