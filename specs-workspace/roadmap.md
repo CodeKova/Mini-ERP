@@ -4,10 +4,36 @@
 > Evolución v2.0 (UI "Blueprint Técnico" + RBAC `ADMIN`/`CAJA`) derivada de [UI.md](../UI.md) (decisiones `now` congeladas tras `spec-interview`: `1A 2A 3A 4A 5A`). Prototipos canónicos: `docs/design/blueprint-admin.html` y `docs/design/blueprint-caja.html`. Definition of Done común: [UI.md §7](../UI.md).
 > Evolución v3.0 (Mostrador POS Operativo, Reactividad HTMX, Medios de Pago con Costos y Catálogo Vivo) derivada de [POS_OPERATIVO_V3.md](../POS_OPERATIVO_V3.md) (decisiones congeladas tras entrevista: `1A`, `2` por análisis de `catalogo.csv`, `3A`, `4A`, `5A`, `6A`). Definition of Done v3.0: [POS_OPERATIVO_V3.md §5](../POS_OPERATIVO_V3.md).
 > Evolución v4.0 (Papelera y Edición de Pedidos POS, Arqueo Ciego No-Efectivo, Squircle de Montos, Proveedores HID y SEPA/MCP) derivada de [ROADMAP_V4.md](../ROADMAP_V4.md) (pendiente de resolución `OQ-V4-01`..`OQ-V4-06`). Índice por incremento: [ROADMAP_V4.md §Índice](../ROADMAP_V4.md#índice-de-referencias-por-incremento). Definition of Done v4.0: [ROADMAP_V4.md §5](../ROADMAP_V4.md#5-criterios-de-aceptación-y-definition-of-done-v40).
+> Evolución v5.0 (UI "Mini-ERP Ledger" — Integración Stitch 15 pantallas, offline-first sin CDNs externos, compilación estática Tailwind + `darkMode: 'class'` Plano Nocturno/Papel Técnico, layouts base `admin.html` / `caja.html` y `/admin/inventario` con ajustes manuales auditados en SQLite).
 
 ## Active Increment
 
-_(Sin ítems pendientes en Active Increment.)_
+1. **`ui-stitch-shell-tokens-y-login`** *(Sin dependencias en Active Increment)*:
+   - Compilación offline-first de Tailwind CSS + tokens semánticos "Mini-ERP Ledger" (`Plano Nocturno` por defecto con `html.dark` `#081425`, `Papel Técnico` claro `#FFF8F5`), animaciones `panelEnter` / `ledgerFlash`, fuentes locales `woff2` e íconos SVG sin CDNs externos.
+   - Plantillas base reutilizables `templates/layouts/admin.html` y `templates/layouts/caja.html` (extrayendo head, barra superior con `/health` y estado real de Turno de Caja sincronizado con SQLite WAL, selector `#theme-toggle` persistido en `localStorage` + `<meta name="color-scheme">` con prevención FOUC inline no diferida y evento `storage`, y sidebars diferenciados por rol `ADMIN` y `CAJA`).
+   - Preservación de atajos de teclado (`Alt+1..5`, `F2`, `F4`, `F6`, `F8`, `F9`, `?`, `Esc`, `T`), compatibilidad con `templates/base.html` y pantalla `Login` (`acceso_al_sistema_login/code.html`) conectada a `/login`.
+2. **`ui-stitch-modulos-caja`** *(Depende de: `ui-stitch-shell-tokens-y-login`)*:
+   - Integrar las 4 pantallas `CAJA` extendiendo `templates/layouts/caja.html` conectadas a handlers Axum y datos reales SQLite con aritmética `i64` formateada en `es-AR` (`$ 1.250,00`):
+     - `Caja y Arqueo Ciego` (`caja_y_arqueo_ciego_caja/code.html` -> `/caja/panel`, `/caja/arqueo`)
+     - `Mostrador POS` (`mostrador_pos_caja/code.html` -> `/pos/panel`)
+     - `Cuentas Corrientes y Clientes` (`cuentas_corrientes_y_clientes_caja/code.html` -> `/caja/cuentas-corrientes`, `/caja/clientes`)
+     - `Devoluciones` (`devoluciones_caja/code.html` -> `/caja/devoluciones`, búsqueda de tickets vía HTMX)
+   - RBAC estricto `CAJA`: prohibido exponer costos, márgenes, ganancias o enlaces a módulos `/admin/*` tanto en el HTML renderizado como en los endpoints.
+3. **`ui-stitch-admin-operacion`** *(Depende de: `ui-stitch-shell-tokens-y-login`)*:
+   - Integrar las 5 pantallas `ADMIN` operativas extendiendo `templates/layouts/admin.html` con middleware RBAC `ADMIN`, HTMX y datos reales SQLite (`i64` formateado `es-AR`):
+     - `Consola Gerencial` (`consola_gerencial_admin/code.html` -> `/admin/panel`)
+     - `Alertas` (`alertas_operativas_admin/code.html` -> `/admin/alertas` con filtros HTMX)
+     - `Inventario y Stock` (`inventario_y_stock_admin/code.html` -> nueva ruta `/admin/inventario` con lectura real de stock/movimientos, filtros HTMX y ajustes manuales auditados en `stock_movimientos` + `admin_auditoria`)
+     - `Compras` (`compras_y_proveedores_admin/code.html` -> `/admin/compras`)
+     - `Proveedores` (`proveedores_admin/code.html` -> `/admin/proveedores` con alta/edición HTMX y asignación HID)
+4. **`ui-stitch-admin-config-y-verificacion`** *(Depende de: `ui-stitch-modulos-caja`, `ui-stitch-admin-operacion`)*:
+   - Integrar las 5 pantallas `ADMIN` de configuración y sistema extendiendo `templates/layouts/admin.html` con HTMX y RBAC `ADMIN`:
+     - `Remarcador` (`remarcador_de_precios_admin/code.html` -> `/admin/remarcador` con cálculo en vivo en enteros `i64` y redondeo Half-Up)
+     - `Códigos & SKU` (`c_digos_sku_admin/code.html` -> `/admin/codigos` con emisión de etiquetas EAN-13/SKU)
+     - `Medios de Pago` (`medios_de_pago_admin/code.html` -> `/admin/medios-pago` con alta/edición y recargos en basis points/centavos)
+     - `Backups 3-2-1` (`backups_3_2_1_admin/code.html` -> `/admin/backups` con disparo/restauración vía HTMX)
+     - `Sistema` (`sistema_y_usuarios_admin/code.html` -> `/admin/sistema` con gestión de usuarios/sesiones/PIN)
+   - Verificación integral de todas las rutas de ambos sidebars (`200 OK` para rol autorizado, `403`/redirección para rol no autorizado), cambio de tema `#theme-toggle` (Plano Nocturno / Papel Técnico) en todas las vistas, `/health` + estado de turno en topbar y suite completa (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `npx unchained lint specs-workspace/specs --corpus`, `npx unchained check-invariants`).
 
 ## Next Increment
 
