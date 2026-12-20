@@ -37,6 +37,8 @@ Referencia operativa derivada de la ejecución real de Unchained en `erp-mini` (
   cargo test --test bdd
   ```
   (Recordar limpiar o restaurar `$env:BDD_FEATURES_PATH` si se corre la suite viva completa.)
+- **Filtro posicional de `cargo test` vs `tests/bdd.rs`:** nunca correr `cargo test <filtro>` pelado sin target; `cucumber-rs` recibe el argumento posicional y aborta con `unexpected argument ... (exit code: 2)`. Usar siempre `cargo test --lib <filtro>` (o `-- --exact`) o `cargo test --test <integracion> <filtro>`.
+- **Verificación de salida observable en Windows / Git Bash:** no conformarse con `exit 0` silencioso. En Git Bash, el shim `python3` de WindowsApps puede producir salida vacía sin ejecutar el script real. Validar `stdout`/`stderr` esperados, códigos de salida negativos reales en pruebas de error y fin de línea `LF` al generar o editar scripts `.sh`.
 - **Nota sobre `unchained doctor`:**
   - `unchained doctor` no acepta `--json`.
   - Si `rust-test` demora más que el timeout interno de `doctor`, `unchained doctor` puede reportar `[FAIL] invariants` por timeout aunque las invariantes pasen. Usar `npx unchained check-invariants` como compuerta autoritativa.
@@ -46,3 +48,25 @@ Referencia operativa derivada de la ejecución real de Unchained en `erp-mini` (
 ## 5. Política de `source_of_truth.md`
 - Conforme a `.agents/rules/source-of-truth-and-docs.md`, ningún subagente debe mutar `source_of_truth.md` sin confirmación explícita del usuario.
 - Durante `spec-propose` / `spec-apply`, registrar cualquier actualización recomendada para `source_of_truth.md` en `design.md` y en `SOURCE_OF_TRUTH_NOTES`, de modo que el usuario pueda revisarla y aprobarla antes de `/spec-archive <change-id>`.
+
+---
+
+## 6. Trampas de SQLite en `migrations/**` y `src/db/**` (Unicode y O(N²))
+- **`LOWER()` nativo de SQLite es ASCII-only:** Rust `.to_lowercase()` convierte Unicode completo (`Ñ` -> `ñ`, `Á` -> `á`, `É` -> `é`), mientras que SQLite `LOWER()` solo convierte `A-Z`. Comparar `WHERE LOWER(nombre) = ?1` con un valor en minúsculas desde Rust rompe el matching en nombres `es-AR` y puede disparar `UNIQUE constraint failed` (HTTP 500) en cargas reales. Exigir al menos 1 caso de prueba con caracteres no-ASCII (`Ñ`, `Á`, `É`).
+- **Triggers y `DELETE`/`UPDATE` sobre columnas `UNINDEXED` en FTS5:** filtrar `WHERE producto_id = NEW.id` en una tabla virtual FTS5 donde `producto_id` es `UNINDEXED` provoca full table scans O(N²) por cada fila insertada. Usar siempre `WHERE rowid = ...` (con `rowid = producto_id`), índices funcionales sobre expresiones filtradas y caché en memoria por transacción en ingesta por lotes. Verificar con `EXPLAIN QUERY PLAN` o test de regresión multi-lote.
+
+---
+
+## 7. Triage Acotado de Tests *Flaky* en `check-invariants`
+- Bajo carga paralela de `cargo test`, tests sensibles a timing/concurrencia (por ejemplo `db::tests::escritor_unico_serializa_concurrencia_y_reporta_timeout` con `WriterBusyTimeout`) pueden fallar de forma transitoria aunque el código esté sano.
+- **Protocolo para `unchained-verifier`:**
+  1. Verificar que el fallo afecte **únicamente** a 1 test de concurrencia/timing no tocado por el `git diff`.
+  2. Ejecutarlo aislado: `cargo test --lib <nombre_test> -- --exact`.
+  3. Re-correr `npx unchained check-invariants` **1 sola vez**.
+  4. Si pasa: no emitir `REJECTED_REMEDIABLE`; registrar la inestabilidad en `ADVISORY_JUDGE` y `LATENT_DEFECTS_FOUND`. Si falla de nuevo: devolver `VERDICT: REJECTED_REMEDIABLE`.
+
+---
+
+## 8. Ventana de `unchained drift` (Hotfix Lane 0) y Workarounds Silenciosos
+- **Chequeo en Fase 0:** ejecutar `npx unchained drift --format json` antes de proponer cambios. Si existen hallazgos `hotfix-grace-expired`, o `hotfix-grace-active` sobre archivos que el cambio va a modificar, detenerse *fail-closed* y requerir `/spec-reconcile`.
+- **Regla anti-workaround silencioso:** cuando se detecte un defecto real del backend fuera del alcance del cambio actual (por ejemplo un HTTP 500 por `LOWER()` Unicode), está prohibido enterrarlo detrás de un workaround de cliente sin dejar registro. Documentarlo siempre en `LATENT_DEFECTS_FOUND` con archivo, síntoma y causa raíz.
