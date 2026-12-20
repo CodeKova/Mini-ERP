@@ -101,6 +101,20 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Package SEPA Importer zip and SHA256
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          SEPA_PKG="erp-mini-sepa-importer-${TAG}"
+          mkdir -p "dist/${SEPA_PKG}"
+          cp scripts/sepa/sepa_importer.py \
+             scripts/sepa/sepa-import.sh \
+             scripts/sepa/sepa-import.ps1 \
+             scripts/sepa/config.example.json \
+             "dist/${SEPA_PKG}/"
+          chmod +x "dist/${SEPA_PKG}/sepa-import.sh"
+          (cd dist && zip -r "${SEPA_PKG}.zip" "${SEPA_PKG}" && sha256sum "${SEPA_PKG}.zip" > "${SEPA_PKG}.zip.sha256")
+
       - name: Generate consolidated SHA256SUMS.txt
         shell: bash
         run: |
