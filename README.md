@@ -151,6 +151,7 @@ cargo build --release
 - `GET/POST /pos/pedidos`, `POST /pos/pedidos/{id}/cancelar`: alta, listado y cancelación de `Pedido POS` en Mostrador (`ADMIN`, `CAJA`).
 - `GET /caja/pedidos`, `GET /caja/pedidos/{id}`, `GET /caja/pedidos/stream`: cola de `Pedido POS`, detalle y stream SSE en Caja (`ADMIN`, `CAJA`).
 - `POST /caja/pedidos/{id}/tomar`, `/heartbeat`, `/liberar`, `/liberar-y-retomar`, `/cobrar`, `/cancelar`: ciclo de vida completo y cobro atómico de `Pedido POS` (`ADMIN`, `CAJA`).
+- `GET /admin/pedidos-papelera`, `POST /admin/pedidos-papelera/{id}/revisar`, `POST /admin/pedidos-papelera/{id}/restaurar`: papelera de auditoría de `Pedido POS` descartados con motivo, revisión y restauración a `PENDIENTE` (`ADMIN`).
 - `GET /admin/compras`, `POST /admin/compras/facturas`, `POST /admin/compras/facturas/{id}/anular`: panel, alta idempotente y anulación integral de facturas de compra (`ADMIN`).
 - `GET/POST /admin/proveedores`, `POST /admin/proveedores/pagos`: alta/listado de proveedores y pagos idempotentes con impacto explícito en Caja (`ADMIN`).
 - `GET /admin/productos/{id}/comparador`, `POST /admin/productos/{id}/ganancia-objetivo`: comparador por `Costo Aterrizado` y configuración de `Ganancia Objetivo` (`ADMIN`).

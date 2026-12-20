@@ -62,6 +62,7 @@ pub enum TipoEventoPedido {
     Retomado,
     Cobrado,
     Cancelado,
+    Papelera,
 }
 
 impl TipoEventoPedido {
@@ -73,8 +74,67 @@ impl TipoEventoPedido {
             Self::Retomado => "RETOMADO",
             Self::Cobrado => "COBRADO",
             Self::Cancelado => "CANCELADO",
+            Self::Papelera => "PAPELERA",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum EstadoRevisionPapelera {
+    PendienteRevision,
+    Revisado,
+    Restaurado,
+}
+
+impl EstadoRevisionPapelera {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::PendienteRevision => "PENDIENTE_REVISION",
+            Self::Revisado => "REVISADO",
+            Self::Restaurado => "RESTAURADO",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_uppercase().as_str() {
+            "PENDIENTE_REVISION" => Some(Self::PendienteRevision),
+            "REVISADO" => Some(Self::Revisado),
+            "RESTAURADO" => Some(Self::Restaurado),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnviarPedidoPapeleraInput {
+    pub motivo: String,
+    #[serde(default)]
+    pub terminal_lock_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct GestionPapeleraInput {
+    #[serde(default)]
+    pub nota_revision: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PedidoPapeleraRegistro {
+    pub id: i64,
+    pub pedido_id: i64,
+    pub estado_anterior: String,
+    pub motivo: String,
+    pub enviado_por_id: i64,
+    pub enviado_por_username: String,
+    pub terminal_lock_id: Option<String>,
+    pub enviado_ts: i64,
+    pub estado_revision: EstadoRevisionPapelera,
+    pub revisado_por_id: Option<i64>,
+    pub revisado_por_username: Option<String>,
+    pub revisado_ts: Option<i64>,
+    pub nota_revision: Option<String>,
+    pub total_centavos: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +159,8 @@ pub struct PedidoResumen {
     pub locked_at: Option<i64>,
     pub total_centavos: i64,
     pub creado_ts: i64,
+    #[serde(default)]
+    pub en_papelera: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +215,10 @@ pub enum PedidoError {
     TopeDescuentoExcedido { descuento_bp: i64, tope_bp: i64 },
     #[error("pedido no encontrado: {0}")]
     PedidoNoEncontrado(i64),
+    #[error("registro de papelera no encontrado: {0}")]
+    PapeleraNoEncontrada(i64),
+    #[error("el motivo de envío a papelera debe tener entre 3 y 240 caracteres")]
+    MotivoPapeleraInvalido,
     #[error("conflicto de estado en pedido {pedido_id}: actual {estado_actual}")]
     ConflictoEstado {
         pedido_id: i64,
@@ -187,6 +253,33 @@ struct CanonicalCobroPedidoPayload<'a> {
     cliente_id: Option<i64>,
     descuento_total_bp: i64,
     pagos: &'a [PagoVentaInput],
+}
+
+/// Valida y recorta el motivo obligatorio de envío a papelera (`3..=240` caracteres Unicode).
+pub fn validar_motivo_papelera(raw: &str) -> Result<String, PedidoError> {
+    let trimmed = raw.trim();
+    let len = trimmed.chars().count();
+    if !(3..=240).contains(&len) {
+        return Err(PedidoError::MotivoPapeleraInvalido);
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Normaliza texto en `es-AR` para búsqueda case-insensitive sin distinguir acentos ni `Ñ`/`ñ`.
+pub fn normalizar_texto_busqueda_es_ar(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.trim().chars().flat_map(|c| c.to_lowercase()) {
+        match ch {
+            'á' | 'à' | 'ä' | 'â' => out.push('a'),
+            'é' | 'è' | 'ë' | 'ê' => out.push('e'),
+            'í' | 'ì' | 'ï' | 'î' => out.push('i'),
+            'ó' | 'ò' | 'ö' | 'ô' => out.push('o'),
+            'ú' | 'ù' | 'ü' | 'û' => out.push('u'),
+            'ñ' => out.push('n'),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 /// Calcula el SHA-256 hex canónico del cobro de un Pedido POS (incluye `pedido_id`, excluye secretos de PIN).
@@ -261,5 +354,22 @@ mod tests {
             calcular_payload_hash_cobro_pedido(10, &base_input),
             calcular_payload_hash_cobro_pedido(11, &base_input)
         );
+    }
+
+    #[test]
+    fn normalizacion_es_ar_y_validacion_motivo_papelera() {
+        assert_eq!(
+            normalizar_texto_busqueda_es_ar("SEÑA DE ÁLVARO EN CAÑERÍA"),
+            "sena de alvaro en caneria"
+        );
+        assert_eq!(
+            normalizar_texto_busqueda_es_ar("  Ñandú Épico Útil Óptimo  "),
+            "nandu epico util optimo"
+        );
+        assert!(validar_motivo_papelera("   ").is_err());
+        assert!(validar_motivo_papelera("ab").is_err());
+        assert_eq!(validar_motivo_papelera("  Motivo válido  ").unwrap(), "Motivo válido");
+        let largo = "a".repeat(241);
+        assert!(validar_motivo_papelera(&largo).is_err());
     }
 }

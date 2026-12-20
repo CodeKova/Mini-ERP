@@ -11,6 +11,7 @@ pub mod dashboard_backups_steps;
 pub mod devoluciones_steps;
 pub mod medios_pago_steps;
 pub mod money_steps;
+pub mod pedidos_papelera_steps;
 pub mod pedidos_steps;
 pub mod pos_mostrador_steps;
 pub mod remarcador_csv_steps;
@@ -106,6 +107,7 @@ pub struct ErpWorld {
 
     // Pedidos POS a Caja
     pub pedido_id: Option<i64>,
+    pub papelera_id: Option<i64>,
     pub vendedor_cookie: Option<String>,
     pub pedido_base_centavos: Option<i64>,
     pub last_pedido_cobro_payload: Option<Value>,

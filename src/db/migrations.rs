@@ -53,6 +53,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0013_fts5_rowid_y_categorias_lower_idx",
         include_str!("../../migrations/0013_fts5_rowid_y_categorias_lower_idx.sql"),
     ),
+    (
+        "0014_pedidos_papelera_auditoria",
+        include_str!("../../migrations/0014_pedidos_papelera_auditoria.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -929,5 +933,54 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    #[test]
+    fn migracion_0014_crea_pedidos_papelera_e_indices() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_v14.db");
+
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.reader()
+            .query_blocking(|conn| {
+                let has_col: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('pedidos') WHERE name = 'en_papelera')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(has_col, "falta columna pedidos.en_papelera");
+
+                let has_table: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pedidos_papelera')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(has_table, "falta tabla pedidos_papelera");
+
+                for idx_name in [
+                    "idx_pedidos_papelera_estado_ts",
+                    "idx_pedidos_papelera_pedido_id",
+                ] {
+                    let exists: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [idx_name],
+                        |r| r.get(0),
+                    )?;
+                    assert!(exists, "falta índice {idx_name}");
+                }
+
+                let count_v14: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0014_pedidos_papelera_auditoria'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v14, 1);
+                Ok(())
+            })
+            .unwrap();
+
+        drop(db);
+        // Reinicio idempotente
+        let _db2 = Database::open(&db_path, 5000).unwrap();
     }
 }
