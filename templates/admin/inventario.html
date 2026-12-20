@@ -1,0 +1,151 @@
+{% extends "layouts/admin.html" %}
+{% block title %}Inventario y Stock — Mini-ERP{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel" aria-labelledby="inventario-title">
+    <header class="panel-head page-header">
+      <div>
+        <h1 id="inventario-title" class="panel-title">Inventario y Stock</h1>
+        <p class="text-muted">Control de existencias en mili-unidades con ajustes manuales auditados.</p>
+      </div>
+      <div class="actions-row">
+        <button type="button" id="btn-nuevo-ajuste-stock" class="btn btn-primary btn--sm">
+          Ajuste manual
+        </button>
+      </div>
+    </header>
+
+    <div class="panel-body">
+      <form id="inventario-filtro-form"
+            method="get"
+            action="/admin/inventario"
+            hx-get="/admin/inventario"
+            hx-target="#inventario-contenido"
+            hx-swap="innerHTML"
+            class="form-grid">
+        <div class="field">
+          <label for="inventario-q">Buscar producto</label>
+          <input id="inventario-q"
+                 name="q"
+                 type="search"
+                 class="ctrl"
+                 value="{{ vista.filtro_q }}"
+                 placeholder="Ej: Caño Ñandú Eléctrico Ávila"
+                 autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="inventario-categoria">Categoría</label>
+          <select id="inventario-categoria" name="categoria_id" class="ctrl">
+            <option value="">Todas las categorías</option>
+            {% for cat in vista.categorias %}
+              <option value="{{ cat.id }}"{% if vista.filtro_categoria_id == cat.id %} selected{% endif %}>{{ cat.nombre }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="inventario-estado">Estado de stock</label>
+          <select id="inventario-estado" name="estado" class="ctrl">
+            <option value="todos"{% if vista.filtro_estado == "todos" %} selected{% endif %}>Todos</option>
+            <option value="negativo"{% if vista.filtro_estado == "negativo" %} selected{% endif %}>Negativo</option>
+            <option value="critico"{% if vista.filtro_estado == "critico" %} selected{% endif %}>Crítico</option>
+            <option value="normal"{% if vista.filtro_estado == "normal" %} selected{% endif %}>Normal</option>
+            <option value="inactivo"{% if vista.filtro_estado == "inactivo" %} selected{% endif %}>Inactivo</option>
+          </select>
+        </div>
+        <div class="actions-row" style="align-self:end;">
+          <button type="submit" class="btn btn-secondary">Filtrar</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="inventario-feedback" class="alert-region" aria-live="polite"></div>
+
+    <div id="inventario-contenido" aria-live="polite">
+      {% include "admin/_inventario_tabla.html" %}
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg-ajuste-stock" class="modal modal-dialog" aria-labelledby="dlg-ajuste-stock-title">
+  <form id="ajuste-stock-form"
+        method="post"
+        action="/admin/inventario/ajustar"
+        hx-post="/admin/inventario/ajustar"
+        hx-target="#inventario-feedback"
+        hx-swap="innerHTML"
+        hx-disabled-elt="find button[type='submit']"
+        class="form-stack">
+    <header class="modal-head">
+      <h2 id="dlg-ajuste-stock-title" class="panel-title">Ajuste manual auditado</h2>
+    </header>
+    <div class="form-grid">
+      <div class="field">
+        <label for="ajuste-producto-id">Producto</label>
+        <select id="ajuste-producto-id" name="producto_id" class="ctrl" required>
+          {% for p in vista.productos %}
+            <option value="{{ p.id }}">{{ p.nombre }} ({{ p.stock_mili | mili }} mili-u)</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ajuste-cantidad-mili">Delta (mili-unidades, distinto de 0)</label>
+        <input id="ajuste-cantidad-mili"
+               name="cantidad_mili"
+               type="number"
+               step="1"
+               class="ctrl num font-mono"
+               placeholder="Ej: -2000 o 1000"
+               required
+               autofocus>
+      </div>
+    </div>
+    <div class="field">
+      <label for="ajuste-motivo">Motivo (obligatorio, 3–240 caracteres)</label>
+      <textarea id="ajuste-motivo"
+                name="motivo"
+                rows="2"
+                minlength="3"
+                maxlength="240"
+                class="ctrl"
+                placeholder="Ej: Conteo físico por merma"
+                required></textarea>
+    </div>
+    <footer class="modal-actions">
+      <button type="button" class="btn btn-secondary" data-modal-close="dlg-ajuste-stock">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Confirmar ajuste</button>
+    </footer>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  var dlg = document.getElementById("dlg-ajuste-stock");
+  var btnOpen = document.getElementById("btn-nuevo-ajuste-stock");
+  var selProducto = document.getElementById("ajuste-producto-id");
+  var inputDelta = document.getElementById("ajuste-cantidad-mili");
+
+  if (btnOpen && dlg && typeof dlg.showModal === "function") {
+    btnOpen.addEventListener("click", function () {
+      dlg.showModal();
+      if (inputDelta) inputDelta.focus();
+    });
+  }
+
+  document.addEventListener("click", function (ev) {
+    var trigger = ev.target.closest(".js-abrir-ajuste-stock");
+    if (!trigger || !dlg || typeof dlg.showModal !== "function") return;
+    var pid = trigger.getAttribute("data-producto-id");
+    if (selProducto && pid) selProducto.value = pid;
+    dlg.showModal();
+    if (inputDelta) inputDelta.focus();
+  });
+
+  document.addEventListener("click", function (ev) {
+    var closeBtn = ev.target.closest("[data-modal-close='dlg-ajuste-stock']");
+    if (closeBtn && dlg && dlg.open) {
+      dlg.close();
+    }
+  });
+})();
+</script>
+{% endblock %}

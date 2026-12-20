@@ -1,0 +1,145 @@
+{% from "components/macros.html" import badge %}
+{% set filtro = tipo_filtro | default("todas") %}
+
+{% if filtro == "todas" or filtro == "backup" %}
+<div class="panel-body" data-alerta-seccion="backup">
+  <h2 id="alerta-backup-title">Estado del último backup</h2>
+  <p>
+    {% if alertas.ultimo_backup.severidad == "critica" %}
+      {{ badge(alertas.ultimo_backup.estado, "coral") }}
+    {% elif alertas.ultimo_backup.severidad == "advertencia" %}
+      {{ badge(alertas.ultimo_backup.estado, "amber") }}
+    {% else %}
+      {{ badge(alertas.ultimo_backup.estado, "emerald") }}
+    {% endif %}
+    {{ alertas.ultimo_backup.mensaje }}
+  </p>
+  {% if alertas.ultimo_backup.detalle_error %}
+    <p class="text-muted">{{ alertas.ultimo_backup.detalle_error }}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if filtro == "todas" or filtro == "stock" %}
+<div class="panel-body" data-alerta-seccion="stock">
+  <h2 id="alerta-stock-neg-title">Stock negativo (<span class="num">{{ alertas.stock_negativo | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-stock-neg-title">
+    <table class="tech-table">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Stock</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if alertas.stock_negativo | length == 0 %}
+          <tr><td colspan="2" class="text-muted">Sin productos con stock negativo.</td></tr>
+        {% else %}
+          {% for item in alertas.stock_negativo %}
+            <tr>
+              <th scope="row">{{ item.nombre }}</th>
+              <td class="num"><span class="badge badge--coral num">{{ item.stock_mili | mili }}</span></td>
+            </tr>
+          {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel-body" data-alerta-seccion="stock-bajo">
+  <h2 id="alerta-stock-bajo-title">Stock bajo (<span class="num">{{ alertas.stock_bajo | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-stock-bajo-title">
+    <table class="tech-table">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Stock actual</th>
+          <th scope="col" class="num">Stock mínimo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if alertas.stock_bajo | length == 0 %}
+          <tr><td colspan="3" class="text-muted">Sin productos por debajo del stock mínimo.</td></tr>
+        {% else %}
+          {% for item in alertas.stock_bajo %}
+            <tr>
+              <th scope="row">{{ item.nombre }}</th>
+              <td class="num">{{ item.stock_mili | mili }}</td>
+              <td class="num">{{ item.stock_minimo_mili | mili }}</td>
+            </tr>
+          {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if filtro == "todas" or filtro == "rotacion" %}
+<div class="panel-body" data-alerta-seccion="rotacion">
+  <h2 id="alerta-sin-rotacion-title">Productos sin rotación (<span class="num">{{ alertas.sin_rotacion | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-sin-rotacion-title">
+    <table class="tech-table">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Stock</th>
+          <th scope="col">Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if alertas.sin_rotacion | length == 0 %}
+          <tr><td colspan="3" class="text-muted">Sin productos marcados como SIN_ROTACION.</td></tr>
+        {% else %}
+          {% for item in alertas.sin_rotacion %}
+            <tr>
+              <th scope="row">{{ item.nombre }}</th>
+              <td class="num">{{ item.stock_mili | mili }}</td>
+              <td>
+                <button type="button"
+                        data-modal-open="dlg-reactivar-producto"
+                        data-action-url="/admin/productos/{{ item.producto_id }}/reactivar"
+                        data-target-label="{{ item.nombre }}"
+                        class="btn btn--sm btn-primary">Reactivar</button>
+              </td>
+            </tr>
+          {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if filtro == "todas" or filtro == "margen" %}
+<div class="panel-body" data-alerta-seccion="margen">
+  <h2 id="alerta-desvio-title">Desvío de Ganancia Objetivo (<span class="num">{{ alertas.desvio_margen | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="alerta-desvio-title">
+    <table class="tech-table">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Objetivo</th>
+          <th scope="col" class="num">Real</th>
+          <th scope="col" class="num">Desvío</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if alertas.desvio_margen | length == 0 %}
+          <tr><td colspan="4" class="text-muted">Sin productos con desvío de margen por encima del umbral.</td></tr>
+        {% else %}
+          {% for item in alertas.desvio_margen %}
+            <tr>
+              <th scope="row">{{ item.nombre }}</th>
+              <td class="num">{{ item.ganancia_objetivo_bp | pct_bp }}</td>
+              <td class="num">{{ item.margen_real_bp | pct_bp }}</td>
+              <td class="num"><span class="badge badge--amber num">{{ item.desvio_bp | pct_bp }}</span></td>
+            </tr>
+          {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

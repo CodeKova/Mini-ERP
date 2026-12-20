@@ -7,6 +7,7 @@ pub mod csv_repo;
 pub mod dashboard_repo;
 pub mod devoluciones_repo;
 pub mod ingesta_repo;
+pub mod inventario_repo;
 pub mod mcp_repo;
 pub mod medios_pago_repo;
 pub mod migrations;

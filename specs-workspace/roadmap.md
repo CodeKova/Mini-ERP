@@ -8,14 +8,7 @@
 
 ## Active Increment
 
-1. **`ui-stitch-admin-operacion`** *(Depende de: `ui-stitch-shell-tokens-y-login` — completado)*:
-   - Integrar las 5 pantallas `ADMIN` operativas extendiendo `templates/layouts/admin.html` con middleware RBAC `ADMIN`, HTMX y datos reales SQLite (`i64` formateado `es-AR`):
-     - `Consola Gerencial` (`consola_gerencial_admin/code.html` -> `/admin/panel`)
-     - `Alertas` (`alertas_operativas_admin/code.html` -> `/admin/alertas` con filtros HTMX)
-     - `Inventario y Stock` (`inventario_y_stock_admin/code.html` -> nueva ruta `/admin/inventario` con lectura real de stock/movimientos, filtros HTMX y ajustes manuales auditados en `stock_movimientos` + `admin_auditoria`)
-     - `Compras` (`compras_y_proveedores_admin/code.html` -> `/admin/compras`)
-     - `Proveedores` (`proveedores_admin/code.html` -> `/admin/proveedores` con alta/edición HTMX y asignación HID)
-2. **`ui-stitch-admin-config-y-verificacion`** *(Depende de: `ui-stitch-modulos-caja` — completado, `ui-stitch-admin-operacion`)*:
+1. **`ui-stitch-admin-config-y-verificacion`** *(Depende de: `ui-stitch-modulos-caja` — completado, `ui-stitch-admin-operacion` — completado)*:
    - Integrar las 5 pantallas `ADMIN` de configuración y sistema extendiendo `templates/layouts/admin.html` con HTMX y RBAC `ADMIN`:
      - `Remarcador` (`remarcador_de_precios_admin/code.html` -> `/admin/remarcador` con cálculo en vivo en enteros `i64` y redondeo Half-Up)
      - `Códigos & SKU` (`c_digos_sku_admin/code.html` -> `/admin/codigos` con emisión de etiquetas EAN-13/SKU)
@@ -99,3 +92,4 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] docs-mcp-y-script-sepa-autodescarga (archived 2026-12-20)
 - [x] ui-stitch-shell-tokens-y-login (archived 2026-12-20)
 - [x] ui-stitch-modulos-caja (archived 2026-12-20)
+- [x] ui-stitch-admin-operacion (archived 2026-12-20)

@@ -213,6 +213,18 @@ impl TemplateEngine {
             include_str!("../../templates/admin/alertas.html"),
         )?;
         env.add_template(
+            "admin/_alertas_contenido.html",
+            include_str!("../../templates/admin/_alertas_contenido.html"),
+        )?;
+        env.add_template(
+            "admin/inventario.html",
+            include_str!("../../templates/admin/inventario.html"),
+        )?;
+        env.add_template(
+            "admin/_inventario_tabla.html",
+            include_str!("../../templates/admin/_inventario_tabla.html"),
+        )?;
+        env.add_template(
             "admin/backups.html",
             include_str!("../../templates/admin/backups.html"),
         )?;
@@ -567,12 +579,65 @@ impl TemplateEngine {
         rol: &str,
         alertas: &crate::domain::dashboard::AlertasResumen,
     ) -> Result<String, minijinja::Error> {
+        self.render_admin_alertas_con_turno(username, rol, alertas, "todas", None)
+    }
+
+    pub fn render_admin_alertas_con_turno(
+        &self,
+        username: &str,
+        rol: &str,
+        alertas: &crate::domain::dashboard::AlertasResumen,
+        tipo_filtro: &str,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
         self.env.get_template("admin/alertas.html")?.render(context!(
             username => username,
             rol => rol,
             active_nav => "alertas",
-            alertas => alertas
+            alertas => alertas,
+            tipo_filtro => tipo_filtro,
+            turno => turno
         ))
+    }
+
+    pub fn render_admin_alertas_contenido(
+        &self,
+        alertas: &crate::domain::dashboard::AlertasResumen,
+        tipo_filtro: &str,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_alertas_contenido.html")?
+            .render(context!(
+                alertas => alertas,
+                tipo_filtro => tipo_filtro
+            ))
+    }
+
+    pub fn render_admin_inventario(
+        &self,
+        username: &str,
+        rol: &str,
+        vista: &crate::domain::inventario::InventarioVista,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/inventario.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "inventario",
+                vista => vista,
+                turno => turno
+            ))
+    }
+
+    pub fn render_admin_inventario_tabla(
+        &self,
+        vista: &crate::domain::inventario::InventarioVista,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_inventario_tabla.html")?
+            .render(context!(vista => vista))
     }
 
     pub fn render_admin_backups(
