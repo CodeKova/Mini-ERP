@@ -3,13 +3,20 @@
 > Semilla inicial derivada de la Sección 6 de [source_of_truth.md](../source_of_truth.md) (`v0.4-active`).
 > Evolución v2.0 (UI "Blueprint Técnico" + RBAC `ADMIN`/`CAJA`) derivada de [UI.md](../UI.md) (decisiones `now` congeladas tras `spec-interview`: `1A 2A 3A 4A 5A`). Prototipos canónicos: `docs/design/blueprint-admin.html` y `docs/design/blueprint-caja.html`. Definition of Done común: [UI.md §7](../UI.md).
 > Evolución v3.0 (Mostrador POS Operativo, Reactividad HTMX, Medios de Pago con Costos y Catálogo Vivo) derivada de [POS_OPERATIVO_V3.md](../POS_OPERATIVO_V3.md) (decisiones congeladas tras entrevista: `1A`, `2` por análisis de `catalogo.csv`, `3A`, `4A`, `5A`, `6A`). Definition of Done v3.0: [POS_OPERATIVO_V3.md §5](../POS_OPERATIVO_V3.md).
+> Evolución v4.0 (Papelera y Edición de Pedidos POS, Arqueo Ciego No-Efectivo, Squircle de Montos, Proveedores HID y SEPA/MCP) derivada de [ROADMAP_V4.md](../ROADMAP_V4.md) (pendiente de resolución `OQ-V4-01`..`OQ-V4-06`). Índice por incremento: [ROADMAP_V4.md §Índice](../ROADMAP_V4.md#índice-de-referencias-por-incremento). Definition of Done v4.0: [ROADMAP_V4.md §5](../ROADMAP_V4.md#5-criterios-de-aceptación-y-definition-of-done-v40).
 
 ## Active Increment
 
-(Sin ítems activos; todo el alcance v3.0 completado.)
+(Sin ítems activos; el bloque v4.0 aguarda resolución de `Open Questions` en `Next Increment` antes de promover a `now`.)
 
 ## Next Increment
 
+- **`[V4-01]` `pos-pedidos-papelera-revision-admin`**: Permite a un empleado (`CAJA`) enviar un `Pedido POS` a una papelera de auditoría en lugar de descartarlo silenciosamente, para que `ADMIN` revise los pedidos descartados con motivo, operador y timestamp (y decida su disposición). Ref.: [ROADMAP_V4.md §2.1](../ROADMAP_V4.md#21-papelera-de-pedidos-pos-con-revisión-de-admin-pos-pedidos-papelera-revision-admin)
+- **`[V4-02]` `pos-editar-pedido-tomado-en-panel`**: Permite que `CAJA` tome un `Pedido POS` pendiente y lo abra directamente en `/pos/panel` para agregar nuevos ítems o modificar unidades/cantidades antes de cobrar, manteniendo el bloqueo de terminal con heartbeat y las reglas de precios congelados. Ref.: [ROADMAP_V4.md §2.2](../ROADMAP_V4.md#22-edición-de-pedido-pos-tomado-en-panel-pos-pos-editar-pedido-tomado-en-panel)
+- **`[V4-03]` `caja-arqueo-ciego-autosuma-no-efectivo`**: En el cierre de `Turno de Caja` con `Arqueo Ciego`, suma automáticamente los medios de pago no efectivos (transferencias, tarjetas, QR/billeteras) para que el empleado solo cuente billetes e ingrese el monto físico en efectivo, preservando oculto el saldo teórico de efectivo para `CAJA`. Ref.: [ROADMAP_V4.md §2.3](../ROADMAP_V4.md#23-arqueo-ciego-con-autosuma-de-medios-no-efectivo-caja-arqueo-ciego-autosuma-no-efectivo)
+- **`[V4-04]` `ui-montos-squircle-negro-y-reportes`**: Aplica un contenedor visual *squircle* negro de alto contraste detrás de los montos de dinero (incluyendo el signo `$`) en la interfaz operativa y en los reportes/impresiones para mejorar su legibilidad cumpliendo WCAG 2.2 AA. Ref.: [ROADMAP_V4.md §2.4](../ROADMAP_V4.md#24-montos-monetarios-con-squircle-negro-en-ui-y-reportes-ui-montos-squircle-negro-y-reportes)
+- **`[V4-05]` `admin-proveedores-contacto-y-asignacion-hid`**: Alta/edición de proveedores por `ADMIN` con datos de contacto y flujo rápido de asignación de productos seleccionando un proveedor y escaneando códigos de barras en cadena (HID). Ref.: [ROADMAP_V4.md §2.5](../ROADMAP_V4.md#25-proveedores-con-datos-de-contacto-y-asignación-en-cadena-hid-admin-proveedores-contacto-y-asignacion-hid)
+- **`[V4-06]` `docs-mcp-y-script-sepa-autodescarga`**: Documentación operativa de uso del servidor MCP, incorporación versionada al repositorio del script de ingesta SEPA (actualmente local/ignorado en `.gitignore`) y descarga automática del último ZIP desde `https://datos.produccion.gob.ar/dataset/sepa-precios`. Ref.: [ROADMAP_V4.md §2.6](../ROADMAP_V4.md#26-documentación-de-uso-mcp-y-script-sepa-con-autodescarga-docs-mcp-y-script-sepa-autodescarga)
 
 ### Open Questions
 
@@ -21,6 +28,12 @@
 | `OQ-NEXT-02` | **Resuelto (2026-12-18):** Smoke test ejecutado en navegador embebido (`Chrome/152.0.7977.167`): `/login` + 8/8 recursos locales `200 OK` sin errores de consola/red, toggle de contraseña y renderizado Blueprint verificados (`static/app.css` incluye además fallbacks `@supports not`). | `ui-blueprint-tokens-shell-y-login` | Tech Lead | Cerrado previo a `/spec-verify`. |
 | `OQ-NEXT-03` | **Resuelto (2026-12-18):** El comparador por Costo Aterrizado y el Remarcador Masivo/CSV se derivan de la gramática Blueprint Técnico existente (`static/app.css`, `templates/components/macros.html`) sin agregar vistas nuevas en `docs/design/blueprint-admin.html` (`1A 2A 3A 4A 5A`). | `ui-blueprint-compras-proveedores-remarcador` | Product Owner | Cerrado en `spec-propose`. |
 | `OQ-NEXT-04` | **Resuelto en entrevista autónoma (`Opción A`, 2026-12-18):** Auditoría WCAG 2.2 AA 100% offline mediante cálculo determinista de contraste (`>= 4.5:1` texto, `>= 3:1` UI/bordes) + aserciones estructurales en `cargo test` (`tests/steps/web_ui_steps.rs`) y smoke test manual de teclado (`Tab`/`Esc`/`F2..F9`), con umbral de `0` violaciones AA bloqueantes en ambos temas. | `ui-blueprint-wcag-fallbacks-y-limpieza` | Tech Lead | Cerrado previo a `/spec-apply`. |
+| `OQ-V4-01` | ¿Qué estados de `Pedido POS` pueden enviarse a papelera, si requiere motivo obligatorio y si `ADMIN` puede restaurar/marcar como revisado o solo auditar? | `pos-pedidos-papelera-revision-admin` | Product Owner | Previo a `/spec-propose` (via `/spec-interview`). |
+| `OQ-V4-02` | Al editar un `Pedido POS` tomado en `/pos/panel`, ¿los ítems originales mantienen su precio congelado al cambiar unidades mientras los nuevos usan precio vigente de catálogo, y qué ocurre si se libera el pedido tras editarlo? | `pos-editar-pedido-tomado-en-panel` | Product Owner | Previo a `/spec-propose` (via `/spec-interview`). |
+| `OQ-V4-03` | ¿El operador `CAJA` visualiza la autosuma de medios no efectivos al cerrar o solo ingresa el efectivo mientras el backend totaliza y muestra el desglose a `ADMIN` (alineado con `source_of_truth.md` §Arqueo Ciego), y cómo se reflejan transferencias pendientes vs. verificadas? | `caja-arqueo-ciego-autosuma-no-efectivo` | Product Owner / Operaciones | Previo a `/spec-propose` (confirmar si requiere actualizar `source_of_truth.md`). |
+| `OQ-V4-04` | ¿Qué borde/contraste usa el *squircle* negro en modo oscuro y en `@media print` para cumplir WCAG 2.2 AA, y en qué alcances aplica (tablas, KPIs, carrito POS, totales y reportes)? | `ui-montos-squircle-negro-y-reportes` | UX / Tech Lead | Previo a `/spec-propose` (aplicando `/modern-web-guidance`). |
+| `OQ-V4-05` | ¿Qué campos de contacto son obligatorios vs. opcionales en `proveedores`, si la relación producto–proveedor es N:M (`producto_proveedores`) o 1:N, y cómo responde el escaneo en cadena ante códigos inexistentes o ya asignados? | `admin-proveedores-contacto-y-asignacion-hid` | Product Owner / Tech Lead | Previo a `/spec-propose` (via `/spec-interview`). |
+| `OQ-V4-06` | ¿En qué ruta del repo se versiona el script SEPA (`scripts/sepa/`), qué runtime soporta (Python cross-platform + wrapper shell/PowerShell) y cómo maneja fallback si `datos.produccion.gob.ar` está caído o cambia la estructura del recurso? | `docs-mcp-y-script-sepa-autodescarga` | Tech Lead | Previo a `/spec-propose`. |
 
 ## Future Possibilities
 
@@ -28,6 +41,7 @@
 - Constancia opcional de entrega parcial en Cuentas Corrientes y exportación de resúmenes por WhatsApp/PDF.
 - Módulo opcional y desacoplado de facturación electrónica (ARCA WSFEv1) en caso de que el comercio decida abandonar su facturador externo.
 - `ui-blueprint-impresion-termica-y-telemetria-lan`: plantillas configurables de ticket 58/80 mm (HTML `@media print`, sin ESC/POS) y monitor en vivo de terminales `CAJA` conectadas en la LAN dentro de `/admin/sistema`.
+- **`[V4-F1]` `modulo-gestion-inventario`**: Módulo integral de gestión de inventario (conteos físicos/cíclicos, ajustes manuales auditados por merma o diferencia, stock mínimo con alertas de reposición y trazabilidad de movimientos). Ref.: [ROADMAP_V4.md §3.1](../ROADMAP_V4.md#31-módulo-de-gestión-de-inventario-modulo-gestion-inventario)
 
 ## Non-Goals
 
