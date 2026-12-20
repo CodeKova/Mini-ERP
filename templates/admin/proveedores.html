@@ -8,10 +8,28 @@
         <h1 id="proveedores-title" class="panel-title">Proveedores y Pagos</h1>
         <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
       </div>
+      <div class="page-actions">
+        <button type="button" id="btn-nuevo-proveedor" class="btn btn-primary">
+          Nuevo proveedor
+        </button>
+      </div>
     </header>
 
     <div class="panel-body">
-      <h2 id="tabla-proveedores-title">Nómina de Proveedores</h2>
+      <div class="toolbar">
+        <h2 id="tabla-proveedores-title">Nómina de Proveedores</h2>
+        <form id="proveedores-filtro-form" method="get" action="/admin/proveedores" class="form-inline">
+          <label for="proveedores-buscar-q" class="sr-only">Buscar proveedor</label>
+          <input
+            id="proveedores-buscar-q"
+            name="q"
+            type="search"
+            class="ctrl"
+            placeholder="Buscar razón social, CUIT o contacto..."
+            value="{% if filtro_q %}{{ filtro_q }}{% endif %}">
+          <button type="submit" class="btn btn-secondary">Buscar</button>
+        </form>
+      </div>
       <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-proveedores-title">
         <table class="tech-table data-table data-table--compact">
           <thead>
@@ -19,23 +37,80 @@
               <th scope="col" class="num">ID</th>
               <th scope="col">Razón Social</th>
               <th scope="col" class="mono">CUIT</th>
+              <th scope="col">Contacto / Teléfono</th>
+              <th scope="col">Email</th>
+              <th scope="col">Dirección</th>
+              <th scope="col">Acciones</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="proveedores-tbody">
             {% for p in proveedores %}
-            <tr>
+            <tr
+              data-proveedor-id="{{ p.id }}"
+              data-razon-social="{{ p.razon_social }}"
+              data-cuit="{% if p.cuit %}{{ p.cuit }}{% endif %}"
+              data-telefono="{% if p.telefono %}{{ p.telefono }}{% endif %}"
+              data-email="{% if p.email %}{{ p.email }}{% endif %}"
+              data-direccion="{% if p.direccion %}{{ p.direccion }}{% endif %}"
+              data-contacto-nombre="{% if p.contacto_nombre %}{{ p.contacto_nombre }}{% endif %}"
+              data-notas="{% if p.notas %}{{ p.notas }}{% endif %}">
               <td class="num">#{{ p.id }}</td>
               <td>{{ p.razon_social }}</td>
               <td class="mono">{% if p.cuit %}{{ p.cuit }}{% else %}—{% endif %}</td>
+              <td>
+                {% if p.contacto_nombre %}{{ p.contacto_nombre }}{% endif %}
+                {% if p.contacto_nombre and p.telefono %} · {% endif %}
+                {% if p.telefono %}<span class="mono">{{ p.telefono }}</span>{% endif %}
+                {% if not p.contacto_nombre and not p.telefono %}—{% endif %}
+              </td>
+              <td>{% if p.email %}{{ p.email }}{% else %}—{% endif %}</td>
+              <td>{% if p.direccion %}{{ p.direccion }}{% else %}—{% endif %}</td>
+              <td class="actions-cell">
+                <button type="button" class="btn btn-sm btn-secondary js-editar-proveedor">Editar</button>
+                <button type="button" class="btn btn-sm btn-secondary js-seleccionar-hid" data-proveedor-id="{{ p.id }}">Asignar productos</button>
+              </td>
             </tr>
             {% else %}
             <tr>
-              <td colspan="3" class="empty-state">Sin proveedores registrados.</td>
+              <td colspan="7" class="empty-state">Sin proveedores registrados.</td>
             </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+    </div>
+
+    <div class="panel-body" id="panel-asignacion-hid">
+      <h2 id="hid-panel-title">Asignación rápida de productos (USB HID)</h2>
+      <form id="hid-asignar-form" class="form-grid" autocomplete="off">
+        <div class="field">
+          <label for="hid-proveedor-select">Proveedor</label>
+          <select id="hid-proveedor-select" class="ctrl" required>
+            {% for p in proveedores %}
+            <option value="{{ p.id }}">{{ p.razon_social }}{% if p.cuit %} ({{ p.cuit }}){% endif %}</option>
+            {% else %}
+            <option value="">Sin proveedores disponibles</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="hid-codigo-input">Escanear código (EAN-13 / SKU)</label>
+          <input
+            id="hid-codigo-input"
+            class="ctrl mono"
+            type="text"
+            autocomplete="off"
+            placeholder="Escaneá un código y presioná Enter"
+            {% if not proveedores %}disabled{% endif %}>
+        </div>
+        <button type="submit" id="hid-asignar-btn" class="btn btn-primary" {% if not proveedores %}disabled{% endif %}>
+          Asignar código
+        </button>
+      </form>
+      <div id="hid-feedback" class="alert-region" aria-live="polite">
+        <p class="text-muted">Seleccioná un proveedor y escaneá códigos en cadena para vincularlos.</p>
+      </div>
+      <div id="proveedor-productos-lista" class="mt-3"></div>
     </div>
 
     <div class="panel-body">
@@ -71,4 +146,50 @@
     </div>
   </section>
 </div>
+
+<dialog id="dlg-proveedor" class="modal-dialog" aria-labelledby="dlg-proveedor-title">
+  <form id="dlg-proveedor-form" class="form-stack">
+    <header class="modal-head">
+      <h1 id="dlg-proveedor-title" class="panel-title">Nuevo proveedor</h1>
+    </header>
+    <input type="hidden" id="prov-id" value="">
+    <div class="form-grid">
+      <div class="field">
+        <label for="prov-razon-social">Razón Social *</label>
+        <input id="prov-razon-social" name="razon_social" type="text" class="ctrl" required autofocus>
+      </div>
+      <div class="field">
+        <label for="prov-cuit">CUIT</label>
+        <input id="prov-cuit" name="cuit" type="text" class="ctrl mono" placeholder="30-71234567-8">
+      </div>
+      <div class="field">
+        <label for="prov-contacto-nombre">Persona de contacto</label>
+        <input id="prov-contacto-nombre" name="contacto_nombre" type="text" class="ctrl">
+      </div>
+      <div class="field">
+        <label for="prov-telefono">Teléfono</label>
+        <input id="prov-telefono" name="telefono" type="text" class="ctrl mono">
+      </div>
+      <div class="field">
+        <label for="prov-email">Email</label>
+        <input id="prov-email" name="email" type="email" class="ctrl">
+      </div>
+      <div class="field">
+        <label for="prov-direccion">Dirección</label>
+        <input id="prov-direccion" name="direccion" type="text" class="ctrl">
+      </div>
+    </div>
+    <div class="field">
+      <label for="prov-notas">Notas</label>
+      <textarea id="prov-notas" name="notas" class="ctrl" rows="2"></textarea>
+    </div>
+    <div id="dlg-proveedor-error" class="alert-region" aria-live="polite"></div>
+    <footer class="modal-actions">
+      <button type="button" id="dlg-proveedor-cancel" class="btn btn-secondary">Cancelar</button>
+      <button type="submit" id="dlg-proveedor-save" class="btn btn-primary">Guardar</button>
+    </footer>
+  </form>
+</dialog>
+
+<script src="/static/proveedores-hid.js" defer></script>
 {% endblock %}

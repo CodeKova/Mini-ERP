@@ -57,6 +57,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0014_pedidos_papelera_auditoria",
         include_str!("../../migrations/0014_pedidos_papelera_auditoria.sql"),
     ),
+    (
+        "0015_proveedores_contacto_y_asignacion",
+        include_str!("../../migrations/0015_proveedores_contacto_y_asignacion.sql"),
+    ),
 ];
 
 fn current_unix_ts() -> i64 {
@@ -975,6 +979,52 @@ mod tests {
                     |r| r.get(0),
                 )?;
                 assert_eq!(count_v14, 1);
+                Ok(())
+            })
+            .unwrap();
+
+        drop(db);
+        // Reinicio idempotente
+        let _db2 = Database::open(&db_path, 5000).unwrap();
+    }
+
+    #[test]
+    fn migracion_0015_agrega_contacto_y_producto_proveedores() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("erp_v15.db");
+
+        let db = Database::open(&db_path, 5000).unwrap();
+        db.reader()
+            .query_blocking(|conn| {
+                for col in ["email", "direccion", "contacto_nombre", "notas"] {
+                    let has_col: bool = conn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('proveedores') WHERE name = ?1)",
+                        [col],
+                        |r| r.get(0),
+                    )?;
+                    assert!(has_col, "falta columna proveedores.{col}");
+                }
+
+                let has_table: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'producto_proveedores')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(has_table, "falta tabla producto_proveedores");
+
+                let has_idx: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_producto_proveedores_proveedor_id')",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert!(has_idx, "falta índice idx_producto_proveedores_proveedor_id");
+
+                let count_v15: i64 = conn.query_row(
+                    "SELECT COUNT(*) FROM schema_migrations WHERE version = '0015_proveedores_contacto_y_asignacion'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                assert_eq!(count_v15, 1);
                 Ok(())
             })
             .unwrap();

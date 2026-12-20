@@ -21,6 +21,7 @@ use super::templates::TemplateEngine;
 const HTMX_JS: &str = include_str!("../../static/htmx.min.js");
 const PEDIDOS_POS_JS: &str = include_str!("../../static/pedidos-pos.js");
 const COMPRAS_JS: &str = include_str!("../../static/compras.js");
+const PROVEEDORES_HID_JS: &str = include_str!("../../static/proveedores-hid.js");
 const BUSQUEDA_HID_JS: &str = include_str!("../../static/busqueda-hid.js");
 const UI_SHORTCUTS_JS: &str = include_str!("../../static/ui-shortcuts.js");
 const DEVOLUCIONES_JS: &str = include_str!("../../static/devoluciones.js");
@@ -77,6 +78,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/static/htmx.min.js", get(htmx_handler))
         .route("/static/pedidos-pos.js", get(pedidos_pos_js_handler))
         .route("/static/compras.js", get(compras_js_handler))
+        .route("/static/proveedores-hid.js", get(proveedores_hid_js_handler))
         .route("/static/busqueda-hid.js", get(busqueda_hid_js_handler))
         .route("/static/ui-shortcuts.js", get(ui_shortcuts_js_handler))
         .route("/static/devoluciones.js", get(devoluciones_js_handler))
@@ -209,6 +211,15 @@ async fn devoluciones_js_handler() -> Response {
         StatusCode::OK,
         [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
         DEVOLUCIONES_JS,
+    )
+        .into_response()
+}
+
+async fn proveedores_hid_js_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        PROVEEDORES_HID_JS,
     )
         .into_response()
 }

@@ -1,0 +1,37 @@
+{% if items %}
+<div class="table-wrap" tabindex="0" role="region" aria-label="Productos asignados al proveedor #{{ proveedor_id }}">
+  <table class="tech-table data-table data-table--compact">
+    <thead>
+      <tr>
+        <th scope="col" class="num">ID</th>
+        <th scope="col">Producto</th>
+        <th scope="col" class="mono">Código</th>
+        <th scope="col" class="num">Precio Venta</th>
+        <th scope="col">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+      <tr data-producto-id="{{ item.producto_id }}">
+        <td class="num">#{{ item.producto_id }}</td>
+        <td>{{ item.nombre }}</td>
+        <td class="mono">{% if item.primer_codigo %}{{ item.primer_codigo }}{% else %}—{% endif %}</td>
+        <td class="num">{{ item.precio_venta_centavos | ars }}</td>
+        <td>
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
+            hx-delete="/admin/proveedores/{{ proveedor_id }}/productos/{{ item.producto_id }}"
+            hx-target="#proveedor-productos-lista"
+            hx-swap="innerHTML">
+            Desvincular
+          </button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty-state">Este proveedor aún no tiene productos asignados.</p>
+{% endif %}
