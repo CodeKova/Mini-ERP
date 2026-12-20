@@ -1,0 +1,44 @@
+{% if tickets | length > 0 %}
+<div class="table-wrap" role="region" tabindex="0" aria-label="Tickets encontrados para devolución">
+  <table class="data-table data-table--compact">
+    <caption class="sr-only">Resultados de búsqueda de tickets de venta para Devoluciones</caption>
+    <thead>
+      <tr>
+        <th scope="col" class="num">Ticket</th>
+        <th scope="col">Cliente</th>
+        <th scope="col">Medio principal</th>
+        <th scope="col" class="num">Total</th>
+        <th scope="col">Acción</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tickets %}
+      <tr>
+        <th scope="row" class="mono num tabular-nums">#{{ t.venta_id }}</th>
+        <td>
+          {% if t.cliente_nombre %}
+            {{ t.cliente_nombre }}{% if t.cliente_documento %} <span class="mono text-muted">({{ t.cliente_documento }})</span>{% endif %}
+          {% else %}
+            <span class="text-muted">Consumidor final</span>
+          {% endif %}
+        </td>
+        <td><span class="badge">{{ t.medio_principal }}</span></td>
+        <td class="num tabular-nums">{{ t.total_centavos | ars }}</td>
+        <td>
+          <button
+            type="button"
+            class="btn btn--sm btn-secondary"
+            data-select-venta-id="{{ t.venta_id }}"
+            onclick="var i=document.getElementById('dev-venta-id');if(i){i.value='{{ t.venta_id }}';i.focus();}"
+          >Seleccionar #{{ t.venta_id }}</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state" role="status">
+  No se encontraron tickets coincidentes{% if query %} para «{{ query }}»{% endif %}.
+</div>
+{% endif %}

@@ -1401,3 +1401,381 @@ fn then_public_topbar_includes_health_indicator(world: &mut ErpWorld) {
     assert!(html.contains(r#"hx-get="/health""#));
     assert!(html.contains(r#"id="pop-health""#));
 }
+
+fn urlencode_query_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+fn assert_html_omits_costs(html: &str) {
+    let lower = html.to_ascii_lowercase();
+    for forbidden in ["costo_neto", "costo_unitario", "costo promedio", "costo unitario"] {
+        assert!(
+            !lower.contains(forbidden),
+            "Se expuso dato sensible de costo en HTML CAJA: {forbidden}"
+        );
+    }
+}
+
+fn assert_html_omits_margins(html: &str) {
+    let lower = html.to_ascii_lowercase();
+    for forbidden in [
+        "ganancia_objetivo",
+        "margen_bruto",
+        "margen bruto",
+        "ganancia objetivo",
+    ] {
+        assert!(
+            !lower.contains(forbidden),
+            "Se expuso dato sensible de margen/ganancia en HTML CAJA: {forbidden}"
+        );
+    }
+}
+
+async fn ensure_open_turno_for_caja(world: &mut ErpWorld) -> i64 {
+    let db = world.db.as_ref().expect("Database abierta");
+    let tid: i64 = db
+        .writer()
+        .execute(|conn| {
+            let uid: i64 = conn
+                .query_row(
+                    "SELECT id FROM usuarios WHERE rol = 'CAJA' ORDER BY id DESC LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )?;
+            if let Ok(existing) = conn.query_row(
+                "SELECT id FROM caja_turnos WHERE usuario_id = ?1 AND estado = 'ABIERTO' LIMIT 1",
+                [uid],
+                |r| r.get::<_, i64>(0),
+            ) {
+                return Ok(existing);
+            }
+            conn.execute(
+                "INSERT INTO caja_turnos (usuario_id, estado, fondo_inicial_centavos, abierto_ts)
+                 VALUES (?1, 'ABIERTO', 10000, 1700000000)",
+                [uid],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .expect("asegurar turno abierto");
+    world.turno_id = Some(tid);
+    tid
+}
+
+#[when(expr = "el operador solicita la pantalla operativa {string}")]
+async fn when_operator_requests_operational_screen(world: &mut ErpWorld, ruta: String) {
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let (status, _) = request_html(world, &ruta, Some(&cookie), false).await;
+    assert_eq!(status, StatusCode::OK, "Ruta {ruta} devolvió {status}");
+}
+
+#[then("la pantalla operativa omite referencias a CDNs externos")]
+fn then_operational_screen_omits_cdns(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let lower = html.to_ascii_lowercase();
+    for cdn in [
+        "cdn.tailwindcss.com",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "unpkg.com",
+        "cdn.jsdelivr.net",
+    ] {
+        assert!(!lower.contains(cdn), "CDN externo prohibido en CAJA: {cdn}");
+    }
+}
+
+#[then("la pantalla operativa omite costos comerciales")]
+fn then_operational_screen_omits_costs(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert_html_omits_costs(html);
+}
+
+#[then("la pantalla operativa omite márgenes de ganancia")]
+fn then_operational_screen_omits_margins(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert_html_omits_margins(html);
+}
+
+#[given("un Turno de Caja abierto con operaciones registradas")]
+async fn given_open_turno_with_operations(world: &mut ErpWorld) {
+    ensure_open_turno_for_caja(world).await;
+}
+
+#[given("el turno posee ventas en medios no efectivos")]
+async fn given_turno_has_non_cash_sales(world: &mut ErpWorld) {
+    let turno_id = world.turno_id.expect("turno_id");
+    let db = world.db.as_ref().expect("Database abierta");
+    db.writer()
+        .execute(move |conn| {
+            let uid: i64 = conn.query_row(
+                "SELECT usuario_id FROM caja_turnos WHERE id = ?1",
+                [turno_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, total_centavos, creado_ts)
+                 VALUES ('v-ne-bdd', ?1, ?2, 35000, 1700000100)",
+                rusqlite::params![turno_id, uid],
+            )?;
+            let v_id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'TARJETA', 20000)",
+                [v_id],
+            )?;
+            conn.execute(
+                "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, estado_transferencia)
+                 VALUES (?1, 'TRANSFERENCIA', 15000, 'PENDIENTE')",
+                [v_id],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("sembrar ventas no efectivas");
+}
+
+#[then("la vista de Arqueo Ciego muestra el formulario de conteo físico en formato monetario argentino")]
+fn then_blind_audit_shows_physical_count_form(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="caja-cerrar-turno-form""#));
+    assert!(html.contains(r#"id="caja-cierre-conteo""#));
+    assert!(html.contains(r#"id="arqueo-total-preview""#));
+    assert!(html.contains("$ "));
+    assert!(html.contains(",00"));
+}
+
+#[then("la vista de Arqueo Ciego oculta el saldo teórico del turno")]
+fn then_blind_audit_hides_theoretical_balance(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let lower = html.to_ascii_lowercase();
+    assert!(!lower.contains("saldo_teorico"));
+    assert!(!lower.contains("saldo teórico"));
+}
+
+#[then("la vista de Arqueo Ciego oculta la diferencia del turno")]
+fn then_blind_audit_hides_difference(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let lower = html.to_ascii_lowercase();
+    assert!(!lower.contains("diferencia_centavos"));
+    assert!(!lower.contains("diferencia"));
+}
+
+#[given("un Turno de Caja cerrado registrado en el sistema")]
+async fn given_closed_turno_registered(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("Database abierta");
+    let tid: i64 = db
+        .writer()
+        .execute(|conn| {
+            let uid: i64 = conn.query_row(
+                "SELECT id FROM usuarios ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "INSERT INTO caja_turnos (usuario_id, estado, fondo_inicial_centavos, conteo_fisico_centavos, saldo_teorico_centavos, diferencia_centavos, abierto_ts, cerrado_ts)
+                 VALUES (?1, 'CERRADO', 10000, 9800, 10000, -200, 1700000000, 1700003600)",
+                [uid],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .expect("crear turno cerrado");
+    world.turno_id = Some(tid);
+}
+
+#[when("el operador solicita el detalle administrativo del arqueo")]
+async fn when_operator_requests_admin_audit_detail(world: &mut ErpWorld) {
+    let tid = world.turno_id.expect("turno_id");
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let uri = format!("/admin/caja/turnos/{tid}/arqueo");
+    request_html(world, &uri, Some(&cookie), false).await;
+}
+
+#[then("la respuesta de acceso es denegada por RBAC")]
+fn then_access_is_denied_by_rbac(world: &mut ErpWorld) {
+    assert_eq!(world.last_http_status, Some(StatusCode::FORBIDDEN));
+}
+
+#[given(expr = "una venta registrada para el cliente {string}")]
+async fn given_sale_registered_for_client(world: &mut ErpWorld, cliente_nombre: String) {
+    let turno_id = ensure_open_turno_for_caja(world).await;
+    let db = world.db.as_ref().expect("Database abierta");
+    let v_id: i64 = db
+        .writer()
+        .execute(move |conn| {
+            let uid: i64 = conn.query_row(
+                "SELECT usuario_id FROM caja_turnos WHERE id = ?1",
+                [turno_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "INSERT INTO clientes (nombre, documento, limite_credito_centavos, activo, creado_ts)
+                 VALUES (?1, '20-99887766-5', 200000, 1, 1700000000)",
+                [&cliente_nombre],
+            )?;
+            let cid = conn.last_insert_rowid();
+            let key = format!("v-bdd-cli-{cid}");
+            conn.execute(
+                "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, total_centavos, creado_ts)
+                 VALUES (?1, ?2, ?3, ?4, 125000, 1700000200)",
+                rusqlite::params![key, turno_id, uid, cid],
+            )?;
+            let vid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'EFECTIVO', 125000)",
+                [vid],
+            )?;
+            Ok(vid)
+        })
+        .await
+        .expect("crear venta para cliente");
+    world.venta_id = Some(v_id);
+}
+
+#[when(expr = "el operador busca tickets en devoluciones con el término {string}")]
+async fn when_operator_searches_return_tickets(world: &mut ErpWorld, termino: String) {
+    let cookie = world.session_cookie.clone().expect("session_cookie");
+    let uri = format!(
+        "/caja/devoluciones/buscar-tickets?q={}",
+        urlencode_query_component(&termino)
+    );
+    let (status, _) = request_html(world, &uri, Some(&cookie), true).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[then(expr = "la respuesta HTMX incluye el ticket del cliente {string}")]
+fn then_htmx_includes_client_ticket(world: &mut ErpWorld, cliente_nombre: String) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(
+        html.contains(&cliente_nombre),
+        "Se esperaba cliente '{cliente_nombre}' en parcial HTMX: {html}"
+    );
+    assert!(html.contains("data-select-venta-id="));
+}
+
+#[then("la respuesta HTMX indica que no se encontraron tickets coincidentes")]
+fn then_htmx_reports_no_matching_tickets(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(
+        html.contains("No se encontraron tickets coincidentes"),
+        "Se esperaba mensaje vacío en parcial HTMX: {html}"
+    );
+}
+
+#[then("la respuesta HTMX omite costos comerciales")]
+fn then_htmx_omits_costs(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert_html_omits_costs(html);
+}
+
+#[then("la respuesta HTMX omite márgenes de ganancia")]
+fn then_htmx_omits_margins(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert_html_omits_margins(html);
+}
+
+#[then("el Mostrador POS preserva el control de búsqueda USB HID")]
+fn then_pos_preserves_hid_search(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="erp-busqueda-input""#));
+    assert!(html.contains("data-hid-max-interval-ms="));
+    assert!(html.contains("/static/busqueda-hid.js"));
+}
+
+#[then("el Mostrador POS preserva los atajos operativos de teclado")]
+fn then_pos_preserves_keyboard_shortcuts(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    for attr in [
+        "data-shortcut-f2",
+        "data-shortcut-f4",
+        "data-shortcut-f6",
+        "data-shortcut-f8",
+        "data-shortcut-f9",
+    ] {
+        assert!(html.contains(attr), "Falta atajo en Mostrador POS: {attr}");
+    }
+}
+
+#[then("las tablas operativas exponen encabezados semánticos")]
+fn then_operational_tables_expose_semantic_headers(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("<thead"));
+    assert!(html.contains(r#"scope="col""#));
+}
+
+#[then("las tablas operativas usan regiones desplazables accesibles")]
+fn then_operational_tables_use_accessible_regions(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"role="region""#));
+    assert!(html.contains(r#"tabindex="0""#));
+}
+
+#[given("un cliente registrado con límite de crédito asignado")]
+async fn given_client_with_credit_limit(world: &mut ErpWorld) {
+    let db = world.db.as_ref().expect("Database abierta");
+    let cid: i64 = db
+        .writer()
+        .execute(|conn| {
+            conn.execute(
+                "INSERT INTO clientes (nombre, documento, limite_credito_centavos, activo, creado_ts)
+                 VALUES ('Cliente CC Ledger', '20-11223344-9', 150000, 1, 1700000000)",
+                [],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .expect("crear cliente CC");
+    world.cliente_id = Some(cid);
+}
+
+#[given("el cliente posee deuda abierta en Cuenta Corriente")]
+async fn given_client_has_open_cc_debt(world: &mut ErpWorld) {
+    let cid = world.cliente_id.expect("cliente_id");
+    let turno_id = ensure_open_turno_for_caja(world).await;
+    let db = world.db.as_ref().expect("Database abierta");
+    db.writer()
+        .execute(move |conn| {
+            let uid: i64 = conn.query_row(
+                "SELECT usuario_id FROM caja_turnos WHERE id = ?1",
+                [turno_id],
+                |r| r.get(0),
+            )?;
+            conn.execute(
+                "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, total_centavos, creado_ts)
+                 VALUES ('v-cc-bdd', ?1, ?2, ?3, 45000, 1700000300)",
+                rusqlite::params![turno_id, uid, cid],
+            )?;
+            let vid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO cc_boletas (cliente_id, venta_id, monto_original_centavos, saldo_pendiente_centavos, estado, creado_ts)
+                 VALUES (?1, ?2, 45000, 45000, 'ABIERTA', 1700000300)",
+                rusqlite::params![cid, vid],
+            )?;
+            Ok(())
+        })
+        .await
+        .expect("crear boleta abierta");
+}
+
+#[then("la pantalla muestra los importes monetarios del cliente formateados en pesos argentinos")]
+fn then_screen_shows_client_amounts_in_ars(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(
+        html.contains("$ 1.500,00"),
+        "Falta límite de crédito '$ 1.500,00' en HTML"
+    );
+    assert!(
+        html.contains("$ 450,00"),
+        "Falta deuda abierta '$ 450,00' en HTML"
+    );
+}

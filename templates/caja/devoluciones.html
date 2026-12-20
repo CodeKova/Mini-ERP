@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/caja.html" %}
 {% block title %}Devoluciones y Cambios — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
@@ -9,6 +9,24 @@
         <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
       </div>
     </header>
+
+    <search id="dev-busqueda-tickets" class="card no-print">
+      <h2>Buscar ticket de venta</h2>
+      <div class="field">
+        <label for="dev-ticket-search-input">Buscar por número de ticket, nombre o documento de cliente</label>
+        <input
+          id="dev-ticket-search-input"
+          type="search"
+          name="q"
+          autocomplete="off"
+          placeholder="Ej: 101 o Peña Ñandú..."
+          hx-get="/caja/devoluciones/buscar-tickets"
+          hx-trigger="input changed delay:200ms"
+          hx-target="#dev-tickets-resultados"
+        >
+      </div>
+      <div id="dev-tickets-resultados" aria-live="polite"></div>
+    </search>
 
     <div class="card">
       <div class="card-header-actions">

@@ -10,7 +10,7 @@ use crate::db::ventas_repo::{ejecutar_venta_en_conn, ItemCobroInput};
 use crate::db::{Database, DbError};
 use crate::domain::devoluciones::{
     calcular_payload_hash_devolucion, DestinoMonetario, DevolucionConfirmada, DevolucionError,
-    NuevaDevolucionInput,
+    NuevaDevolucionInput, TicketDevolucionResumen,
 };
 use crate::domain::money::{
     aplicar_descuento_bp, calcular_importe_neto, sumar_centavos, BasisPoints, Centavos,
@@ -63,6 +63,107 @@ fn calcular_total_nuevo_cambio(
     }
     let total_neto = aplicar_descuento_bp(total_items, BasisPoints(descuento_total_bp))?;
     Ok(total_neto.0)
+}
+
+const LIMITE_TICKETS_DEVOLUCION: usize = 20;
+
+/// Normalización Unicode completa (`es-AR`) para búsquedas insensibles a mayúsculas
+/// preservando `Ñ`, `Á`, `É`, `Í`, `Ó`, `Ú`, `Ü` (evita limitación ASCII de `LOWER()` en SQLite).
+pub(crate) fn normalizar_busqueda_es_ar(input: &str) -> String {
+    input.trim().to_lowercase()
+}
+
+/// Búsqueda de solo lectura de tickets/ventas para `Devoluciones`.
+/// No selecciona ni expone costos, márgenes ni ganancias (`INV-SEC-01`).
+pub async fn buscar_tickets_para_devolucion(
+    db: &Database,
+    query: &str,
+) -> Result<Vec<TicketDevolucionResumen>, DevolucionError> {
+    let trimmed = query.trim().to_string();
+    let venta_id_exacta = trimmed.parse::<i64>().ok().filter(|id| *id > 0);
+    let q_norm = normalizar_busqueda_es_ar(&trimmed);
+
+    let items = db
+        .reader()
+        .query(move |conn| {
+            if let Some(vid) = venta_id_exacta {
+                let mut stmt = conn.prepare(
+                    "SELECT v.id, v.creado_ts, c.nombre, c.documento,
+                            COALESCE((SELECT vp.medio FROM venta_pagos vp WHERE vp.venta_id = v.id ORDER BY vp.id ASC LIMIT 1), 'SIN_PAGO'),
+                            v.total_centavos
+                     FROM ventas v
+                     LEFT JOIN clientes c ON c.id = v.cliente_id
+                     WHERE v.id = ?1
+                     LIMIT 20",
+                )?;
+                let rows = stmt
+                    .query_map([vid], |r| {
+                        Ok(TicketDevolucionResumen {
+                            venta_id: r.get(0)?,
+                            creado_ts: r.get(1)?,
+                            cliente_nombre: r.get(2)?,
+                            cliente_documento: r.get(3)?,
+                            medio_principal: r.get(4)?,
+                            total_centavos: r.get(5)?,
+                        })
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                return Ok(rows);
+            }
+
+            let sql_limit = if q_norm.is_empty() {
+                LIMITE_TICKETS_DEVOLUCION as i64
+            } else {
+                200_i64
+            };
+            let mut stmt = conn.prepare(
+                "SELECT v.id, v.creado_ts, c.nombre, c.documento,
+                        COALESCE((SELECT vp.medio FROM venta_pagos vp WHERE vp.venta_id = v.id ORDER BY vp.id ASC LIMIT 1), 'SIN_PAGO'),
+                        v.total_centavos
+                 FROM ventas v
+                 LEFT JOIN clientes c ON c.id = v.cliente_id
+                 ORDER BY v.id DESC
+                 LIMIT ?1",
+            )?;
+            let iter = stmt.query_map([sql_limit], |r| {
+                Ok(TicketDevolucionResumen {
+                    venta_id: r.get(0)?,
+                    creado_ts: r.get(1)?,
+                    cliente_nombre: r.get(2)?,
+                    cliente_documento: r.get(3)?,
+                    medio_principal: r.get(4)?,
+                    total_centavos: r.get(5)?,
+                })
+            })?;
+
+            let mut out = Vec::new();
+            for row in iter {
+                let item = row?;
+                if q_norm.is_empty() {
+                    out.push(item);
+                } else {
+                    let nombre_hit = item
+                        .cliente_nombre
+                        .as_deref()
+                        .is_some_and(|n| normalizar_busqueda_es_ar(n).contains(&q_norm));
+                    let doc_hit = item
+                        .cliente_documento
+                        .as_deref()
+                        .is_some_and(|d| normalizar_busqueda_es_ar(d).contains(&q_norm));
+                    let id_hit = item.venta_id.to_string().contains(&q_norm);
+                    if nombre_hit || doc_hit || id_hit {
+                        out.push(item);
+                    }
+                }
+                if out.len() >= LIMITE_TICKETS_DEVOLUCION {
+                    break;
+                }
+            }
+            Ok(out)
+        })
+        .await?;
+
+    Ok(items)
 }
 
 pub async fn registrar_devolucion(
@@ -841,5 +942,103 @@ mod tests {
             .unwrap();
         let arq = obtener_arqueo_admin(&db, turno.id).await.unwrap();
         assert_eq!(arq.saldo_teorico_centavos, Some(15_000));
+    }
+
+    #[tokio::test]
+    async fn buscar_tickets_unicode_es_ar_y_explain_query_plan_pk() {
+        let (_dir, db, caja_id, _admin_id, p1, _p2) = setup_dev_escenario().await;
+        let turno = abrir_turno(&db, caja_id, 10_000).await.unwrap();
+
+        let cliente_id = db
+            .writer()
+            .execute(|conn| {
+                conn.execute(
+                    "INSERT INTO clientes (nombre, documento, limite_credito_centavos, activo, creado_ts)
+                     VALUES ('Peña Ñandú Ávila', '20-33445566-7', 100000, 1, 1000)",
+                    [],
+                )?;
+                Ok(conn.last_insert_rowid())
+            })
+            .await
+            .unwrap();
+
+        let venta = registrar_venta(
+            &db,
+            caja_id,
+            Role::Caja,
+            NuevaVentaInput {
+                idempotency_key: "v-unicode-ar".into(),
+                cliente_id: Some(cliente_id),
+                descuento_total_bp: 0,
+                items: vec![ItemVentaInput {
+                    producto_id: p1,
+                    cantidad_mili: 1000,
+                    descuento_bp: 0,
+                }],
+                pagos: vec![PagoVentaInput {
+                    medio: MedioPago::Efectivo,
+                    medio_pago_id: None,
+                    monto_centavos: 15_000,
+                    cuotas: None,
+                    nombre_tarjeta: None,
+                    cuenta_destino_id: None,
+                    estado_transferencia: None,
+                    referencia_corta: None,
+                }],
+                supervisor_auth: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        // Verificar que la búsqueda por ID usa índice primario (SEARCH)
+        let plan: String = db
+            .reader()
+            .query(move |conn| {
+                let mut stmt = conn.prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT v.id, v.creado_ts, c.nombre, c.documento, v.total_centavos
+                     FROM ventas v
+                     LEFT JOIN clientes c ON c.id = v.cliente_id
+                     WHERE v.id = ?1
+                     LIMIT 20",
+                )?;
+                let details: Vec<String> = stmt
+                    .query_map([venta.venta_id], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(details.join(" | "))
+            })
+            .await
+            .unwrap();
+        assert!(
+            plan.to_ascii_uppercase().contains("SEARCH"),
+            "El plan debe usar SEARCH por PK, obtenido: {plan}"
+        );
+
+        // Búsqueda insensible a mayúsculas con caracteres Unicode es-AR
+        let hits = buscar_tickets_para_devolucion(&db, "peña ñandú ávila")
+            .await
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].venta_id, venta.venta_id);
+        assert_eq!(
+            hits[0].cliente_nombre.as_deref(),
+            Some("Peña Ñandú Ávila")
+        );
+
+        // Búsqueda exacta por venta_id
+        let exact = buscar_tickets_para_devolucion(&db, &venta.venta_id.to_string())
+            .await
+            .unwrap();
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].venta_id, venta.venta_id);
+
+        // Sin coincidencias
+        let empty = buscar_tickets_para_devolucion(&db, "ZZZ_INEXISTENTE_999")
+            .await
+            .unwrap();
+        assert!(empty.is_empty());
+
+        let _ = turno;
     }
 }

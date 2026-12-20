@@ -129,6 +129,10 @@ impl TemplateEngine {
             include_str!("../../templates/caja/arqueo.html"),
         )?;
         env.add_template(
+            "caja/arqueo_ciego.html",
+            include_str!("../../templates/caja/arqueo_ciego.html"),
+        )?;
+        env.add_template(
             "caja/clientes.html",
             include_str!("../../templates/caja/clientes.html"),
         )?;
@@ -139,6 +143,10 @@ impl TemplateEngine {
         env.add_template(
             "caja/devoluciones.html",
             include_str!("../../templates/caja/devoluciones.html"),
+        )?;
+        env.add_template(
+            "caja/_devoluciones_tickets.html",
+            include_str!("../../templates/caja/_devoluciones_tickets.html"),
         )?;
         env.add_template(
             "pos/panel.html",
@@ -335,6 +343,23 @@ impl TemplateEngine {
             .render(context!(arqueo => arqueo))
     }
 
+    pub fn render_caja_arqueo_ciego(
+        &self,
+        username: &str,
+        rol: &str,
+        arqueo: &crate::domain::caja::ArqueoCiegoOperador,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/arqueo_ciego.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "arqueo",
+                turno => arqueo.turno.as_ref(),
+                arqueo => arqueo
+            ))
+    }
+
     pub fn render_admin_compras(
         &self,
         username: &str,
@@ -418,10 +443,26 @@ impl TemplateEngine {
         &self,
         username: &str,
         rol: &str,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
     ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("caja/devoluciones.html")?
-            .render(context!(username => username, rol => rol, active_nav => "devoluciones"))
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "devoluciones",
+                turno => turno
+            ))
+    }
+
+    pub fn render_caja_devoluciones_tickets(
+        &self,
+        tickets: &[crate::domain::devoluciones::TicketDevolucionResumen],
+        query: &str,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("caja/_devoluciones_tickets.html")?
+            .render(context!(tickets => tickets, query => query))
     }
 
     pub fn render_admin_categorias(

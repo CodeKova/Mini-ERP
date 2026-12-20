@@ -1,22 +1,34 @@
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use serde::Deserialize;
 
 use crate::auth::rbac::RequireCaja;
-use crate::db::{devoluciones_repo, DbError};
+use crate::db::{caja_repo, devoluciones_repo, DbError};
 use crate::domain::devoluciones::{DevolucionError, NuevaDevolucionInput};
 use crate::domain::ventas::VentaError;
 
 use super::routes::AppState;
 
+#[derive(Debug, Deserialize)]
+pub struct BuscarTicketsQuery {
+    #[serde(default)]
+    pub q: String,
+}
+
 pub fn devoluciones_router() -> Router<AppState> {
-    Router::new().route(
-        "/caja/devoluciones",
-        get(devoluciones_panel_handler).post(registrar_devolucion_handler),
-    )
+    Router::new()
+        .route(
+            "/caja/devoluciones",
+            get(devoluciones_panel_handler).post(registrar_devolucion_handler),
+        )
+        .route(
+            "/caja/devoluciones/buscar-tickets",
+            get(buscar_tickets_handler),
+        )
 }
 
 fn devolucion_error_to_response(err: DevolucionError) -> Response {
@@ -81,12 +93,32 @@ async fn devoluciones_panel_handler(
         return (StatusCode::OK, Json(serde_json::json!({ "ok": true }))).into_response();
     }
 
+    let turno = caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id)
+        .await
+        .ok()
+        .flatten();
+
     match state
         .templates
-        .render_caja_devoluciones(&user.username, user.rol.as_str())
+        .render_caja_devoluciones(&user.username, user.rol.as_str(), turno.as_ref())
     {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn buscar_tickets_handler(
+    State(state): State<AppState>,
+    RequireCaja(_user): RequireCaja,
+    Query(params): Query<BuscarTicketsQuery>,
+) -> Response {
+    let q = params.q.trim().to_string();
+    match devoluciones_repo::buscar_tickets_para_devolucion(&state.db, &q).await {
+        Ok(tickets) => match state.templates.render_caja_devoluciones_tickets(&tickets, &q) {
+            Ok(html) => Html(html).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        },
+        Err(err) => devolucion_error_to_response(err),
     }
 }
 

@@ -125,6 +125,15 @@ pub struct CierreCajaOperador {
     pub no_efectivo: ResumenNoEfectivoTurno,
 }
 
+/// Vista operativa de `Arqueo Ciego` para rol `CAJA`: excluye por construcción
+/// `saldo_teorico_centavos` y `diferencia_centavos`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArqueoCiegoOperador {
+    pub turno: Option<TurnoCajaResumen>,
+    pub no_efectivo: ResumenNoEfectivoTurno,
+    pub ultimo_cierre: Option<CierreCajaOperador>,
+}
+
 /// Detalle completo de arqueo exclusivo para `ADMIN`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DetalleArqueoAdmin {

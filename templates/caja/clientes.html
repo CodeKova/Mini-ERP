@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/caja.html" %}
 {% block title %}Clientes — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
@@ -15,27 +15,28 @@
       </div>
     </header>
     <section id="clientes-lista" class="card">
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" tabindex="0" aria-label="Clientes de Cuenta Corriente">
         <table class="data-table data-table--compact">
+          <caption class="sr-only">Listado operativo de clientes habilitados en Cuenta Corriente</caption>
           <thead>
             <tr>
-              <th class="num">ID</th>
-              <th>Nombre</th>
-              <th class="mono">Documento</th>
-              <th class="num">Límite</th>
-              <th class="num">Deuda abierta</th>
-              <th>Crédito</th>
-              <th>Estado</th>
+              <th scope="col" class="num">ID</th>
+              <th scope="col">Nombre</th>
+              <th scope="col" class="mono">Documento</th>
+              <th scope="col" class="num">Límite</th>
+              <th scope="col" class="num">Deuda abierta</th>
+              <th scope="col">Crédito</th>
+              <th scope="col">Estado</th>
             </tr>
           </thead>
           <tbody>
             {% for c in clientes %}
             <tr>
-              <td class="num">{{ c.id }}</td>
+              <th scope="row" class="num tabular-nums">{{ c.id }}</th>
               <td>{{ c.nombre }}</td>
               <td class="mono">{{ c.documento }}</td>
-              <td class="num">{{ c.limite_credito_centavos | ars }}</td>
-              <td class="num">{{ c.deuda_abierta_centavos | ars }}</td>
+              <td class="num tabular-nums">{{ c.limite_credito_centavos | ars }}</td>
+              <td class="num tabular-nums">{{ c.deuda_abierta_centavos | ars }}</td>
               <td>
                 {% if c.limite_credito_centavos > 0 and c.deuda_abierta_centavos >= c.limite_credito_centavos %}
                   <span class="badge badge-danger">Tope</span>
