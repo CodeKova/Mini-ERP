@@ -11,3 +11,8 @@
 /sepa-import.sh
 /.sepa-import/
 /*.zip
+
+# Python bytecode
+__pycache__/
+*.pyc
+

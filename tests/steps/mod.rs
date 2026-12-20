@@ -10,6 +10,7 @@ pub mod cc_steps;
 pub mod compras_steps;
 pub mod dashboard_backups_steps;
 pub mod devoluciones_steps;
+pub mod docs_sepa_steps;
 pub mod medios_pago_steps;
 pub mod money_steps;
 pub mod pedidos_papelera_steps;
@@ -198,6 +199,9 @@ pub struct ErpWorld {
 
     // MCP carga agéntica de datasets
     pub mcp: Box<McpWorldState>,
+
+    // Docs MCP y script SEPA
+    pub docs_sepa: Box<docs_sepa_steps::DocsSepaWorldState>,
 }
 
 impl ErpWorld {
