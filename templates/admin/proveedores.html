@@ -1,5 +1,5 @@
-{% extends "base.html" %}
-{% block title %}Proveedores — erp-mini{% endblock %}
+{% extends "layouts/admin.html" %}
+{% block title %}Proveedores — Mini-ERP{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="proveedores-title">
@@ -55,7 +55,7 @@
               data-contacto-nombre="{% if p.contacto_nombre %}{{ p.contacto_nombre }}{% endif %}"
               data-notas="{% if p.notas %}{{ p.notas }}{% endif %}">
               <td class="num">#{{ p.id }}</td>
-              <td>{{ p.razon_social }}</td>
+              <th scope="row">{{ p.razon_social }}</th>
               <td class="mono">{% if p.cuit %}{{ p.cuit }}{% else %}—{% endif %}</td>
               <td>
                 {% if p.contacto_nombre %}{{ p.contacto_nombre }}{% endif %}

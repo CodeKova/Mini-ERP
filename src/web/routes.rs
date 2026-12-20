@@ -89,6 +89,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/pos/panel", get(pos_panel_handler))
         .route("/caja/turno-badge", get(caja_turno_badge_handler))
         .merge(super::dashboard_routes::dashboard_router())
+        .merge(super::inventario_routes::inventario_router())
         .merge(super::caja_routes::caja_router())
         .merge(super::cc_routes::cc_router())
         .merge(super::devoluciones_routes::devoluciones_router())

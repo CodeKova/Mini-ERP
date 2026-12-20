@@ -1,0 +1,106 @@
+{% from "components/macros.html" import badge, kpi_card %}
+<div class="panel-body">
+  <div class="kpi-grid">
+    {{ kpi_card("Productos totales", vista.resumen.total_productos, "Catálogo registrado") }}
+    {{ kpi_card("Stock negativo", vista.resumen.stock_negativo, "Requiere ajuste inmediato", "coral") }}
+    {{ kpi_card("Stock crítico", vista.resumen.stock_critico, "Igual o menor al mínimo", "amber") }}
+    {{ kpi_card("Stock normal", vista.resumen.stock_normal, "Disponible sobre mínimo", "emerald") }}
+    {{ kpi_card("Valorización al costo", vista.resumen.valorizacion_costo_centavos | ars, "Stock positivo × costo neto") }}
+  </div>
+</div>
+
+<div class="panel-body">
+  <h2 id="tabla-inventario-title">Existencias de productos (<span class="num">{{ vista.productos | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-inventario-title">
+    <table class="tech-table data-table data-table--compact">
+      <thead>
+        <tr>
+          <th scope="col">Producto</th>
+          <th scope="col">Categoría</th>
+          <th scope="col" class="num">Stock (mili-u)</th>
+          <th scope="col" class="num">Mínimo</th>
+          <th scope="col" class="num">Costo neto</th>
+          <th scope="col" class="num">Precio venta</th>
+          <th scope="col">Estado</th>
+          <th scope="col">Acciones</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in vista.productos %}
+        <tr>
+          <th scope="row">{{ p.nombre }}</th>
+          <td>{% if p.categoria_nombre %}{{ p.categoria_nombre }}{% else %}Sin categoría{% endif %}</td>
+          <td class="num font-mono">{{ p.stock_mili | mili }}</td>
+          <td class="num font-mono">{{ p.stock_minimo_mili | mili }}</td>
+          <td class="num font-mono">{{ p.costo_neto_centavos | ars }}</td>
+          <td class="num font-mono">{{ p.precio_venta_centavos | ars }}</td>
+          <td>
+            {% if p.estado_stock == "NEGATIVO" %}
+              {{ badge("NEGATIVO", "coral") }}
+            {% elif p.estado_stock == "CRITICO" %}
+              {{ badge("CRÍTICO", "amber") }}
+            {% elif p.estado_stock == "INACTIVO" %}
+              {{ badge("INACTIVO", "neutral") }}
+            {% else %}
+              {{ badge("NORMAL", "emerald") }}
+            {% endif %}
+          </td>
+          <td>
+            <button type="button"
+                    class="btn btn--sm btn-secondary js-abrir-ajuste-stock"
+                    data-producto-id="{{ p.id }}"
+                    data-producto-nombre="{{ p.nombre }}"
+                    data-stock-mili="{{ p.stock_mili }}">
+              Ajustar
+            </button>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-muted">No se encontraron productos para el filtro seleccionado.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel-body">
+  <h2 id="tabla-movimientos-title">Últimos movimientos de stock (<span class="num">{{ vista.movimientos | length }}</span>)</h2>
+  <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-movimientos-title">
+    <table class="tech-table data-table data-table--compact">
+      <thead>
+        <tr>
+          <th scope="col" class="num">ID</th>
+          <th scope="col">Producto</th>
+          <th scope="col" class="num">Delta (mili-u)</th>
+          <th scope="col">Motivo</th>
+          <th scope="col">Origen</th>
+          <th scope="col">Usuario</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in vista.movimientos %}
+        <tr>
+          <td class="num font-mono">#{{ m.id }}</td>
+          <th scope="row">{{ m.producto_nombre }}</th>
+          <td class="num font-mono">
+            {% if m.cantidad_mili < 0 %}
+              <span class="badge badge--coral num">{{ m.cantidad_mili | mili }}</span>
+            {% else %}
+              <span class="badge badge--emerald num">+{{ m.cantidad_mili | mili }}</span>
+            {% endif %}
+          </td>
+          <td>{{ m.motivo }}</td>
+          <td class="font-mono">{% if m.referencia_tipo %}{{ m.referencia_tipo }}{% else %}—{% endif %}</td>
+          <td>{{ m.usuario_nombre }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-muted">Sin movimientos recientes registrados.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>

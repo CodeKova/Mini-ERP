@@ -7,6 +7,7 @@ pub mod csv_bridge;
 pub mod dashboard;
 pub mod devoluciones;
 pub mod ingesta;
+pub mod inventario;
 pub mod mcp;
 pub mod medios_pago;
 pub mod money;

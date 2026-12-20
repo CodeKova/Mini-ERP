@@ -1,6 +1,6 @@
-{% extends "base.html" %}
+{% extends "layouts/admin.html" %}
 {% from "components/macros.html" import badge %}
-{% block title %}Compras y Precios — erp-mini{% endblock %}
+{% block title %}Compras y Precios — Mini-ERP{% endblock %}
 {% block content %}
 <div class="container">
   <section class="panel" aria-labelledby="compras-title">
@@ -79,7 +79,7 @@
             {% for f in facturas %}
             <tr>
               <td class="num">#{{ f.id }}</td>
-              <td>{{ f.proveedor_razon_social }}</td>
+              <th scope="row">{{ f.proveedor_razon_social }}</th>
               <td class="mono">{{ f.tipo_comp }} {{ f.nro_comp }}</td>
               <td class="num">{{ f.total_centavos | ars }}</td>
               <td class="num">{{ f.saldo_pendiente_centavos | ars }}</td>

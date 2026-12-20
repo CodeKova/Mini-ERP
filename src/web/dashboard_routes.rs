@@ -23,6 +23,21 @@ pub struct PeriodoQuery {
     pub periodo: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AlertasQuery {
+    pub tipo: Option<String>,
+}
+
+fn normalizar_tipo_alerta(raw: Option<&str>) -> &'static str {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("stock") => "stock",
+        Some("rotacion") | Some("rotación") => "rotacion",
+        Some("margen") => "margen",
+        Some("backup") => "backup",
+        _ => "todas",
+    }
+}
+
 pub fn dashboard_router() -> Router<AppState> {
     Router::new()
         .route("/admin/panel", get(admin_dashboard_handler))
@@ -136,6 +151,7 @@ async fn admin_alertas_handler(
     State(state): State<AppState>,
     RequireAdmin(user): RequireAdmin,
     headers: HeaderMap,
+    Query(query): Query<AlertasQuery>,
 ) -> Response {
     let alertas = match consultar_alertas(&state.db).await {
         Ok(a) => a,
@@ -146,10 +162,29 @@ async fn admin_alertas_handler(
         return (StatusCode::OK, Json(alertas)).into_response();
     }
 
-    match state
-        .templates
-        .render_admin_alertas(&user.username, user.rol.as_str(), &alertas)
-    {
+    let tipo_filtro = normalizar_tipo_alerta(query.tipo.as_deref());
+    if is_htmx(&headers) {
+        return match state
+            .templates
+            .render_admin_alertas_contenido(&alertas, tipo_filtro)
+        {
+            Ok(html) => Html(html).into_response(),
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        };
+    }
+
+    let turno = crate::db::caja_repo::obtener_ultimo_turno_abierto_global(&state.db)
+        .await
+        .ok()
+        .flatten();
+
+    match state.templates.render_admin_alertas_con_turno(
+        &user.username,
+        user.rol.as_str(),
+        &alertas,
+        tipo_filtro,
+        turno.as_ref(),
+    ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
