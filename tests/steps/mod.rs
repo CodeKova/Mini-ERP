@@ -3,6 +3,7 @@ pub mod admin_sistema_steps;
 pub mod api_ingesta_steps;
 pub mod mcp_ingesta_steps;
 pub mod auth_steps;
+pub mod caja_autosuma_steps;
 pub mod caja_steps;
 pub mod catalogo_steps;
 pub mod cc_steps;

@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::auth::rbac::{RequireAdmin, RequireCaja};
 use crate::db::{caja_repo, ventas_repo, DbError};
 use crate::domain::caja::{CajaError, TipoMovimientoCaja};
-use crate::domain::money::parsear_decimal_a_centavos;
+use crate::domain::money::{formatear_centavos_ars, parsear_decimal_a_centavos, Centavos};
 use crate::domain::ventas::{NuevaVentaInput, VentaError};
 
 use super::htmx::{htmx_alert_danger, htmx_alert_success, should_respond_htmx};
@@ -297,9 +297,19 @@ async fn cerrar_turno_handler(
     {
         Ok(cierre) => {
             if should_respond_htmx(&headers) {
+                let ne = cierre.no_efectivo;
+                let total_ars = formatear_centavos_ars(Centavos(ne.total_no_efectivo_centavos));
+                let tarjeta_ars = formatear_centavos_ars(Centavos(ne.ventas_tarjeta_centavos));
+                let tr_ver_ars = formatear_centavos_ars(Centavos(ne.transferencias_verificadas_centavos));
+                let tr_pen_ars = formatear_centavos_ars(Centavos(ne.transferencias_pendientes_centavos));
+                let cc_ars = formatear_centavos_ars(Centavos(ne.ventas_cuenta_corriente_centavos));
+                let msg = format!(
+                    "Turno de Caja #{} cerrado con Arqueo Ciego. Medios no efectivos (autosuma): {total_ars} (Tarjetas: {tarjeta_ars}, Transferencias verificadas: {tr_ver_ars}, Transferencias pendientes: {tr_pen_ars}, Cuenta corriente: {cc_ars}). Solo se contabilizó el efectivo físico.",
+                    cierre.turno_id
+                );
                 return htmx_alert_success(
                     StatusCode::OK,
-                    &format!("Turno de Caja #{} cerrado con Arqueo Ciego.", cierre.turno_id),
+                    &msg,
                     true,
                     true,
                 );
@@ -345,8 +355,21 @@ async fn obtener_arqueo_admin_handler(
     headers: HeaderMap,
     Path(turno_id): Path<i64>,
 ) -> Response {
+    let wants_html = headers
+        .get(axum::http::header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|a| a.contains("text/html"));
+
     match caja_repo::obtener_arqueo_admin(&state.db, turno_id).await {
-        Ok(arqueo) => (StatusCode::OK, Json(arqueo)).into_response(),
+        Ok(arqueo) => {
+            if wants_html {
+                match state.templates.render_arqueo_admin(&arqueo) {
+                    Ok(html) => return Html(html).into_response(),
+                    Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            }
+            (StatusCode::OK, Json(arqueo)).into_response()
+        }
         Err(err) => caja_error_to_response(&headers, err),
     }
 }
@@ -710,5 +733,112 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp_422.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn cierre_htmx_y_arqueo_html_muestran_autosuma_sin_filtrar_unidades_internas() {
+        let (_dir, db, app, caja_tok, admin_tok) = setup_app_with_db().await;
+
+        let resp_turno = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/abrir")
+                    .header("content-type", "application/json")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(r#"{"fondo_inicial_centavos":10000}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_turno.status(), StatusCode::CREATED);
+        let turno_json: serde_json::Value = serde_json::from_slice(
+            &resp_turno.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        let turno_id = turno_json["id"].as_i64().unwrap();
+
+        db.writer()
+            .execute(move |conn| {
+                let uid: i64 = conn.query_row(
+                    "SELECT id FROM usuarios WHERE username = 'cajero'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                conn.execute(
+                    "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, total_centavos, creado_ts)
+                     VALUES ('v-htmx-ne', ?1, ?2, 35000, 1000)",
+                    rusqlite::params![turno_id, uid],
+                )?;
+                let v_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'TARJETA', 20000)",
+                    [v_id],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, estado_transferencia) VALUES (?1, 'TRANSFERENCIA', 15000, 'PENDIENTE')",
+                    [v_id],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let resp_close = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/caja/turnos/cerrar")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("HX-Request", "true")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={caja_tok}"))
+                    .body(Body::from(format!(
+                        "turno_id={turno_id}&conteo_fisico_pesos=100,00"
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_close.status(), StatusCode::OK);
+        let close_html = String::from_utf8(
+            resp_close.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        )
+        .unwrap();
+        assert!(close_html.contains("$ 350,00"));
+        assert!(!close_html.contains("saldo_teorico"));
+        assert!(!close_html.contains("diferencia_centavos"));
+        assert!(!close_html.to_lowercase().contains("centavos"));
+        assert!(!close_html.to_lowercase().contains("mili-unidad"));
+        assert!(!close_html.to_lowercase().contains("basis points"));
+
+        let resp_arqueo = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(format!("/admin/caja/turnos/{turno_id}/arqueo"))
+                    .header("Accept", "text/html")
+                    .header(COOKIE, format!("{SESSION_COOKIE_NAME}={admin_tok}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp_arqueo.status(), StatusCode::OK);
+        let arqueo_html = String::from_utf8(
+            resp_arqueo.into_body().collect().await.unwrap().to_bytes().to_vec(),
+        )
+        .unwrap();
+        assert!(arqueo_html.contains("Medios no efectivos (autosuma)"));
+        assert!(arqueo_html.contains("transferencias pendientes"));
+        assert!(arqueo_html.contains("Cobros CC en efectivo"));
+        assert!(arqueo_html.contains("Devoluciones en efectivo"));
+        assert!(arqueo_html.contains("$ 350,00"));
+        assert!(arqueo_html.contains("$ 450,00"));
+        assert!(!arqueo_html.to_lowercase().contains("centavos"));
+        assert!(!arqueo_html.to_lowercase().contains("ctvs"));
+        assert!(!arqueo_html.to_lowercase().contains("mili-unidad"));
+        assert!(!arqueo_html.to_lowercase().contains("basis points"));
     }
 }
