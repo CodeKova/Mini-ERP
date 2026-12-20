@@ -16,7 +16,7 @@ Implement a proposed change in `specs-workspace/changes/<change-id>/` with activ
 
 ## 1. Clean-Session Start and Oracle Lock
 1. **Mandatory clean session:** Always start in a new, clean conversation (`/clear` or fresh session) separated from the proposal phase.
-2. **Activate oracle lock:** Run `unchained lock --change <id>` before editing any file to create `.unchained/.apply-lock.json` and protect locked paths.
+2. **Activate oracle lock:** Run `unchained lock --change <id>` before editing any file to create `.unchained/.apply-lock.json` and protect locked paths. **Orchestrated lane mode:** if `.unchained/.apply-lock.json` already exists for this `<id>` (created by the swarm/spec coordinator), do **not** re-run `unchained lock`; verify it exists and continue.
 3. **Inject impact map:** Run `unchained impact --change <id>` to identify affected tests and scenarios before writing code.
 4. **Resolve contextual phase skills:** Run `unchained resolve-skills --phase spec-apply --change <id> --format json` immediately after `lock` and `impact`:
    - **Progressive disclosure:** If `skills` is `[]`, continue as a no-op; if entries are returned, read each `compiled_path` on demand without embedding bodies inline.
@@ -24,7 +24,7 @@ Implement a proposed change in `specs-workspace/changes/<change-id>/` with activ
    - **Fail-closed:** On exit code `1` (`SKILL_NOT_COMPILED`), trigger the escape valve immediately **without** running `unchained unlock` and instruct running `unchained sync --update-lock`; on exit code `2`, stop without unlocking and report the exact CLI/config error.
 
 ## 2. ATDD/TDD Loop per Task
-1. Walk through pending tasks in `tasks.md` in order.
+1. Walk through pending tasks in `tasks.md` in order. **Orchestrated lane mode:** execute only the tasks of your assigned `Lane` and edit only its exclusive `Files` (never edit another lane's files without an explicit coordinator lease; the coordinator alone checks off `tasks.md`).
 2. Implement the minimal code required to satisfy each acceptance criterion and run each task's `Verify:` command before marking it complete.
 3. Keep `.unchained/.apply-lock.json` active throughout execution and **do not** release it when finished; independent verification (`spec-verify`) is solely responsible for releasing the lock.
 
