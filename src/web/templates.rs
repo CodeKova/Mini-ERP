@@ -100,6 +100,18 @@ impl TemplateEngine {
         });
         env.add_template("base.html", include_str!("../../templates/base.html"))?;
         env.add_template(
+            "layouts/admin.html",
+            include_str!("../../templates/layouts/admin.html"),
+        )?;
+        env.add_template(
+            "layouts/caja.html",
+            include_str!("../../templates/layouts/caja.html"),
+        )?;
+        env.add_template(
+            "partials/topbar_turno.html",
+            include_str!("../../templates/partials/topbar_turno.html"),
+        )?;
+        env.add_template(
             "partials/shell.html",
             include_str!("../../templates/partials/shell.html"),
         )?;
@@ -465,17 +477,37 @@ impl TemplateEngine {
             .render(context!(username => username, rol => rol, active_nav => "csv"))
     }
 
+    pub fn render_topbar_turno(
+        &self,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("partials/topbar_turno.html")?
+            .render(context!(turno => turno))
+    }
+
     pub fn render_admin_dashboard(
         &self,
         username: &str,
         rol: &str,
         resumen: &crate::domain::dashboard::DashboardResumen,
     ) -> Result<String, minijinja::Error> {
+        self.render_admin_dashboard_con_turno(username, rol, resumen, None)
+    }
+
+    pub fn render_admin_dashboard_con_turno(
+        &self,
+        username: &str,
+        rol: &str,
+        resumen: &crate::domain::dashboard::DashboardResumen,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
         self.env.get_template("admin/dashboard.html")?.render(context!(
             username => username,
             rol => rol,
             active_nav => "dashboard",
-            resumen => resumen
+            resumen => resumen,
+            turno => turno
         ))
     }
 

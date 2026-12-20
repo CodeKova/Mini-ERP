@@ -15,13 +15,6 @@
     return DEFAULT_HID_BURST_MS;
   }
 
-  function getSystemScheme() {
-    if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      return "dark";
-    }
-    return "light";
-  }
-
   function readStoredScheme() {
     try {
       const v = localStorage.getItem(THEME_STORAGE_KEY);
@@ -32,23 +25,20 @@
   }
 
   function getEffectiveScheme() {
-    return readStoredScheme() || getSystemScheme();
+    return readStoredScheme() || "dark";
   }
 
   function updateThemeUi(storedScheme) {
     const meta = document.querySelector('meta[name="color-scheme"]');
-    const effective = storedScheme || getSystemScheme();
+    const effective = storedScheme || "dark";
     if (meta) {
       meta.content = storedScheme || "light dark";
     }
-    if (storedScheme) {
-      document.documentElement.dataset.theme = storedScheme;
-    } else {
-      delete document.documentElement.dataset.theme;
-    }
-    const btn = document.getElementById("btn-theme");
-    if (btn) {
-      const label = btn.querySelector("[data-theme-label]");
+    document.documentElement.dataset.theme = effective;
+    document.documentElement.classList.toggle("dark", effective === "dark");
+    const buttons = document.querySelectorAll("#btn-theme, #theme-toggle, [data-theme-toggle]");
+    for (const btn of buttons) {
+      const label = btn.querySelector("[data-theme-label], #theme-label");
       if (label) {
         label.textContent = effective === "dark" ? "Plano Nocturno" : "Papel Técnico";
       }
@@ -66,19 +56,13 @@
   }
 
   function toggleTheme() {
-    const target = getEffectiveScheme() === "dark" ? "light" : "dark";
-    const sys = getSystemScheme();
-    const nextStored = target === sys ? null : target;
+    const next = getEffectiveScheme() === "dark" ? "light" : "dark";
     try {
-      if (nextStored) {
-        localStorage.setItem(THEME_STORAGE_KEY, nextStored);
-      } else {
-        localStorage.removeItem(THEME_STORAGE_KEY);
-      }
+      localStorage.setItem(THEME_STORAGE_KEY, next);
     } catch (_) {
       // ignore storage quota/privacy mode errors
     }
-    applySchemeWithTransition(nextStored);
+    applySchemeWithTransition(next);
   }
 
   function initShellControls() {
@@ -194,7 +178,7 @@
   }
 
   document.addEventListener("click", (ev) => {
-    const themeBtn = ev.target.closest("#btn-theme");
+    const themeBtn = ev.target.closest("#btn-theme, #theme-toggle, [data-theme-toggle]");
     if (themeBtn) {
       ev.preventDefault();
       toggleTheme();
@@ -228,7 +212,12 @@
         input.type = showing ? "password" : "text";
         pwdToggle.setAttribute("aria-pressed", showing ? "false" : "true");
         pwdToggle.setAttribute("aria-label", showing ? "Mostrar contraseña" : "Ocultar contraseña");
-        pwdToggle.textContent = showing ? "Mostrar" : "Ocultar";
+        const label = pwdToggle.querySelector("[data-password-toggle-label]");
+        if (label) {
+          label.textContent = showing ? "Mostrar" : "Ocultar";
+        } else {
+          pwdToggle.textContent = showing ? "Mostrar" : "Ocultar";
+        }
       }
       return;
     }
