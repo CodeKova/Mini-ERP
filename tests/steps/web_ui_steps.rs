@@ -1304,3 +1304,100 @@ fn then_templates_omit_legacy_placeholders(_world: &mut ErpWorld) {
     assert!(!templates_rs.contains("dashboard_placeholder.html"));
     assert!(!templates_rs.contains("render_panel("));
 }
+
+#[then("la hoja de estilos Ledger compilada responde offline sin CDNs externos")]
+async fn then_stitch_css_responds_offline_without_cdns(world: &mut ErpWorld) {
+    let app = world.build_app();
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/static/stitch.css")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(res.status(), StatusCode::OK);
+    let ct = res
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(ct.contains("text/css"), "Content-Type inesperado: {ct}");
+    let bytes = res.into_body().collect().await.expect("body").to_bytes();
+    let css = String::from_utf8_lossy(&bytes);
+    let css_lower = css.to_ascii_lowercase();
+    for token in [
+        "#081425",
+        "#fff8f5",
+        "panelenter",
+        "ledgerflash",
+        "prefers-reduced-motion",
+    ] {
+        assert!(
+            css_lower.contains(token),
+            "Falta token Ledger en static/stitch.css: {token}"
+        );
+    }
+    for cdn in [
+        "cdn.tailwindcss.com",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "unpkg.com",
+        "cdn.jsdelivr.net",
+    ] {
+        assert!(!css_lower.contains(cdn), "CDN externo prohibido: {cdn}");
+    }
+}
+
+#[then("el layout incluye los tokens Ledger compilados")]
+fn then_layout_includes_ledger_tokens(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"href="/static/stitch.css""#));
+    assert!(html.contains(r#"classList.toggle("dark""#));
+    assert!(html.contains("bg-light-surface dark:bg-dark-surface"));
+}
+
+#[then("la barra superior muestra el estado real del Turno de Caja")]
+fn then_topbar_shows_real_turno_state(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"hx-get="/caja/turno-badge""#));
+    assert!(html.contains(r#"id="topbar-turno-badge""#));
+    assert!(
+        html.contains("Sin turno abierto") || html.contains("Abierto"),
+        "La topbar debe reflejar el estado real del Turno de Caja"
+    );
+}
+
+#[then("la barra superior expone el selector dual de tema Ledger")]
+fn then_topbar_exposes_dual_theme_toggle(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains("data-theme-toggle"));
+    assert!(html.contains("data-theme-label"));
+    assert!(html.contains("aria-pressed="));
+    assert!(
+        html.contains(r#"id="btn-theme""#) || html.contains(r#"id="theme-toggle""#),
+        "Falta selector de tema (#btn-theme o #theme-toggle)"
+    );
+}
+
+#[then("la pantalla de ingreso omite credenciales precargadas")]
+fn then_login_omits_preloaded_credentials(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    let lower = html.to_ascii_lowercase();
+    for forbidden in ["caja2026", "l.gomez", r#"value="admin""#, r#"value="caja""#] {
+        assert!(
+            !lower.contains(forbidden),
+            "La pantalla de ingreso no debe incluir credenciales precargadas: {forbidden}"
+        );
+    }
+}
+
+#[then("la barra superior pública incluye indicador de salud del sistema")]
+fn then_public_topbar_includes_health_indicator(world: &mut ErpWorld) {
+    let html = world.last_html.as_deref().expect("last_html");
+    assert!(html.contains(r#"id="btn-health-pop""#));
+    assert!(html.contains(r#"hx-get="/health""#));
+    assert!(html.contains(r#"id="pop-health""#));
+}

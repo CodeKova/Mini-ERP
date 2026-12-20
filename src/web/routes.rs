@@ -26,6 +26,7 @@ const BUSQUEDA_HID_JS: &str = include_str!("../../static/busqueda-hid.js");
 const UI_SHORTCUTS_JS: &str = include_str!("../../static/ui-shortcuts.js");
 const DEVOLUCIONES_JS: &str = include_str!("../../static/devoluciones.js");
 const APP_CSS: &str = include_str!("../../static/app.css");
+const STITCH_CSS: &str = include_str!("../../static/stitch.css");
 const FONT_POPPINS_400: &[u8] = include_bytes!("../../static/fonts/poppins-400.woff2");
 const FONT_POPPINS_600: &[u8] = include_bytes!("../../static/fonts/poppins-600.woff2");
 const FONT_POPPINS_700: &[u8] = include_bytes!("../../static/fonts/poppins-700.woff2");
@@ -70,6 +71,7 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/static/app.css", get(app_css_handler))
+        .route("/static/stitch.css", get(stitch_css_handler))
         .route("/static/fonts/poppins-400.woff2", get(font_poppins_400_handler))
         .route("/static/fonts/poppins-600.woff2", get(font_poppins_600_handler))
         .route("/static/fonts/poppins-700.woff2", get(font_poppins_700_handler))
@@ -85,6 +87,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/login", get(login_page_handler).post(login_post_handler))
         .route("/logout", post(logout_handler))
         .route("/pos/panel", get(pos_panel_handler))
+        .route("/caja/turno-badge", get(caja_turno_badge_handler))
         .merge(super::dashboard_routes::dashboard_router())
         .merge(super::caja_routes::caja_router())
         .merge(super::cc_routes::cc_router())
@@ -127,6 +130,39 @@ async fn app_css_handler() -> Response {
         APP_CSS,
     )
         .into_response()
+}
+
+async fn stitch_css_handler() -> Response {
+    (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "text/css; charset=utf-8")],
+        STITCH_CSS,
+    )
+        .into_response()
+}
+
+async fn caja_turno_badge_handler(
+    State(state): State<AppState>,
+    RequirePos(user): RequirePos,
+) -> Response {
+    let turno_res = match user.rol {
+        Role::Admin => crate::db::caja_repo::obtener_ultimo_turno_abierto_global(&state.db).await,
+        Role::Caja => crate::db::caja_repo::obtener_turno_abierto_usuario(&state.db, user.user_id).await,
+    };
+    let turno = match turno_res {
+        Ok(t) => t,
+        Err(_) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Html(r#"<span class="badge badge-danger">Error turno</span>"#.to_string()),
+            )
+                .into_response();
+        }
+    };
+    match state.templates.render_topbar_turno(turno.as_ref()) {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 fn woff2_response(bytes: &'static [u8]) -> Response {

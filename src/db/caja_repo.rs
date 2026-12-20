@@ -342,6 +342,38 @@ pub async fn obtener_turno_abierto_usuario(
     Ok(res)
 }
 
+pub async fn obtener_ultimo_turno_abierto_global(
+    db: &Database,
+) -> Result<Option<TurnoCajaResumen>, CajaError> {
+    let res = db
+        .reader()
+        .query(move |conn| {
+            let row = conn
+                .query_row(
+                    "SELECT id, usuario_id, estado, fondo_inicial_centavos, abierto_ts
+                     FROM caja_turnos
+                     WHERE estado = 'ABIERTO'
+                     ORDER BY id DESC
+                     LIMIT 1",
+                    [],
+                    |r| {
+                        Ok(TurnoCajaResumen {
+                            id: r.get(0)?,
+                            usuario_id: r.get(1)?,
+                            estado: EstadoTurno::parse(&r.get::<_, String>(2)?)
+                                .unwrap_or(EstadoTurno::Abierto),
+                            fondo_inicial_centavos: r.get(3)?,
+                            abierto_ts: r.get(4)?,
+                        })
+                    },
+                )
+                .optional()?;
+            Ok(row)
+        })
+        .await?;
+    Ok(res)
+}
+
 pub async fn obtener_arqueo_admin(
     db: &Database,
     turno_id: i64,

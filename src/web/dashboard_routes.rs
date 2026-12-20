@@ -116,10 +116,17 @@ async fn admin_dashboard_handler(
         };
     }
 
-    match state
-        .templates
-        .render_admin_dashboard(&user.username, user.rol.as_str(), &resumen)
-    {
+    let turno = crate::db::caja_repo::obtener_ultimo_turno_abierto_global(&state.db)
+        .await
+        .ok()
+        .flatten();
+
+    match state.templates.render_admin_dashboard_con_turno(
+        &user.username,
+        user.rol.as_str(),
+        &resumen,
+        turno.as_ref(),
+    ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
