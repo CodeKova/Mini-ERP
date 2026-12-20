@@ -8,14 +8,7 @@
 
 ## Active Increment
 
-1. **`ui-stitch-admin-config-y-verificacion`** *(Depende de: `ui-stitch-modulos-caja` — completado, `ui-stitch-admin-operacion` — completado)*:
-   - Integrar las 5 pantallas `ADMIN` de configuración y sistema extendiendo `templates/layouts/admin.html` con HTMX y RBAC `ADMIN`:
-     - `Remarcador` (`remarcador_de_precios_admin/code.html` -> `/admin/remarcador` con cálculo en vivo en enteros `i64` y redondeo Half-Up)
-     - `Códigos & SKU` (`c_digos_sku_admin/code.html` -> `/admin/codigos` con emisión de etiquetas EAN-13/SKU)
-     - `Medios de Pago` (`medios_de_pago_admin/code.html` -> `/admin/medios-pago` con alta/edición y recargos en basis points/centavos)
-     - `Backups 3-2-1` (`backups_3_2_1_admin/code.html` -> `/admin/backups` con disparo/restauración vía HTMX)
-     - `Sistema` (`sistema_y_usuarios_admin/code.html` -> `/admin/sistema` con gestión de usuarios/sesiones/PIN)
-   - Verificación integral de todas las rutas de ambos sidebars (`200 OK` para rol autorizado, `403`/redirección para rol no autorizado), cambio de tema `#theme-toggle` (Plano Nocturno / Papel Técnico) en todas las vistas, `/health` + estado de turno en topbar y suite completa (`cargo test`, `cargo clippy --all-targets -- -D warnings`, `npx unchained lint specs-workspace/specs --corpus`, `npx unchained check-invariants`).
+_(Sin ítems pendientes en Active Increment.)_
 
 ## Next Increment
 
@@ -93,3 +86,4 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] ui-stitch-shell-tokens-y-login (archived 2026-12-20)
 - [x] ui-stitch-modulos-caja (archived 2026-12-20)
 - [x] ui-stitch-admin-operacion (archived 2026-12-20)
+- [x] ui-stitch-admin-config-y-verificacion (archived 2026-12-20)

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/admin.html" %}
 {% block title %}Medios de Pago y Costos — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
@@ -15,10 +15,14 @@
 
     <div id="medios-pago-feedback" class="alert-region" aria-live="polite"></div>
 
+    <div class="alert alert--warning" role="note">
+      Aviso legal (Ley 25.065 Art. 37 inc. c / Res. 51/2017): los recargos porcentuales y costos fijos deben informarse de forma transparente. Tarjeta en 1 cuota con recargo distinto de cero emite advertencia regulatoria.
+    </div>
+
     <div class="card">
-      <div class="table-wrap">
-        <table class="data-table data-table--compact">
-          <caption>Catálogo de medios de pago, recargos porcentuales (%), descuentos (-%) y costos fijos ($)</caption>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="medios-pago-caption">
+        <table class="tech-table data-table data-table--compact">
+          <caption id="medios-pago-caption">Catálogo de medios de pago, recargos porcentuales (%), descuentos (-%) y costos fijos ($)</caption>
           <thead>
             <tr>
               <th scope="col">Código / Tipo</th>
