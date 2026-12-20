@@ -3,6 +3,40 @@
 Todos los cambios notables de **`erp-mini`** (Mini-ERP) se documentan en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.5.0] - 2026-12-20
+
+Consolida la evolución **v2.0 (UI Blueprint Técnico + RBAC `ADMIN`/`CAJA`)**, **v3.0 (Mostrador POS Operativo, reactividad HTMX y catálogo vivo)** y **v4.0 (Papelera y edición de Pedidos POS, Arqueo Ciego no efectivo, proveedores con asignación HID en cadena y script SEPA con autodescarga + documentación MCP)**.
+
+### Incrementos Incluidos
+
+#### Evolución v2.0 — UI Blueprint Técnico y RBAC
+- **`rbac-solo-admin-y-caja`:** Simplificación de roles a `ADMIN` y `CAJA`.
+- **`ui-blueprint-tokens-shell-y-login`:** Tokens CSS del diseño Blueprint Técnico, App Shell responsivo y pantalla de acceso `/login`.
+- **`ui-blueprint-terminal-cajero`:** Terminal de caja y vistas `@media print` (ticket 80mm / A4 vía navegador).
+- **`ui-blueprint-consola-administrador`:** Consola administrativa unificada.
+- **`ui-blueprint-compras-proveedores-remarcador`:** Flujos de compras, comparador por `Costo Aterrizado`, proveedores y remarcador masivo/CSV en Blueprint Técnico.
+- **`ui-blueprint-wcag-fallbacks-y-limpieza`:** Fallbacks CSS `@supports not` y verificación determinista WCAG 2.2 AA offline en ambos temas.
+- **`admin-sistema-usuarios-caja-y-pin`:** CRUD de usuarios `CAJA` (alta, activar/desactivar, reset de contraseña con revocación de sesiones) protegido por PIN Supervisor `Argon2id` y rotación de PIN de `ADMIN`.
+
+#### Evolución v3.0 — Mostrador POS Operativo y Catálogo Vivo
+- **`ux-reactividad-htmx-y-unidades-humanas`:** Reactividad HTMX y visualización en unidades humanas.
+- **`medios-pago-costos-configurables`:** Configuración de medios de pago y costos/recargos.
+- **`pos-mostrador-operativo-y-cobro-directo`:** Mostrador POS operativo con cobro directo.
+- **`admin-catalogo-codigos-tiempo-real`:** Gestión de catálogo y códigos de barras en tiempo real.
+- **`pos-codigos-balanza-ean13`:** Decodificación de códigos EAN-13 de balanza (`20PPPPGGGGGGV` y `21PPPPIIIIIIV`) con aritmética entera estricta.
+- **`pos-atajos-cliente-rapido-y-ticket-postcobro`:** Atajos de cliente rápido y resumen post-cobro en `/pos/panel` con impresión explícita.
+- **`fts5-rowid-ingesta-perf`:** Optimización de indexación `FTS5` por `rowid` durante ingesta masiva.
+
+#### Evolución v4.0 — Operación Avanzada, Proveedores HID y SEPA/MCP
+- **`pos-pedidos-papelera-revision-admin`:** Papelera de auditoría para `Pedido POS` descartados por `CAJA` con motivo obligatorio (`3..=240` chars), respeto de bloqueo/TTL `10 min`, revisión y restauración a `PENDIENTE` por `ADMIN` con trazabilidad en `admin_auditoria` y búsqueda sin distinguir mayúsculas ni acentos `es-AR`.
+- **`pos-editar-pedido-tomado-en-panel`:** Edición de `Pedido POS` tomado (`EN_PROCESO`) en `/pos/panel` vía `PUT /caja/pedidos/{id}/items`, conservando precios congelados de ítems originales, tomando precio vigente en nuevos ítems y persistiendo cambios al liberar.
+- **`caja-arqueo-ciego-autosuma-no-efectivo`:** Autosuma automática de medios no efectivos al cerrar `Turno de Caja` con desglose `VERIFICADA`/`PENDIENTE` preservando ocultos el saldo teórico de efectivo y la diferencia para `CAJA`.
+- **`admin-proveedores-contacto-y-asignacion-hid`:** Datos de contacto opcionales en proveedores, relación N:M `producto_proveedores` y asignación rápida en cadena mediante escáner HID (idempotente).
+- **`docs-mcp-y-script-sepa-autodescarga`:** Documentación operativa del servidor MCP (`docs/mcp.md`) y script versionado `scripts/sepa/sepa_importer.py` (Python `>= 3.9` stdlib + wrappers `.sh`/`.ps1` + `config.example.json`) con autodescarga vía CKAN `package_show` y fallback HTML.
+
+### Notas de Alcance
+- La propuesta `ui-montos-squircle-negro-y-reportes` (`OQ-V4-04`) fue anulada explícitamente por decisión del usuario (2026-12-20).
+
 ## [1.1.0] - 2026-12-18
 
 Incorpora la API HTTP JSON de ingesta estructurada de maestros, la gestión administrativa de API tokens revocables y el servidor MCP (*Model Context Protocol*) embebido para carga agéntica de datasets con flujo *human-in-the-loop*.
