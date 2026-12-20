@@ -6,7 +6,7 @@ use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
@@ -15,8 +15,9 @@ use tokio_stream::StreamExt;
 use crate::auth::rbac::{RequireAdmin, RequireCaja, RequirePos};
 use crate::db::{pedidos_repo, DbError};
 use crate::domain::pedidos::{
-    CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido, EstadoRevisionPapelera,
-    EventoPedidoSse, GestionPapeleraInput, NuevoPedidoInput, PedidoError, TipoEventoPedido,
+    ActualizarPedidoItemsInput, CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido,
+    EstadoRevisionPapelera, EventoPedidoSse, GestionPapeleraInput, NuevoPedidoInput, PedidoError,
+    TipoEventoPedido,
 };
 use crate::domain::ventas::VentaError;
 
@@ -61,6 +62,7 @@ pub fn pedidos_router() -> Router<AppState> {
         .route("/caja/pedidos", get(listar_pedidos_caja_handler))
         .route("/caja/pedidos/stream", get(stream_pedidos_handler))
         .route("/caja/pedidos/{id}", get(obtener_pedido_handler))
+        .route("/caja/pedidos/{id}/items", put(actualizar_items_pedido_handler))
         .route("/caja/pedidos/{id}/tomar", post(tomar_pedido_handler))
         .route("/caja/pedidos/{id}/heartbeat", post(heartbeat_pedido_handler))
         .route("/caja/pedidos/{id}/liberar", post(liberar_pedido_handler))
@@ -99,6 +101,7 @@ fn pedido_error_to_response(err: PedidoError) -> Response {
         PedidoError::PedidoVacio
         | PedidoError::ProductoInvalido(_)
         | PedidoError::CantidadInvalida { .. }
+        | PedidoError::PrecioInvalido(_)
         | PedidoError::TopeDescuentoExcedido { .. }
         | PedidoError::TerminalLockRequerido
         | PedidoError::MotivoPapeleraInvalido
@@ -224,6 +227,28 @@ async fn obtener_pedido_handler(
 ) -> Response {
     match pedidos_repo::obtener_pedido(&state.db, id).await {
         Ok(detalle) => (StatusCode::OK, Json(detalle)).into_response(),
+        Err(e) => pedido_error_to_response(e),
+    }
+}
+
+async fn actualizar_items_pedido_handler(
+    RequireCaja(user): RequireCaja,
+    State(state): State<AppState>,
+    Extension(events): Extension<PedidoEventsTx>,
+    Path(id): Path<i64>,
+    Json(input): Json<ActualizarPedidoItemsInput>,
+) -> Response {
+    match pedidos_repo::actualizar_items_pedido(&state.db, id, user.rol, input).await {
+        Ok(detalle) => {
+            emit_event(
+                &events,
+                detalle.pedido.id,
+                TipoEventoPedido::Actualizado,
+                detalle.pedido.estado,
+                detalle.pedido.terminal_lock_id.clone(),
+            );
+            (StatusCode::OK, Json(detalle)).into_response()
+        }
         Err(e) => pedido_error_to_response(e),
     }
 }
@@ -711,5 +736,164 @@ mod tests {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
         assert!(ct.contains("text/event-stream"), "content-type: {ct}");
+    }
+
+    #[tokio::test]
+    async fn put_items_pedido_respeta_lock_estados_y_validaciones() {
+        let (_dir, app, _vend_cookie, caja_cookie, prod_id) = setup_web().await;
+
+        // Crear pedido
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/pos/pedidos")
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "items": [{ "producto_id": prod_id, "cantidad_mili": 1000 }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let created: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let pedido_id = created["pedido"]["id"].as_i64().unwrap();
+
+        // Editar pedido PENDIENTE -> 409 Conflict
+        let pend_edit = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/caja/pedidos/{pedido_id}/items"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "terminal_lock_id": "t-1",
+                            "items": [{ "producto_id": prod_id, "cantidad_mili": 2000 }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(pend_edit.status(), StatusCode::CONFLICT);
+
+        // Tomar pedido
+        let tomar = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(format!("/caja/pedidos/{pedido_id}/tomar"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(r#"{"terminal_lock_id":"t-1"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(tomar.status(), StatusCode::OK);
+
+        // Terminal ajena -> 409 Conflict
+        let ajena = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/caja/pedidos/{pedido_id}/items"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "terminal_lock_id": "t-2",
+                            "items": [{ "producto_id": prod_id, "cantidad_mili": 2000 }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ajena.status(), StatusCode::CONFLICT);
+
+        // Lista vacía -> 422 Unprocessable Entity
+        let vacio = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/caja/pedidos/{pedido_id}/items"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "terminal_lock_id": "t-1",
+                            "items": []
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(vacio.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Fracción no permitida -> 422 Unprocessable Entity
+        let frac = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/caja/pedidos/{pedido_id}/items"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "terminal_lock_id": "t-1",
+                            "items": [{ "producto_id": prod_id, "cantidad_mili": 1500 }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(frac.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        // Edición válida por titular -> 200 OK
+        let ok = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/caja/pedidos/{pedido_id}/items"))
+                    .header(CONTENT_TYPE, "application/json")
+                    .header(COOKIE, &caja_cookie)
+                    .body(Body::from(
+                        serde_json::json!({
+                            "terminal_lock_id": "t-1",
+                            "items": [{ "producto_id": prod_id, "cantidad_mili": 3000 }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), StatusCode::OK);
+        let ok_bytes = ok.into_body().collect().await.unwrap().to_bytes();
+        let ok_json: serde_json::Value = serde_json::from_slice(&ok_bytes).unwrap();
+        assert_eq!(ok_json["pedido"]["total_centavos"].as_i64(), Some(1500));
+        assert_eq!(ok_json["items"][0]["cantidad_mili"].as_i64(), Some(3000));
     }
 }

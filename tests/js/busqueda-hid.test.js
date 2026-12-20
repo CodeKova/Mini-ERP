@@ -15,6 +15,9 @@ const {
   calcularVueltoCentavos,
   buildNuevoClientePayload,
   formatClienteOptionLabel,
+  serializarItemsPedidoPayload,
+  hidratarItemsDesdePedido,
+  pedidoItemsCambiaron,
   formatDocInternoVentaHtml,
 } = require("../../static/busqueda-hid.js");
 
@@ -315,4 +318,41 @@ test("formatDocInternoVentaHtml genera detalle escapado de la venta con unidades
   assert.match(html, /1 UN/);
   assert.match(html, /\$ 150,00/);
   assert.match(html, /\$ 50,00/);
+});
+
+test("hidratarItemsDesdePedido y pedidoItemsCambiaron preservan precio congelado y detectan cambios", () => {
+  const detalle = {
+    pedido: { id: 7, estado: "EN_PROCESO", terminal_lock_id: "term-a" },
+    items: [
+      {
+        producto_id: 1,
+        producto_nombre: "Taladro",
+        cantidad_mili: 1000,
+        precio_unitario_centavos: 10000,
+        descuento_bp: 0,
+      },
+      {
+        producto_id: 2,
+        producto_nombre: "Cable",
+        cantidad_mili: 1500,
+        precio_unitario_centavos: 2000,
+        descuento_bp: 0,
+      },
+    ],
+  };
+
+  const hid = hidratarItemsDesdePedido(detalle);
+  assert.equal(hid.items.length, 2);
+  assert.equal(hid.items[0].precio_venta_centavos, 10000);
+  assert.equal(hid.items[0].es_original, true);
+  assert.equal(hid.items[0].permite_fraccion, false);
+  assert.equal(hid.items[1].permite_fraccion, true);
+
+  assert.equal(pedidoItemsCambiaron(hid.snapshot, hid.items), false);
+
+  const editados = hid.items.map((it) =>
+    it.producto_id === 1 ? { ...it, cantidad_mili: 2000 } : it
+  );
+  assert.equal(pedidoItemsCambiaron(hid.snapshot, editados), true);
+  assert.equal(serializarItemsPedidoPayload(editados)[0].cantidad_mili, 2000);
 });

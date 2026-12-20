@@ -63,6 +63,7 @@ pub enum TipoEventoPedido {
     Cobrado,
     Cancelado,
     Papelera,
+    Actualizado,
 }
 
 impl TipoEventoPedido {
@@ -75,6 +76,7 @@ impl TipoEventoPedido {
             Self::Cobrado => "COBRADO",
             Self::Cancelado => "CANCELADO",
             Self::Papelera => "PAPELERA",
+            Self::Actualizado => "ACTUALIZADO",
         }
     }
 }
@@ -151,6 +153,12 @@ pub struct NuevoPedidoInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActualizarPedidoItemsInput {
+    pub terminal_lock_id: String,
+    pub items: Vec<ItemPedidoInput>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PedidoResumen {
     pub id: i64,
     pub estado: EstadoPedido,
@@ -211,6 +219,8 @@ pub enum PedidoError {
     ProductoInvalido(i64),
     #[error("cantidad inválida para producto {producto_id}: {motivo}")]
     CantidadInvalida { producto_id: i64, motivo: String },
+    #[error("precio inválido ({0} centavos): debe ser mayor a cero")]
+    PrecioInvalido(i64),
     #[error("descuento de {descuento_bp} bp supera el tope del rol ({tope_bp} bp)")]
     TopeDescuentoExcedido { descuento_bp: i64, tope_bp: i64 },
     #[error("pedido no encontrado: {0}")]
@@ -371,5 +381,23 @@ mod tests {
         assert_eq!(validar_motivo_papelera("  Motivo válido  ").unwrap(), "Motivo válido");
         let largo = "a".repeat(241);
         assert!(validar_motivo_papelera(&largo).is_err());
+    }
+
+    #[test]
+    fn contrato_actualizar_items_y_evento_actualizado() {
+        assert_eq!(TipoEventoPedido::Actualizado.as_str(), "ACTUALIZADO");
+        let input = ActualizarPedidoItemsInput {
+            terminal_lock_id: "term-a".to_string(),
+            items: vec![ItemPedidoInput {
+                producto_id: 10,
+                cantidad_mili: 2000,
+                descuento_bp: 0,
+            }],
+        };
+        let json = serde_json::to_string(&input).unwrap();
+        let parsed: ActualizarPedidoItemsInput = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, input);
+        let err = PedidoError::PrecioInvalido(0);
+        assert!(err.to_string().contains("0 centavos"));
     }
 }

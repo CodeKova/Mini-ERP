@@ -1,4 +1,5 @@
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::auth::rbac::Role;
@@ -11,9 +12,9 @@ use crate::domain::money::{
 };
 use crate::domain::pedidos::{
     calcular_payload_hash_cobro_pedido, normalizar_texto_busqueda_es_ar, validar_motivo_papelera,
-    CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido, EstadoRevisionPapelera,
-    GestionPapeleraInput, NuevoPedidoInput, PedidoDetalle, PedidoError, PedidoItemDetalle,
-    PedidoPapeleraRegistro, PedidoResumen, LOCK_TTL_SECS,
+    ActualizarPedidoItemsInput, CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido,
+    EstadoRevisionPapelera, GestionPapeleraInput, NuevoPedidoInput, PedidoDetalle, PedidoError,
+    PedidoItemDetalle, PedidoPapeleraRegistro, PedidoResumen, LOCK_TTL_SECS,
 };
 use crate::domain::ventas::VentaConfirmada;
 
@@ -407,6 +408,212 @@ pub async fn heartbeat_pedido_con_ts(
             }
 
             Ok(Ok(obtener_resumen_en_conn(conn, pedido_id)?))
+        })
+        .await?
+}
+
+/// Actualiza atómicamente los ítems de un `Pedido POS` `EN_PROCESO` propiedad de la terminal.
+/// Preserva `precio_unitario_centavos` congelado para ítems originales y usa `precio_venta_centavos`
+/// vigente del catálogo para ítems nuevos (rechaza `<= 0`). No modifica stock ni movimientos.
+pub async fn actualizar_items_pedido(
+    db: &Database,
+    pedido_id: i64,
+    actor_role: Role,
+    input: ActualizarPedidoItemsInput,
+) -> Result<PedidoDetalle, PedidoError> {
+    actualizar_items_pedido_con_ts(db, pedido_id, actor_role, input, now_ts()).await
+}
+
+pub async fn actualizar_items_pedido_con_ts(
+    db: &Database,
+    pedido_id: i64,
+    actor_role: Role,
+    input: ActualizarPedidoItemsInput,
+    ts: i64,
+) -> Result<PedidoDetalle, PedidoError> {
+    let lock_id = input.terminal_lock_id.trim().to_string();
+    if lock_id.is_empty() {
+        return Err(PedidoError::TerminalLockRequerido);
+    }
+    if input.items.is_empty() {
+        return Err(PedidoError::PedidoVacio);
+    }
+
+    db.writer()
+        .execute(move |conn| -> Result<Result<PedidoDetalle, PedidoError>, DbError> {
+            let res = with_savepoint(conn, "sp_actualizar_items_pedido", |tx| {
+                let row: Option<(String, Option<String>, i64)> = tx
+                    .query_row(
+                        "SELECT estado, terminal_lock_id, en_papelera
+                         FROM pedidos
+                         WHERE id = ?1",
+                        [pedido_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((estado_str, owner_lock, en_papelera)) = row else {
+                    return Err(PedidoError::PedidoNoEncontrado(pedido_id));
+                };
+
+                if en_papelera != 0 || estado_str != EstadoPedido::EnProceso.as_str() {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: estado_str,
+                    });
+                }
+
+                if owner_lock.as_deref() != Some(lock_id.as_str()) {
+                    return Err(PedidoError::TerminalNoAutorizada(pedido_id));
+                }
+
+                let mut precios_originales: HashMap<i64, i64> = HashMap::new();
+                {
+                    let mut stmt = tx
+                        .prepare(
+                            "SELECT producto_id, precio_unitario_centavos
+                             FROM pedido_items
+                             WHERE pedido_id = ?1",
+                        )
+                        .map_err(DbError::from)?;
+                    let rows = stmt
+                        .query_map([pedido_id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+                        .map_err(DbError::from)?;
+                    for r in rows {
+                        let (pid, precio) = r.map_err(DbError::from)?;
+                        precios_originales.entry(pid).or_insert(precio);
+                    }
+                }
+
+                let tope_rol = cargar_tope_rol(tx, actor_role)?;
+                let mut preparados: Vec<(i64, i64, i64, i64)> =
+                    Vec::with_capacity(input.items.len());
+                let mut idx_por_producto: HashMap<i64, usize> = HashMap::new();
+
+                for item in &input.items {
+                    if item.cantidad_mili <= 0 {
+                        return Err(PedidoError::CantidadInvalida {
+                            producto_id: item.producto_id,
+                            motivo: "la cantidad debe ser mayor a cero".to_string(),
+                        });
+                    }
+                    if !(0..=10_000).contains(&item.descuento_bp) || item.descuento_bp > tope_rol {
+                        return Err(PedidoError::TopeDescuentoExcedido {
+                            descuento_bp: item.descuento_bp,
+                            tope_bp: tope_rol,
+                        });
+                    }
+
+                    let prod: Option<(i64, i64)> = tx
+                        .query_row(
+                            "SELECT permite_fraccion, precio_venta_centavos
+                             FROM productos
+                             WHERE id = ?1 AND activo = 1",
+                            [item.producto_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()
+                        .map_err(DbError::from)?;
+
+                    let Some((permite_fraccion, precio_catalogo)) = prod else {
+                        return Err(PedidoError::ProductoInvalido(item.producto_id));
+                    };
+
+                    if permite_fraccion == 0 && item.cantidad_mili % 1000 != 0 {
+                        return Err(PedidoError::CantidadInvalida {
+                            producto_id: item.producto_id,
+                            motivo: "el producto no admite fraccionamiento".to_string(),
+                        });
+                    }
+
+                    let precio_unitario_centavos =
+                        if let Some(&precio_congelado) = precios_originales.get(&item.producto_id) {
+                            precio_congelado
+                        } else {
+                            if precio_catalogo <= 0 {
+                                return Err(PedidoError::PrecioInvalido(precio_catalogo));
+                            }
+                            precio_catalogo
+                        };
+
+                    if let Some(&idx) = idx_por_producto.get(&item.producto_id) {
+                        let (_, ref mut qty, _, ref mut desc_bp) = preparados[idx];
+                        *qty = qty.checked_add(item.cantidad_mili).ok_or(
+                            PedidoError::CantidadInvalida {
+                                producto_id: item.producto_id,
+                                motivo: "overflow en cantidad acumulada".to_string(),
+                            },
+                        )?;
+                        *desc_bp = item.descuento_bp;
+                    } else {
+                        idx_por_producto.insert(item.producto_id, preparados.len());
+                        preparados.push((
+                            item.producto_id,
+                            item.cantidad_mili,
+                            precio_unitario_centavos,
+                            item.descuento_bp,
+                        ));
+                    }
+                }
+
+                let mut subtotales = Vec::with_capacity(preparados.len());
+                for &(_, cantidad_mili, precio_unitario_centavos, descuento_bp) in &preparados {
+                    let bruto = calcular_importe_neto(
+                        MiliUnidades(cantidad_mili),
+                        Centavos(precio_unitario_centavos),
+                    )?;
+                    let subtotal = aplicar_descuento_bp(bruto, BasisPoints(descuento_bp))?;
+                    subtotales.push(subtotal);
+                }
+
+                let total = subtotales
+                    .iter()
+                    .copied()
+                    .try_fold(Centavos(0), sumar_centavos)?;
+                if total.0 <= 0 {
+                    return Err(PedidoError::PrecioInvalido(total.0));
+                }
+
+                tx.execute(
+                    "DELETE FROM pedido_items WHERE pedido_id = ?1",
+                    [pedido_id],
+                )
+                .map_err(DbError::from)?;
+
+                for (producto_id, cantidad_mili, precio_unitario_centavos, descuento_bp) in
+                    &preparados
+                {
+                    tx.execute(
+                        "INSERT INTO pedido_items (pedido_id, producto_id, cantidad_mili, precio_unitario_centavos, descuento_bp)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            pedido_id,
+                            producto_id,
+                            cantidad_mili,
+                            precio_unitario_centavos,
+                            descuento_bp
+                        ],
+                    )
+                    .map_err(DbError::from)?;
+                }
+
+                let updated = tx
+                    .execute(
+                        "UPDATE pedidos
+                         SET total_centavos = ?1, locked_at = ?2
+                         WHERE id = ?3 AND estado = 'EN_PROCESO' AND terminal_lock_id = ?4",
+                        params![total.0, ts, pedido_id, lock_id],
+                    )
+                    .map_err(DbError::from)?;
+                if updated == 0 {
+                    return Err(PedidoError::TerminalNoAutorizada(pedido_id));
+                }
+
+                obtener_pedido_en_conn(tx, pedido_id)
+            })?;
+
+            Ok(res)
         })
         .await?
 }

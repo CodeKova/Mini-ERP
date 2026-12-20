@@ -113,6 +113,8 @@ pub struct ErpWorld {
     pub last_pedido_cobro_payload: Option<Value>,
     pub pedido_concurrent_results: Vec<(StatusCode, Value)>,
     pub pedido_op_statuses: Vec<StatusCode>,
+    pub segundo_producto_id: Option<i64>,
+    pub pedido_edit_qty_original: Option<i64>,
 
     // Compras, precios y proveedores
     pub proveedor_id: Option<i64>,
@@ -247,6 +249,28 @@ impl ErpWorld {
             )
             .await
             .expect("response post_json");
+        let status = resp.status();
+        let bytes = resp.into_body().collect().await.expect("body").to_bytes();
+        let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            json!({ "text": String::from_utf8_lossy(&bytes).to_string() })
+        });
+        (status, val)
+    }
+
+    pub async fn put_json(&self, uri: &str, cookie: &str, body: Value) -> (StatusCode, Value) {
+        let app = self.build_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(uri)
+                    .header("content-type", "application/json")
+                    .header(COOKIE, cookie)
+                    .body(Body::from(body.to_string()))
+                    .expect("request put_json"),
+            )
+            .await
+            .expect("response put_json");
         let status = resp.status();
         let bytes = resp.into_body().collect().await.expect("body").to_bytes();
         let val = serde_json::from_slice(&bytes).unwrap_or_else(|_| {
