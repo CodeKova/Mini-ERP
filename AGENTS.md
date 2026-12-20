@@ -26,9 +26,9 @@
 ## Flujo de Especificaciones y Compuertas CLI
 
 1. Planificar horizontes en `specs-workspace/roadmap.md` (`now`, `next`, `future`).
-2. Proponer cambios en `specs-workspace/changes/<change-id>/` (`/spec-propose`), aplicar con ATDD (`/spec-apply`), verificar (`/spec-verify`) y archivar hacia `specs-workspace/specs/` (`/spec-archive`).
-3. Opcionalmente, orquestar automáticamente `explore -> interview -> propose -> apply -> verify/apply` con subagentes aislados mediante `/spec-autopilot <change-id>` (`.agents/skills/spec-autopilot/SKILL.md`) hasta dejar el cambio listo para `/spec-archive`.
-4. Para ejecutar automáticamente un roadmap completo (`Active Increment` + promoción de `Next Increment`), usar `/spec-autoroadmap` (`.agents/skills/spec-autoroadmap/SKILL.md`), que lanza un `spec-pilot` aislado por cada spec hasta archivar, mergear y pushear a `origin/main`.
+2. Proponer cambios en `specs-workspace/changes/<change-id>/` (`/spec-propose`, generando `tasks.md` con `## Parallel Execution Plan`), aplicar con ATDD (`/spec-apply`), verificar (`/spec-verify`) y archivar hacia `specs-workspace/specs/` (`/spec-archive`).
+3. Opcionalmente, orquestar automáticamente el ciclo completo con **swarm** (`proposer -> lock -> appliers paralelos por lane + verificadores de lane -> gatekeeper en sesión limpia`, protocolo compartido en `.agents/skills/spec-autopilot/references/swarm-protocol.md`) mediante `/spec-autopilot <change-id> [--max-parallel N]` (`.agents/skills/spec-autopilot/SKILL.md`) hasta dejar el cambio listo para `/spec-archive`.
+4. Para ejecutar automáticamente un roadmap completo (`Active Increment` + promoción de `Next Increment` con paridad total de protocolo), usar `/spec-autoroadmap [--max-parallel N]` (`.agents/skills/spec-autoroadmap/SKILL.md`), que lanza un piloto de swarm `s<N>-pilot` por cada spec hasta archivar, mergear y pushear a `origin/main`.
 5. Compuertas obligatorias (en PowerShell usar `npx unchained`):
    - `npx unchained sync --update-lock`
    - `npx unchained check-invariants`

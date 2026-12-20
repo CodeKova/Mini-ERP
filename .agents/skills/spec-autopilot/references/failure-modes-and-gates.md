@@ -70,3 +70,16 @@ Referencia operativa derivada de la ejecución real de Unchained en `erp-mini` (
 ## 8. Ventana de `unchained drift` (Hotfix Lane 0) y Workarounds Silenciosos
 - **Chequeo en Fase 0:** ejecutar `npx unchained drift --format json` antes de proponer cambios. Si existen hallazgos `hotfix-grace-expired`, o `hotfix-grace-active` sobre archivos que el cambio va a modificar, detenerse *fail-closed* y requerir `/spec-reconcile`.
 - **Regla anti-workaround silencioso:** cuando se detecte un defecto real del backend fuera del alcance del cambio actual (por ejemplo un HTTP 500 por `LOWER()` Unicode), está prohibido enterrarlo detrás de un workaround de cliente sin dejar registro. Documentarlo siempre en `LATENT_DEFECTS_FOUND` con archivo, síntoma y causa raíz.
+
+---
+
+## 9. Paralelismo en Copia de Trabajo Compartida (`swarm`)
+- **File lock de Cargo:** cuando dos o más appliers corren `cargo test` o `cargo clippy` en paralelo, el mensaje `Blocking waiting for file lock on build directory` es comportamiento normal. Prohibido abortar el comando o crear un `CARGO_TARGET_DIR` propio por worker.
+- **Errores de compilación cruzados:** si el `Verify:` de un lane falla por un error de sintaxis o tipo en un archivo perteneciente a otro lane, **no** editar el archivo ajeno; postear 1 línea al `@applier-<dueño>` y esperar.
+- **Comandos Git/Cargo destructivos prohibidos:** `git stash`, `git checkout`, `git reset`, `git restore`, `git clean`, `cargo clean` y `cargo fmt` global afectan a todos los workers simultáneos. Usar únicamente `rustfmt <archivos propios>`.
+- **Artefactos generados con dueño único:** archivos compilados/lock como `static/stitch.css` o `Cargo.lock` deben tener un único lane dueño (o una wave final dedicada) para evitar sobrescrituras silenciosas.
+- **`tasks.md` single-writer:** solo el coordinador de spec marca checkboxes (`- [x]`) tras recibir `LANE_APPROVED`.
+- **Re-lock con appliers activos (Escape Valve / tamper triage):** nunca ejecutar `unchained unlock` o `unchained lock` mientras un applier esté `working`. Aplicar siempre quiesce (`swarm status` con todos en `waiting`) y, antes de re-sellar tras `featfix`, auditar bajo `tamper-triage-protocol.md` cualquier archivo en `tests/steps/**` nuevo o modificado (re-sellar los congela como baseline).
+- **Nombres `kill`eados no reutilizables:** en `swarm`, un nombre terminado con `kill` no puede volver a usarse; usar sufijos de ronda (`gate-1`, `gate-2`, `featfix-1`).
+- **Board tools llegan un turno tarde:** en el turno que crea el swarm, solo ejecutar `swarm add` y finalizar el turno; `post_message`, `read_board` y `swarm_wait` aparecen en el turno siguiente.
+- **Por qué no usar `workspace: "share"`:** `.unchained/.apply-lock.json` es un archivo no versionado (untracked/local) que no se propaga a copias `share`/`branch`; por eso los appliers operan en `inherit` con propiedad exclusiva de archivos por lane + `Wave 0`.

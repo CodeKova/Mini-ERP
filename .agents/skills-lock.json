@@ -2,7 +2,7 @@
   "lockfileVersion": 2,
   "skills": {
     "spec-apply": {
-      "sha256": "b165a7a2ded7d977fe97c477cd5de179a7d0bede103f5aa646ed4ba9f7716b08",
+      "sha256": "2b0d15fc72322dfe8ae5c4aba715a76f22f0d1699646c8f5450d3a640047a8f5",
       "source": ".unchained/skills/spec-apply/SKILL.md"
     },
     "spec-archive": {
@@ -26,7 +26,7 @@
       "source": ".unchained/skills/spec-migrate/SKILL.md"
     },
     "spec-propose": {
-      "sha256": "2748d946b0364aed4a5fdef4f3f721074244b24dfa22541d8cda07a7c3db2cd6",
+      "sha256": "9933a9df7f46c086bc0222e05cc6b1f5e9be370aec19eec916a1c32c6a002022",
       "source": ".unchained/skills/spec-propose/SKILL.md"
     },
     "spec-reconcile": {
