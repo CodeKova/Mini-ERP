@@ -64,6 +64,7 @@ fn resolver_centavos(
 pub fn caja_router() -> Router<AppState> {
     Router::new()
         .route("/caja/panel", get(caja_panel_handler))
+        .route("/caja/arqueo", get(caja_arqueo_handler))
         .route("/caja/turno", get(caja_turno_actual_handler))
         .route("/caja/turnos/abrir", post(abrir_turno_handler))
         .route("/caja/turnos/movimientos", post(registrar_movimiento_handler))
@@ -156,6 +157,25 @@ async fn caja_panel_handler(
         turno.as_ref(),
         state.config.hid_max_interval_ms,
     ) {
+        Ok(html) => Html(html).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+async fn caja_arqueo_handler(
+    State(state): State<AppState>,
+    RequireCaja(user): RequireCaja,
+    headers: HeaderMap,
+) -> Response {
+    let arqueo = match caja_repo::obtener_arqueo_ciego_operador(&state.db, user.user_id).await {
+        Ok(a) => a,
+        Err(err) => return caja_error_to_response(&headers, err),
+    };
+
+    match state
+        .templates
+        .render_caja_arqueo_ciego(&user.username, user.rol.as_str(), &arqueo)
+    {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

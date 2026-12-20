@@ -86,6 +86,18 @@ pub struct DevolucionConfirmada {
     pub reused: bool,
 }
 
+/// Resumen operativo de un ticket/venta para búsqueda en `Devoluciones`.
+/// No expone costos, márgenes ni ganancias (`INV-SEC-01`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketDevolucionResumen {
+    pub venta_id: i64,
+    pub creado_ts: i64,
+    pub cliente_nombre: Option<String>,
+    pub cliente_documento: Option<String>,
+    pub medio_principal: String,
+    pub total_centavos: i64,
+}
+
 #[derive(Debug, Error)]
 pub enum DevolucionError {
     #[error("idempotency_key es obligatorio")]

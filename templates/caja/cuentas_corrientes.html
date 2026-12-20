@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/caja.html" %}
 {% block title %}Cuentas Corrientes — erp-mini{% endblock %}
 {% block content %}
 <div class="container">
@@ -15,23 +15,24 @@
       </div>
     </header>
     <section id="cc-clientes" class="card">
-      <div class="table-wrap">
+      <div class="table-wrap" role="region" tabindex="0" aria-label="Cuentas Corrientes y saldos de clientes">
         <table class="data-table data-table--compact">
+          <caption class="sr-only">Estado crediticio y deuda abierta de clientes en Cuenta Corriente</caption>
           <thead>
             <tr>
-              <th>Cliente</th>
-              <th class="num">Límite</th>
-              <th class="num">Deuda abierta</th>
-              <th>Utilización</th>
-              <th>Detalle</th>
+              <th scope="col">Cliente</th>
+              <th scope="col" class="num">Límite</th>
+              <th scope="col" class="num">Deuda abierta</th>
+              <th scope="col">Utilización</th>
+              <th scope="col">Detalle</th>
             </tr>
           </thead>
           <tbody>
             {% for c in clientes %}
             <tr>
-              <td>{{ c.nombre }}</td>
-              <td class="num">{{ c.limite_credito_centavos | ars }}</td>
-              <td class="num">{{ c.deuda_abierta_centavos | ars }}</td>
+              <th scope="row">{{ c.nombre }}</th>
+              <td class="num tabular-nums">{{ c.limite_credito_centavos | ars }}</td>
+              <td class="num tabular-nums">{{ c.deuda_abierta_centavos | ars }}</td>
               <td>
                 {% if c.limite_credito_centavos > 0 and c.deuda_abierta_centavos >= c.limite_credito_centavos %}
                   <span class="badge badge-danger">Límite alcanzado</span>

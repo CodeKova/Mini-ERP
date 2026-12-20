@@ -4,9 +4,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::auth::rbac::Role;
 use crate::db::{Database, DbError};
 use crate::domain::caja::{
-    calcular_diferencia_arqueo, calcular_saldo_teorico, calcular_total_no_efectivo, CajaError,
-    CierreCajaOperador, ComponentesSaldoCaja, DetalleArqueoAdmin, EstadoTurno,
-    MovimientoCajaRegistro, ResumenNoEfectivoTurno, TipoMovimientoCaja, TurnoCajaResumen,
+    calcular_diferencia_arqueo, calcular_saldo_teorico, calcular_total_no_efectivo,
+    ArqueoCiegoOperador, CajaError, CierreCajaOperador, ComponentesSaldoCaja, DetalleArqueoAdmin,
+    EstadoTurno, MovimientoCajaRegistro, ResumenNoEfectivoTurno, TipoMovimientoCaja,
+    TurnoCajaResumen,
 };
 use crate::domain::money::{sumar_centavos, Centavos};
 
@@ -337,6 +338,88 @@ pub async fn obtener_turno_abierto_usuario(
                 )
                 .optional()?;
             Ok(row)
+        })
+        .await?;
+    Ok(res)
+}
+
+pub async fn obtener_arqueo_ciego_operador(
+    db: &Database,
+    usuario_id: i64,
+) -> Result<ArqueoCiegoOperador, CajaError> {
+    let res = db
+        .reader()
+        .query(move |conn| {
+            let turno = conn
+                .query_row(
+                    "SELECT id, usuario_id, estado, fondo_inicial_centavos, abierto_ts
+                     FROM caja_turnos
+                     WHERE usuario_id = ?1 AND estado = 'ABIERTO'",
+                    [usuario_id],
+                    |r| {
+                        Ok(TurnoCajaResumen {
+                            id: r.get(0)?,
+                            usuario_id: r.get(1)?,
+                            estado: EstadoTurno::parse(&r.get::<_, String>(2)?)
+                                .unwrap_or(EstadoTurno::Abierto),
+                            fondo_inicial_centavos: r.get(3)?,
+                            abierto_ts: r.get(4)?,
+                        })
+                    },
+                )
+                .optional()?;
+
+            if let Some(t) = turno {
+                let no_efectivo = match sumar_componentes_no_efectivos(conn, t.id) {
+                    Ok(ne) => ne,
+                    Err(CajaError::Db(e)) => return Err(e),
+                    Err(_) => ResumenNoEfectivoTurno::default(),
+                };
+                return Ok(ArqueoCiegoOperador {
+                    turno: Some(t),
+                    no_efectivo,
+                    ultimo_cierre: None,
+                });
+            }
+
+            let ultimo_cerrado: Option<(i64, i64, i64)> = conn
+                .query_row(
+                    "SELECT id, COALESCE(conteo_fisico_centavos, 0), COALESCE(cerrado_ts, 0)
+                     FROM caja_turnos
+                     WHERE usuario_id = ?1 AND estado = 'CERRADO'
+                     ORDER BY id DESC
+                     LIMIT 1",
+                    [usuario_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+
+            let (no_efectivo, ultimo_cierre) = if let Some((id, conteo, cerrado_ts)) = ultimo_cerrado
+            {
+                let ne = match sumar_componentes_no_efectivos(conn, id) {
+                    Ok(ne) => ne,
+                    Err(CajaError::Db(e)) => return Err(e),
+                    Err(_) => ResumenNoEfectivoTurno::default(),
+                };
+                (
+                    ne,
+                    Some(CierreCajaOperador {
+                        turno_id: id,
+                        estado: EstadoTurno::Cerrado,
+                        conteo_fisico_centavos: conteo,
+                        cerrado_ts,
+                        no_efectivo: ne,
+                    }),
+                )
+            } else {
+                (ResumenNoEfectivoTurno::default(), None)
+            };
+
+            Ok(ArqueoCiegoOperador {
+                turno: None,
+                no_efectivo,
+                ultimo_cierre,
+            })
         })
         .await?;
     Ok(res)

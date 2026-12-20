@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/caja.html" %}
 {% import "components/macros.html" as ui %}
 {% block title %}Mostrador POS — erp-mini{% endblock %}
 {% block content %}
@@ -76,7 +76,7 @@
             <h2>Carrito en Vivo</h2>
             <button type="button" id="pos-clear-cart-btn" class="btn btn--sm btn-ghost" data-shortcut-f9>Limpiar carrito (<kbd>F9</kbd>)</button>
           </div>
-          <div class="table-scroll">
+          <div class="table-wrap table-scroll" role="region" tabindex="0" aria-label="Carrito en vivo">
             <table class="pos-cart-table" aria-live="polite">
               <caption class="sr-only">Ítems del carrito editable en Mostrador POS</caption>
               <thead>
