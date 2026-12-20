@@ -92,6 +92,29 @@ pub struct MovimientoCajaRegistro {
     pub creado_ts: i64,
 }
 
+/// Resumen de medios de pago no efectivos asociados a un `Turno de Caja` (enteros en centavos).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct ResumenNoEfectivoTurno {
+    pub ventas_tarjeta_centavos: i64,
+    pub transferencias_verificadas_centavos: i64,
+    pub transferencias_pendientes_centavos: i64,
+    pub ventas_cuenta_corriente_centavos: i64,
+    pub cobros_cc_tarjeta_centavos: i64,
+    pub cobros_cc_transferencia_centavos: i64,
+    pub total_no_efectivo_centavos: i64,
+}
+
+/// Suma exacta en `i64` de los 6 componentes no efectivos del turno (`INV-MONEY-01`).
+pub fn calcular_total_no_efectivo(r: ResumenNoEfectivoTurno) -> Result<i64, MoneyError> {
+    let mut total = Centavos(r.ventas_tarjeta_centavos);
+    total = sumar_centavos(total, Centavos(r.transferencias_verificadas_centavos))?;
+    total = sumar_centavos(total, Centavos(r.transferencias_pendientes_centavos))?;
+    total = sumar_centavos(total, Centavos(r.ventas_cuenta_corriente_centavos))?;
+    total = sumar_centavos(total, Centavos(r.cobros_cc_tarjeta_centavos))?;
+    total = sumar_centavos(total, Centavos(r.cobros_cc_transferencia_centavos))?;
+    Ok(total.0)
+}
+
 /// Respuesta de cierre para operador `CAJA`: oculta `saldo_teorico_centavos` y `diferencia_centavos` (`Arqueo Ciego`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CierreCajaOperador {
@@ -99,6 +122,7 @@ pub struct CierreCajaOperador {
     pub estado: EstadoTurno,
     pub conteo_fisico_centavos: i64,
     pub cerrado_ts: i64,
+    pub no_efectivo: ResumenNoEfectivoTurno,
 }
 
 /// Detalle completo de arqueo exclusivo para `ADMIN`.
@@ -119,6 +143,8 @@ pub struct DetalleArqueoAdmin {
     pub diferencia_centavos: Option<i64>,
     pub abierto_ts: i64,
     pub cerrado_ts: Option<i64>,
+    pub no_efectivo: ResumenNoEfectivoTurno,
+    pub total_recaudado_centavos: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,5 +202,47 @@ mod tests {
         assert_eq!(calcular_diferencia_arqueo(28_500, saldo).unwrap(), -500);
         // Sobrante de $2,00 (200 centavos)
         assert_eq!(calcular_diferencia_arqueo(29_200, saldo).unwrap(), 200);
+    }
+
+    #[test]
+    fn calculo_total_no_efectivo_y_turno_en_cero() {
+        let vacio = ResumenNoEfectivoTurno::default();
+        assert_eq!(calcular_total_no_efectivo(vacio).unwrap(), 0);
+
+        let mixto = ResumenNoEfectivoTurno {
+            ventas_tarjeta_centavos: 12_500,
+            transferencias_verificadas_centavos: 8_000,
+            transferencias_pendientes_centavos: 4_500,
+            ventas_cuenta_corriente_centavos: 15_000,
+            cobros_cc_tarjeta_centavos: 3_000,
+            cobros_cc_transferencia_centavos: 2_000,
+            total_no_efectivo_centavos: 0,
+        };
+        assert_eq!(calcular_total_no_efectivo(mixto).unwrap(), 45_000);
+    }
+
+    #[test]
+    fn cierre_caja_operador_no_serializa_saldo_teorico_ni_diferencia() {
+        let cierre = CierreCajaOperador {
+            turno_id: 7,
+            estado: EstadoTurno::Cerrado,
+            conteo_fisico_centavos: 100_000,
+            cerrado_ts: 1_700_000_000,
+            no_efectivo: ResumenNoEfectivoTurno {
+                ventas_tarjeta_centavos: 10_000,
+                transferencias_verificadas_centavos: 5_000,
+                transferencias_pendientes_centavos: 2_500,
+                ventas_cuenta_corriente_centavos: 0,
+                cobros_cc_tarjeta_centavos: 0,
+                cobros_cc_transferencia_centavos: 0,
+                total_no_efectivo_centavos: 17_500,
+            },
+        };
+        let json = serde_json::to_value(&cierre).unwrap();
+        assert!(json.get("saldo_teorico_centavos").is_none());
+        assert!(json.get("diferencia_centavos").is_none());
+        assert_eq!(json["no_efectivo"]["total_no_efectivo_centavos"], 17_500);
+        assert_eq!(json["no_efectivo"]["transferencias_verificadas_centavos"], 5_000);
+        assert_eq!(json["no_efectivo"]["transferencias_pendientes_centavos"], 2_500);
     }
 }

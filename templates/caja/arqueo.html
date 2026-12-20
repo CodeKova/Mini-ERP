@@ -13,12 +13,15 @@
 
     <div class="kpi-grid">
       {{ ui.kpi_card("Fondo inicial", arqueo.fondo_inicial_centavos | ars, "Apertura de turno", "neutral") }}
-      {{ ui.kpi_card("Saldo teórico", arqueo.saldo_teorico_centavos | ars, "Calculado por sistema", "neutral") }}
-      {{ ui.kpi_card("Conteo físico", arqueo.conteo_fisico_centavos | ars, "Declarado al cierre", "neutral") }}
-      {{ ui.kpi_card("Diferencia", arqueo.diferencia_centavos | ars, "Conteo - Teórico", "success" if arqueo.diferencia_centavos == 0 else "warning") }}
+      {{ ui.kpi_card("Saldo teórico", (arqueo.saldo_teorico_centavos | ars) if arqueo.saldo_teorico_centavos is not none else "—", "Calculado por sistema", "neutral") }}
+      {{ ui.kpi_card("Conteo físico", (arqueo.conteo_fisico_centavos | ars) if arqueo.conteo_fisico_centavos is not none else "—", "Declarado al cierre", "neutral") }}
+      {{ ui.kpi_card("Diferencia", (arqueo.diferencia_centavos | ars) if arqueo.diferencia_centavos is not none else "—", "Conteo - Teórico", "success" if arqueo.diferencia_centavos == 0 else "warning") }}
+      {{ ui.kpi_card("Total no efectivo", arqueo.no_efectivo.total_no_efectivo_centavos | ars, "Autosuma de medios electrónicos y CC", "neutral") }}
+      {{ ui.kpi_card("Total recaudado", (arqueo.total_recaudado_centavos | ars) if arqueo.total_recaudado_centavos is not none else "—", "Conteo físico + no efectivo", "success") }}
     </div>
 
     <div class="table-wrap" style="margin-top: var(--space-4);">
+      <h2>Efectivo del turno</h2>
       <table class="data-table data-table--compact">
         <thead>
           <tr>
@@ -27,13 +30,41 @@
           </tr>
         </thead>
         <tbody>
-          <tr><th>Fondo inicial</th><td class="num">{{ arqueo.fondo_inicial_centavos | ars }}</td></tr>
-          <tr><th>Ingresos</th><td class="num">{{ arqueo.total_ingresos_centavos | ars }}</td></tr>
-          <tr><th>Retiros</th><td class="num">{{ arqueo.total_retiros_centavos | ars }}</td></tr>
-          <tr><th>Ventas efectivo</th><td class="num">{{ arqueo.total_ventas_efectivo_centavos | ars }}</td></tr>
-          <tr><th>Conteo físico</th><td class="num">{{ arqueo.conteo_fisico_centavos | ars }}</td></tr>
-          <tr><th>Saldo teórico</th><td class="num">{{ arqueo.saldo_teorico_centavos | ars }}</td></tr>
-          <tr><th>Diferencia</th><td class="num">{{ arqueo.diferencia_centavos | ars }}</td></tr>
+          <tr><th>Fondo inicial</th><td class="num tabular-nums">{{ arqueo.fondo_inicial_centavos | ars }}</td></tr>
+          <tr><th>Ingresos</th><td class="num tabular-nums">{{ arqueo.total_ingresos_centavos | ars }}</td></tr>
+          <tr><th>Retiros</th><td class="num tabular-nums">{{ arqueo.total_retiros_centavos | ars }}</td></tr>
+          <tr><th>Ventas efectivo</th><td class="num tabular-nums">{{ arqueo.total_ventas_efectivo_centavos | ars }}</td></tr>
+          <tr><th>Cobros CC en efectivo</th><td class="num tabular-nums">{{ arqueo.total_cobros_cc_efectivo_centavos | ars }}</td></tr>
+          <tr><th>Devoluciones en efectivo</th><td class="num tabular-nums">{{ arqueo.total_devoluciones_efectivo_centavos | ars }}</td></tr>
+          <tr><th>Conteo físico</th><td class="num tabular-nums">{% if arqueo.conteo_fisico_centavos is not none %}{{ arqueo.conteo_fisico_centavos | ars }}{% else %}—{% endif %}</td></tr>
+          <tr><th>Saldo teórico</th><td class="num tabular-nums">{% if arqueo.saldo_teorico_centavos is not none %}{{ arqueo.saldo_teorico_centavos | ars }}{% else %}—{% endif %}</td></tr>
+          <tr><th>Diferencia</th><td class="num tabular-nums">{% if arqueo.diferencia_centavos is not none %}{{ arqueo.diferencia_centavos | ars }}{% else %}—{% endif %}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-wrap" style="margin-top: var(--space-4);">
+      <div class="row-between">
+        <h2>Medios no efectivos (autosuma)</h2>
+        {% if arqueo.no_efectivo.transferencias_pendientes_centavos > 0 %}
+          <span class="badge badge-warning" role="status">Atención: existen transferencias pendientes de verificación</span>
+        {% endif %}
+      </div>
+      <table class="data-table data-table--compact">
+        <thead>
+          <tr>
+            <th>Medio / Concepto</th>
+            <th class="num">Importe</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th>Ventas con tarjeta</th><td class="num tabular-nums">{{ arqueo.no_efectivo.ventas_tarjeta_centavos | ars }}</td></tr>
+          <tr><th>Transferencias verificadas</th><td class="num tabular-nums">{{ arqueo.no_efectivo.transferencias_verificadas_centavos | ars }}</td></tr>
+          <tr><th>Transferencias pendientes</th><td class="num tabular-nums">{{ arqueo.no_efectivo.transferencias_pendientes_centavos | ars }}</td></tr>
+          <tr><th>Ventas a cuenta corriente</th><td class="num tabular-nums">{{ arqueo.no_efectivo.ventas_cuenta_corriente_centavos | ars }}</td></tr>
+          <tr><th>Cobros CC con tarjeta (neto)</th><td class="num tabular-nums">{{ arqueo.no_efectivo.cobros_cc_tarjeta_centavos | ars }}</td></tr>
+          <tr><th>Cobros CC por transferencia (neto)</th><td class="num tabular-nums">{{ arqueo.no_efectivo.cobros_cc_transferencia_centavos | ars }}</td></tr>
+          <tr><th><strong>Total no efectivo</strong></th><td class="num tabular-nums"><strong>{{ arqueo.no_efectivo.total_no_efectivo_centavos | ars }}</strong></td></tr>
         </tbody>
       </table>
     </div>

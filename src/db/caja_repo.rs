@@ -4,10 +4,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::auth::rbac::Role;
 use crate::db::{Database, DbError};
 use crate::domain::caja::{
-    calcular_diferencia_arqueo, calcular_saldo_teorico, CajaError, CierreCajaOperador,
-    ComponentesSaldoCaja, DetalleArqueoAdmin, EstadoTurno, MovimientoCajaRegistro,
-    TipoMovimientoCaja, TurnoCajaResumen,
+    calcular_diferencia_arqueo, calcular_saldo_teorico, calcular_total_no_efectivo, CajaError,
+    CierreCajaOperador, ComponentesSaldoCaja, DetalleArqueoAdmin, EstadoTurno,
+    MovimientoCajaRegistro, ResumenNoEfectivoTurno, TipoMovimientoCaja, TurnoCajaResumen,
 };
+use crate::domain::money::{sumar_centavos, Centavos};
 
 fn now_ts() -> i64 {
     SystemTime::now()
@@ -191,6 +192,55 @@ fn sumar_componentes_turno(
     })
 }
 
+fn sumar_componentes_no_efectivos(
+    conn: &Connection,
+    turno_id: i64,
+) -> Result<ResumenNoEfectivoTurno, CajaError> {
+    let (
+        ventas_tarjeta_centavos,
+        transferencias_verificadas_centavos,
+        transferencias_pendientes_centavos,
+        ventas_cuenta_corriente_centavos,
+    ): (i64, i64, i64, i64) = conn
+        .query_row(
+            "SELECT
+                COALESCE(SUM(CASE WHEN vp.medio = 'TARJETA' THEN vp.monto_centavos ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN vp.medio = 'TRANSFERENCIA' AND vp.estado_transferencia = 'VERIFICADA' THEN vp.monto_centavos ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN vp.medio = 'TRANSFERENCIA' AND COALESCE(vp.estado_transferencia, 'PENDIENTE') != 'VERIFICADA' THEN vp.monto_centavos ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN vp.medio = 'CUENTA_CORRIENTE' THEN vp.monto_centavos ELSE 0 END), 0)
+             FROM venta_pagos vp
+             JOIN ventas v ON v.id = vp.venta_id
+             WHERE v.turno_id = ?1",
+            [turno_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .map_err(DbError::from)?;
+
+    let (cobros_cc_tarjeta_centavos, cobros_cc_transferencia_centavos): (i64, i64) = conn
+        .query_row(
+            "SELECT
+                COALESCE(SUM(CASE WHEN medio = 'TARJETA' THEN CASE WHEN tipo = 'COBRO' THEN monto_centavos WHEN tipo = 'REVERSION' THEN -monto_centavos ELSE 0 END ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN medio = 'TRANSFERENCIA' THEN CASE WHEN tipo = 'COBRO' THEN monto_centavos WHEN tipo = 'REVERSION' THEN -monto_centavos ELSE 0 END ELSE 0 END), 0)
+             FROM cc_movimientos
+             WHERE turno_id = ?1",
+            [turno_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(DbError::from)?;
+
+    let mut resumen = ResumenNoEfectivoTurno {
+        ventas_tarjeta_centavos,
+        transferencias_verificadas_centavos,
+        transferencias_pendientes_centavos,
+        ventas_cuenta_corriente_centavos,
+        cobros_cc_tarjeta_centavos,
+        cobros_cc_transferencia_centavos,
+        total_no_efectivo_centavos: 0,
+    };
+    resumen.total_no_efectivo_centavos = calcular_total_no_efectivo(resumen)?;
+    Ok(resumen)
+}
+
 pub async fn cerrar_turno_ciego(
     db: &Database,
     turno_id: i64,
@@ -226,6 +276,7 @@ pub async fn cerrar_turno_ciego(
 
                 let comp = sumar_componentes_turno(conn, turno_id, fondo_inicial)
                     .map_err(CajaError::from)?;
+                let no_efectivo = sumar_componentes_no_efectivos(conn, turno_id)?;
                 let saldo_teorico = calcular_saldo_teorico(comp)?;
                 let diferencia = calcular_diferencia_arqueo(conteo_fisico_centavos, saldo_teorico)?;
                 let cerrado_ts = now_ts();
@@ -253,6 +304,7 @@ pub async fn cerrar_turno_ciego(
                     estado: EstadoTurno::Cerrado,
                     conteo_fisico_centavos,
                     cerrado_ts,
+                    no_efectivo,
                 })
             })
         })
@@ -336,11 +388,23 @@ pub async fn obtener_arqueo_admin(
                 cerrado_ts,
             )) = row
             else {
-                return Ok(None);
+                return Ok(Ok(None));
             };
 
             let comp = sumar_componentes_turno(conn, id, fondo_inicial)?;
-            Ok(Some(DetalleArqueoAdmin {
+            let no_efectivo = match sumar_componentes_no_efectivos(conn, id) {
+                Ok(n) => n,
+                Err(CajaError::Db(e)) => return Err(e),
+                Err(other) => return Ok(Err(other)),
+            };
+            let total_recaudado_centavos = match conteo_fisico {
+                Some(c) => match sumar_centavos(Centavos(c), Centavos(no_efectivo.total_no_efectivo_centavos)) {
+                    Ok(r) => Some(r.0),
+                    Err(e) => return Ok(Err(CajaError::Money(e))),
+                },
+                None => None,
+            };
+            Ok(Ok(Some(DetalleArqueoAdmin {
                 turno_id: id,
                 usuario_id,
                 username,
@@ -356,9 +420,11 @@ pub async fn obtener_arqueo_admin(
                 diferencia_centavos: diferencia,
                 abierto_ts,
                 cerrado_ts,
-            }))
+                no_efectivo,
+                total_recaudado_centavos,
+            })))
         })
-        .await?;
+        .await??;
 
     opt.ok_or(CajaError::TurnoNoEncontrado)
 }
@@ -537,5 +603,146 @@ mod tests {
         // 10_000 + 4_000 - 1_500 = 12_500 (la transferencia de 3_000 queda excluida)
         assert_eq!(arqueo.saldo_teorico_centavos, Some(12_500));
         assert_eq!(arqueo.diferencia_centavos, Some(0));
+        assert_eq!(arqueo.no_efectivo.cobros_cc_transferencia_centavos, 3_000);
+        assert_eq!(arqueo.no_efectivo.total_no_efectivo_centavos, 3_000);
+        assert_eq!(arqueo.total_recaudado_centavos, Some(15_500));
+    }
+
+    #[tokio::test]
+    async fn autosuma_no_efectiva_multilote_es_ar_y_explain_query_plan() {
+        let dir = TempDir::new().unwrap();
+        let db = Database::open(dir.path().join("caja_no_efectivo.db"), 5000).unwrap();
+        let caja_id = crear_usuario(&db, "cajero_ne", "CAJA").await;
+        let turno = abrir_turno(&db, caja_id, 10_000).await.unwrap();
+
+        // Caso no-ASCII es-AR (Ñ, Á, É) en movimiento de caja del turno
+        let motivo_es_ar = "Señalización / Ñandú — Crédito Ágil".to_string();
+        let mov = registrar_movimiento(
+            &db,
+            turno.id,
+            caja_id,
+            Role::Caja,
+            TipoMovimientoCaja::Ingreso,
+            2_000,
+            motivo_es_ar.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(mov.motivo, motivo_es_ar);
+
+        let tid = turno.id;
+        db.writer()
+            .execute(move |conn| {
+                conn.execute(
+                    "INSERT INTO clientes (nombre, limite_credito_centavos, activo, creado_ts) VALUES ('Ñandú Crédito Ágil', 100000, 1, 100)",
+                    [],
+                )?;
+                let cli_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO ventas (idempotency_key, turno_id, usuario_id, cliente_id, total_centavos, creado_ts)
+                     VALUES ('v-ne-1', ?1, ?2, ?3, 50000, 100)",
+                    params![tid, caja_id, cli_id],
+                )?;
+                let v1 = conn.last_insert_rowid();
+                // Pagos mixtos en v1: efectivo (excluido), tarjeta, transfer verificada, transfer pendiente, transfer NULL (defensivo), CC
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'EFECTIVO', 5000)",
+                    [v1],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'TARJETA', 12000)",
+                    [v1],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, estado_transferencia) VALUES (?1, 'TRANSFERENCIA', 8000, 'VERIFICADA')",
+                    [v1],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, estado_transferencia) VALUES (?1, 'TRANSFERENCIA', 4000, 'PENDIENTE')",
+                    [v1],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos, estado_transferencia) VALUES (?1, 'TRANSFERENCIA', 1000, NULL)",
+                    [v1],
+                )?;
+                conn.execute(
+                    "INSERT INTO venta_pagos (venta_id, medio, monto_centavos) VALUES (?1, 'CUENTA_CORRIENTE', 20000)",
+                    [v1],
+                )?;
+                // Boleta y cobros CC no efectivos + reversión
+                conn.execute(
+                    "INSERT INTO cc_boletas (cliente_id, venta_id, monto_original_centavos, saldo_pendiente_centavos, estado, creado_ts)
+                     VALUES (?1, ?2, 20000, 20000, 'ABIERTA', 100)",
+                    params![cli_id, v1],
+                )?;
+                let b_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, creado_ts)
+                     VALUES ('cc-tj', ?1, 'COBRO', 'TARJETA', 3000, ?2, ?3, 101)",
+                    params![b_id, tid, caja_id],
+                )?;
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, creado_ts)
+                     VALUES ('cc-tr', ?1, 'COBRO', 'TRANSFERENCIA', 6000, ?2, ?3, 102)",
+                    params![b_id, tid, caja_id],
+                )?;
+                let cc_tr_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO cc_movimientos (idempotency_key, boleta_id, tipo, medio, monto_centavos, turno_id, usuario_id, autorizado_por_id, referencia_movimiento_id, motivo, creado_ts)
+                     VALUES ('cc-tr-rev', ?1, 'REVERSION', 'TRANSFERENCIA', 2000, ?2, ?3, ?3, ?4, 'Señalización revertida', 103)",
+                    params![b_id, tid, caja_id, cc_tr_id],
+                )?;
+
+                // Verificar EXPLAIN QUERY PLAN de ambas consultas por turno_id
+                let mut stmt1 = conn.prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT
+                        COALESCE(SUM(CASE WHEN vp.medio = 'TARJETA' THEN vp.monto_centavos ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN vp.medio = 'TRANSFERENCIA' AND vp.estado_transferencia = 'VERIFICADA' THEN vp.monto_centavos ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN vp.medio = 'TRANSFERENCIA' AND COALESCE(vp.estado_transferencia, 'PENDIENTE') != 'VERIFICADA' THEN vp.monto_centavos ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN vp.medio = 'CUENTA_CORRIENTE' THEN vp.monto_centavos ELSE 0 END), 0)
+                     FROM venta_pagos vp
+                     JOIN ventas v ON v.id = vp.venta_id
+                     WHERE v.turno_id = ?1",
+                )?;
+                let plan1: Vec<String> = stmt1
+                    .query_map([tid], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                assert!(!plan1.is_empty(), "EXPLAIN QUERY PLAN ventas/venta_pagos vacío");
+
+                let mut stmt2 = conn.prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT
+                        COALESCE(SUM(CASE WHEN medio = 'TARJETA' THEN CASE WHEN tipo = 'COBRO' THEN monto_centavos WHEN tipo = 'REVERSION' THEN -monto_centavos ELSE 0 END ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN medio = 'TRANSFERENCIA' THEN CASE WHEN tipo = 'COBRO' THEN monto_centavos WHEN tipo = 'REVERSION' THEN -monto_centavos ELSE 0 END ELSE 0 END), 0)
+                     FROM cc_movimientos
+                     WHERE turno_id = ?1",
+                )?;
+                let plan2: Vec<String> = stmt2
+                    .query_map([tid], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                assert!(!plan2.is_empty(), "EXPLAIN QUERY PLAN cc_movimientos vacío");
+                Ok(())
+            })
+            .await
+            .unwrap();
+
+        let cierre = cerrar_turno_ciego(&db, turno.id, caja_id, Role::Caja, 17_000)
+            .await
+            .unwrap();
+        assert_eq!(cierre.no_efectivo.ventas_tarjeta_centavos, 12_000);
+        assert_eq!(cierre.no_efectivo.transferencias_verificadas_centavos, 8_000);
+        assert_eq!(cierre.no_efectivo.transferencias_pendientes_centavos, 5_000); // 4000 PENDIENTE + 1000 NULL
+        assert_eq!(cierre.no_efectivo.ventas_cuenta_corriente_centavos, 20_000);
+        assert_eq!(cierre.no_efectivo.cobros_cc_tarjeta_centavos, 3_000);
+        assert_eq!(cierre.no_efectivo.cobros_cc_transferencia_centavos, 4_000); // 6000 - 2000
+        assert_eq!(cierre.no_efectivo.total_no_efectivo_centavos, 52_000);
+
+        let arqueo = obtener_arqueo_admin(&db, turno.id).await.unwrap();
+        // Efectivo teórico: 10000 + 2000 + 5000 = 17000
+        assert_eq!(arqueo.saldo_teorico_centavos, Some(17_000));
+        assert_eq!(arqueo.diferencia_centavos, Some(0));
+        assert_eq!(arqueo.no_efectivo, cierre.no_efectivo);
+        assert_eq!(arqueo.total_recaudado_centavos, Some(69_000)); // 17000 + 52000
     }
 }

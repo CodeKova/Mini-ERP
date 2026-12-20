@@ -227,7 +227,7 @@
           <h1 id="modal-pos-turno-title">Cerrar Turno #{{ turno.id }} (Arqueo Ciego)</h1>
         </div>
         <div class="modal-body dlg-body">
-          <p class="text-muted">Ingresá el conteo físico declarado. El saldo teórico permanece oculto para el operador.</p>
+          <p class="text-muted">Contá e ingresá solo el efectivo físico declarado. Los medios no efectivos se suman automáticamente al cerrar y el saldo teórico permanece oculto para el operador.</p>
           <form id="pos-cerrar-turno-form" class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#pos-turno-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
             <input type="hidden" name="turno_id" value="{{ turno.id }}">
             <div class="field">
