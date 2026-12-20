@@ -3,6 +3,22 @@
 Todos los cambios notables de **`erp-mini`** (Mini-ERP) se documentan en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
 
+## [2.0.0] - 2026-12-20
+
+Consolida la evolución **v5.0 (UI "Mini-ERP Ledger" — Integración completa de 15 pantallas Stitch offline-first, layouts diferenciados `ADMIN`/`CAJA`, nuevo módulo `/admin/inventario` con ajustes manuales auditados y verificación integral RBAC/temas/rutas)**.
+
+### Incrementos Incluidos
+
+#### Evolución v5.0 — UI Mini-ERP Ledger (Integración Stitch)
+- **`ui-stitch-shell-tokens-y-login`:** Design System "Mini-ERP Ledger" 100 % offline-first sin CDNs externos (`static/stitch.css` compilado estáticamente preservando `static/app.css`), tokens semánticos (`Plano Nocturno` por defecto con `html.dark` `#081425`, `Papel Técnico` claro `#FFF8F5`), animaciones `panelEnter` / `ledgerFlash`, fuentes locales `woff2` e íconos SVG inline; plantillas base reutilizables `templates/layouts/admin.html` y `templates/layouts/caja.html` con barra superior sincronizada con `/health` y Turno de Caja real en SQLite WAL, selector `#theme-toggle` / `#btn-theme` persistido en `localStorage` + `<meta name="color-scheme">` (prevención FOUC inline no diferida y evento `storage`), preservación de atajos de teclado y pantalla `/login`.
+- **`ui-stitch-modulos-caja`:** Integración de las 4 pantallas de rol `CAJA` sobre `templates/layouts/caja.html` conectadas a SQLite con aritmética entera `i64` formateada en `es-AR` (`$ 1.250,00`): `Caja y Arqueo Ciego` (`/caja/panel`, `/caja/arqueo`), `Mostrador POS` (`/pos/panel`), `Cuentas Corrientes y Clientes` (`/caja/cuentas-corrientes`, `/caja/clientes`) y `Devoluciones` (`/caja/devoluciones` con búsqueda HTMX de tickets); RBAC estricto sin exposición de costos, márgenes, ganancias ni enlaces `/admin/*`.
+- **`ui-stitch-admin-operacion`:** Integración de las 5 pantallas operativas de rol `ADMIN` sobre `templates/layouts/admin.html` con HTMX y RBAC estricto: `Consola Gerencial` (`/admin/panel`), `Alertas` (`/admin/alertas`), nuevo módulo completo `Inventario y Stock` (`/admin/inventario` con lectura real de stock/movimientos, filtros HTMX y ajustes manuales auditados en `stock_movimientos` + `admin_auditoria`), `Compras` (`/admin/compras`) y `Proveedores` (`/admin/proveedores` con alta/edición HTMX y asignación HID).
+- **`ui-stitch-admin-config-y-verificacion`:** Integración de las 5 pantallas de configuración y sistema de rol `ADMIN` sobre `templates/layouts/admin.html` con HTMX y RBAC estricto: `Remarcador` (`/admin/remarcador` con cálculo exacto `i64` y redondeo Half-Up), `Códigos & SKU` (`/admin/codigos`), `Medios de Pago` (`/admin/medios-pago`), `Backups 3-2-1` (`/admin/backups` con disparo manual `VACUUM INTO`) y `Sistema` (`/admin/sistema`), más verificación BDD integral de todas las rutas de ambos sidebars (`16` rutas `ADMIN` y `5` `CAJA`), cambio de tema `#theme-toggle` y estado real de `/health` + turno de caja en topbar.
+
+### Artefactos de Release
+- Binarios compilados de **`erp-mini`** para Linux (`tar.gz`) y Windows (`zip`) con sus respectivos archivos `.sha256`.
+- Paquete independiente **`erp-mini-sepa-importer-v2.0.0.zip`** (+ `.sha256`) con `sepa_importer.py`, `sepa-import.sh`, `sepa-import.ps1` y `config.example.json`, incluido también en `SHA256SUMS.txt`.
+
 ## [1.5.0] - 2026-12-20
 
 Consolida la evolución **v2.0 (UI Blueprint Técnico + RBAC `ADMIN`/`CAJA`)**, **v3.0 (Mostrador POS Operativo, reactividad HTMX y catálogo vivo)** y **v4.0 (Papelera y edición de Pedidos POS, Arqueo Ciego no efectivo, proveedores con asignación HID en cadena y script SEPA con autodescarga + documentación MCP)**.
