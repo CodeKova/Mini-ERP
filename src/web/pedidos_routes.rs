@@ -1,21 +1,22 @@
 use std::convert::Infallible;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Query, State};
+use axum::http::header::ACCEPT;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::StreamExt;
 
-use crate::auth::rbac::{RequireCaja, RequirePos};
+use crate::auth::rbac::{RequireAdmin, RequireCaja, RequirePos};
 use crate::db::{pedidos_repo, DbError};
 use crate::domain::pedidos::{
-    CobrarPedidoInput, EstadoPedido, EventoPedidoSse, NuevoPedidoInput, PedidoError,
-    TipoEventoPedido,
+    CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido, EstadoRevisionPapelera,
+    EventoPedidoSse, GestionPapeleraInput, NuevoPedidoInput, PedidoError, TipoEventoPedido,
 };
 use crate::domain::ventas::VentaError;
 
@@ -39,6 +40,14 @@ pub struct CancelarPedidoRequest {
     pub terminal_lock_id: Option<String>,
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct ListarPapeleraQuery {
+    #[serde(default)]
+    pub estado: Option<String>,
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
 type PedidoEventsTx = tokio::sync::broadcast::Sender<EventoPedidoSse>;
 
 pub fn pedidos_router() -> Router<AppState> {
@@ -47,6 +56,7 @@ pub fn pedidos_router() -> Router<AppState> {
         // Mostrador POS (ADMIN, CAJA)
         .route("/pos/pedidos", get(listar_pedidos_pos_handler).post(crear_pedido_handler))
         .route("/pos/pedidos/{id}/cancelar", post(cancelar_pedido_pos_handler))
+        .route("/pos/pedidos/{id}/papelera", post(enviar_pedido_papelera_pos_handler))
         // Caja (ADMIN, CAJA)
         .route("/caja/pedidos", get(listar_pedidos_caja_handler))
         .route("/caja/pedidos/stream", get(stream_pedidos_handler))
@@ -60,12 +70,23 @@ pub fn pedidos_router() -> Router<AppState> {
         )
         .route("/caja/pedidos/{id}/cobrar", post(cobrar_pedido_handler))
         .route("/caja/pedidos/{id}/cancelar", post(cancelar_pedido_caja_handler))
+        .route("/caja/pedidos/{id}/papelera", post(enviar_pedido_papelera_caja_handler))
+        // Administración (solo ADMIN)
+        .route("/admin/pedidos-papelera", get(listar_pedidos_papelera_admin_handler))
+        .route(
+            "/admin/pedidos-papelera/{id}/revisar",
+            post(revisar_pedido_papelera_handler),
+        )
+        .route(
+            "/admin/pedidos-papelera/{id}/restaurar",
+            post(restaurar_pedido_papelera_handler),
+        )
         .layer(Extension(pedido_events))
 }
 
 fn pedido_error_to_response(err: PedidoError) -> Response {
     match err {
-        PedidoError::PedidoNoEncontrado(_) => {
+        PedidoError::PedidoNoEncontrado(_) | PedidoError::PapeleraNoEncontrada(_) => {
             (StatusCode::NOT_FOUND, err.to_string()).into_response()
         }
         PedidoError::ConflictoEstado { .. }
@@ -80,6 +101,7 @@ fn pedido_error_to_response(err: PedidoError) -> Response {
         | PedidoError::CantidadInvalida { .. }
         | PedidoError::TopeDescuentoExcedido { .. }
         | PedidoError::TerminalLockRequerido
+        | PedidoError::MotivoPapeleraInvalido
         | PedidoError::IdempotencyKeyVacio
         | PedidoError::Money(_) => {
             (StatusCode::UNPROCESSABLE_ENTITY, err.to_string()).into_response()
@@ -349,6 +371,149 @@ async fn stream_pedidos_handler(
             .interval(Duration::from_secs(15))
             .text("keep-alive"),
     )
+}
+
+fn is_htmx_req(headers: &HeaderMap) -> bool {
+    headers
+        .get("HX-Request")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.eq_ignore_ascii_case("true"))
+}
+
+fn wants_json_req(headers: &HeaderMap) -> bool {
+    headers
+        .get(ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.contains("application/json"))
+}
+
+async fn enviar_pedido_papelera_pos_handler(
+    RequirePos(user): RequirePos,
+    State(state): State<AppState>,
+    Extension(events): Extension<PedidoEventsTx>,
+    Path(id): Path<i64>,
+    Json(input): Json<EnviarPedidoPapeleraInput>,
+) -> Response {
+    match pedidos_repo::enviar_pedido_a_papelera(&state.db, id, user.user_id, input).await {
+        Ok(reg) => {
+            emit_event(
+                &events,
+                reg.pedido_id,
+                TipoEventoPedido::Papelera,
+                EstadoPedido::Cancelado,
+                None,
+            );
+            (StatusCode::OK, Json(reg)).into_response()
+        }
+        Err(e) => pedido_error_to_response(e),
+    }
+}
+
+async fn enviar_pedido_papelera_caja_handler(
+    RequireCaja(user): RequireCaja,
+    State(state): State<AppState>,
+    Extension(events): Extension<PedidoEventsTx>,
+    Path(id): Path<i64>,
+    Json(input): Json<EnviarPedidoPapeleraInput>,
+) -> Response {
+    match pedidos_repo::enviar_pedido_a_papelera(&state.db, id, user.user_id, input).await {
+        Ok(reg) => {
+            emit_event(
+                &events,
+                reg.pedido_id,
+                TipoEventoPedido::Papelera,
+                EstadoPedido::Cancelado,
+                None,
+            );
+            (StatusCode::OK, Json(reg)).into_response()
+        }
+        Err(e) => pedido_error_to_response(e),
+    }
+}
+
+async fn listar_pedidos_papelera_admin_handler(
+    RequireAdmin(user): RequireAdmin,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<ListarPapeleraQuery>,
+) -> Response {
+    let estado_raw = query
+        .estado
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("PENDIENTE_REVISION")
+        .to_ascii_uppercase();
+    let estado_filtro = if estado_raw == "TODOS" {
+        None
+    } else {
+        EstadoRevisionPapelera::parse(&estado_raw)
+    };
+    let filtro_q = query.q.as_deref().unwrap_or("").trim().to_string();
+
+    match pedidos_repo::listar_pedidos_papelera(&state.db, estado_filtro, query.q, 200).await {
+        Ok(registros) => {
+            if wants_json_req(&headers) && !is_htmx_req(&headers) {
+                (StatusCode::OK, Json(registros)).into_response()
+            } else if is_htmx_req(&headers) {
+                match state
+                    .templates
+                    .render_admin_pedidos_papelera_tabla(&registros)
+                {
+                    Ok(html) => Html(html).into_response(),
+                    Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            } else {
+                match state.templates.render_admin_pedidos_papelera(
+                    &user.username,
+                    user.rol.as_str(),
+                    &estado_raw,
+                    &filtro_q,
+                    &registros,
+                ) {
+                    Ok(html) => Html(html).into_response(),
+                    Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+                }
+            }
+        }
+        Err(e) => pedido_error_to_response(e),
+    }
+}
+
+async fn revisar_pedido_papelera_handler(
+    RequireAdmin(user): RequireAdmin,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    body: Option<Json<GestionPapeleraInput>>,
+) -> Response {
+    let input = body.map(|b| b.0).unwrap_or_default();
+    match pedidos_repo::revisar_pedido_papelera(&state.db, id, user.user_id, input).await {
+        Ok(reg) => (StatusCode::OK, Json(reg)).into_response(),
+        Err(e) => pedido_error_to_response(e),
+    }
+}
+
+async fn restaurar_pedido_papelera_handler(
+    RequireAdmin(user): RequireAdmin,
+    State(state): State<AppState>,
+    Extension(events): Extension<PedidoEventsTx>,
+    Path(id): Path<i64>,
+    body: Option<Json<GestionPapeleraInput>>,
+) -> Response {
+    let input = body.map(|b| b.0).unwrap_or_default();
+    match pedidos_repo::restaurar_pedido_papelera(&state.db, id, user.user_id, input).await {
+        Ok(reg) => {
+            emit_event(
+                &events,
+                reg.pedido_id,
+                TipoEventoPedido::Liberado,
+                EstadoPedido::Pendiente,
+                None,
+            );
+            (StatusCode::OK, Json(reg)).into_response()
+        }
+        Err(e) => pedido_error_to_response(e),
+    }
 }
 
 #[cfg(test)]

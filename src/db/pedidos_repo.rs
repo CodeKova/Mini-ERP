@@ -10,8 +10,10 @@ use crate::domain::money::{
     MiliUnidades,
 };
 use crate::domain::pedidos::{
-    calcular_payload_hash_cobro_pedido, CobrarPedidoInput, EstadoPedido, NuevoPedidoInput,
-    PedidoDetalle, PedidoError, PedidoItemDetalle, PedidoResumen, LOCK_TTL_SECS,
+    calcular_payload_hash_cobro_pedido, normalizar_texto_busqueda_es_ar, validar_motivo_papelera,
+    CobrarPedidoInput, EnviarPedidoPapeleraInput, EstadoPedido, EstadoRevisionPapelera,
+    GestionPapeleraInput, NuevoPedidoInput, PedidoDetalle, PedidoError, PedidoItemDetalle,
+    PedidoPapeleraRegistro, PedidoResumen, LOCK_TTL_SECS,
 };
 use crate::domain::ventas::VentaConfirmada;
 
@@ -47,12 +49,13 @@ fn map_pedido_resumen(row: &rusqlite::Row<'_>) -> rusqlite::Result<PedidoResumen
         locked_at: row.get(4)?,
         total_centavos: row.get(5)?,
         creado_ts: row.get(6)?,
+        en_papelera: row.get::<_, i64>(7)? != 0,
     })
 }
 
 fn obtener_resumen_en_conn(conn: &Connection, pedido_id: i64) -> Result<PedidoResumen, DbError> {
     conn.query_row(
-        "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts
+        "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts, en_papelera
          FROM pedidos
          WHERE id = ?1",
         [pedido_id],
@@ -67,7 +70,7 @@ pub fn obtener_pedido_en_conn(
 ) -> Result<PedidoDetalle, PedidoError> {
     let pedido = conn
         .query_row(
-            "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts
+            "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts, en_papelera
              FROM pedidos
              WHERE id = ?1",
             [pedido_id],
@@ -261,9 +264,9 @@ pub async fn listar_pedidos_cola(db: &Database) -> Result<Vec<PedidoResumen>, Pe
         .reader()
         .query(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts
+                "SELECT id, estado, vendedor_id, terminal_lock_id, locked_at, total_centavos, creado_ts, en_papelera
                  FROM pedidos
-                 WHERE estado IN ('PENDIENTE', 'EN_PROCESO')
+                 WHERE estado IN ('PENDIENTE', 'EN_PROCESO') AND en_papelera = 0
                  ORDER BY creado_ts ASC, id ASC",
             )?;
 
@@ -701,6 +704,398 @@ pub async fn cobrar_pedido_con_ts(
         .await?
 }
 
+fn map_papelera_registro(row: &rusqlite::Row<'_>) -> rusqlite::Result<PedidoPapeleraRegistro> {
+    let rev_str: String = row.get(8)?;
+    let estado_revision =
+        EstadoRevisionPapelera::parse(&rev_str).unwrap_or(EstadoRevisionPapelera::PendienteRevision);
+    Ok(PedidoPapeleraRegistro {
+        id: row.get(0)?,
+        pedido_id: row.get(1)?,
+        estado_anterior: row.get(2)?,
+        motivo: row.get(3)?,
+        enviado_por_id: row.get(4)?,
+        enviado_por_username: row.get(5)?,
+        terminal_lock_id: row.get(6)?,
+        enviado_ts: row.get(7)?,
+        estado_revision,
+        revisado_por_id: row.get(9)?,
+        revisado_por_username: row.get(10)?,
+        revisado_ts: row.get(11)?,
+        nota_revision: row.get(12)?,
+        total_centavos: row.get(13)?,
+    })
+}
+
+fn obtener_papelera_en_conn(
+    conn: &Connection,
+    papelera_id: i64,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    conn.query_row(
+        "SELECT pp.id, pp.pedido_id, pp.estado_anterior, pp.motivo,
+                pp.enviado_por_id, ue.username, pp.terminal_lock_id, pp.enviado_ts,
+                pp.estado_revision, pp.revisado_por_id, ur.username,
+                pp.revisado_ts, pp.nota_revision, p.total_centavos
+         FROM pedidos_papelera pp
+         JOIN pedidos p ON p.id = pp.pedido_id
+         JOIN usuarios ue ON ue.id = pp.enviado_por_id
+         LEFT JOIN usuarios ur ON ur.id = pp.revisado_por_id
+         WHERE pp.id = ?1",
+        [papelera_id],
+        map_papelera_registro,
+    )
+    .optional()
+    .map_err(DbError::from)?
+    .ok_or(PedidoError::PapeleraNoEncontrada(papelera_id))
+}
+
+fn normalizar_nota_revision(nota: Option<String>) -> Option<String> {
+    nota.map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(240).collect())
+}
+
+/// Envía un `Pedido POS` `PENDIENTE` o `EN_PROCESO` a la papelera de auditoría con motivo obligatorio.
+pub async fn enviar_pedido_a_papelera(
+    db: &Database,
+    pedido_id: i64,
+    actor_id: i64,
+    input: EnviarPedidoPapeleraInput,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    enviar_pedido_a_papelera_con_ts(db, pedido_id, actor_id, input, now_ts()).await
+}
+
+pub async fn enviar_pedido_a_papelera_con_ts(
+    db: &Database,
+    pedido_id: i64,
+    actor_id: i64,
+    input: EnviarPedidoPapeleraInput,
+    ts: i64,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    let motivo = validar_motivo_papelera(&input.motivo)?;
+    let lock_solic = input
+        .terminal_lock_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    db.writer()
+        .execute(move |conn| -> Result<Result<PedidoPapeleraRegistro, PedidoError>, DbError> {
+            let res = with_savepoint(conn, "sp_enviar_pedido_papelera", |tx| {
+                let row: Option<(String, Option<String>, Option<i64>, i64)> = tx
+                    .query_row(
+                        "SELECT estado, terminal_lock_id, locked_at, en_papelera
+                         FROM pedidos
+                         WHERE id = ?1",
+                        [pedido_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((estado_str, owner_lock, locked_at, en_papelera)) = row else {
+                    return Err(PedidoError::PedidoNoEncontrado(pedido_id));
+                };
+
+                let Some(estado) = EstadoPedido::parse(&estado_str) else {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: estado_str,
+                    });
+                };
+
+                if en_papelera != 0
+                    || matches!(estado, EstadoPedido::Cobrado | EstadoPedido::Cancelado)
+                {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: estado_str,
+                    });
+                }
+
+                if estado == EstadoPedido::EnProceso {
+                    let es_titular = owner_lock.is_some() && owner_lock == lock_solic;
+                    let vencido = locked_at
+                        .map(|l| ts.saturating_sub(l) >= LOCK_TTL_SECS)
+                        .unwrap_or(false);
+                    if !es_titular && !vencido {
+                        let elapsed = ts.saturating_sub(locked_at.unwrap_or(ts));
+                        let restantes = (LOCK_TTL_SECS - elapsed).max(1);
+                        return Err(PedidoError::BloqueoVigente {
+                            pedido_id,
+                            segundos_restantes: restantes,
+                        });
+                    }
+                }
+
+                tx.execute(
+                    "UPDATE pedidos
+                     SET estado = 'CANCELADO', en_papelera = 1, terminal_lock_id = NULL, locked_at = NULL
+                     WHERE id = ?1 AND estado = ?2 AND en_papelera = 0",
+                    params![pedido_id, estado_str],
+                )
+                .map_err(DbError::from)?;
+
+                tx.execute(
+                    "INSERT INTO pedidos_papelera
+                        (pedido_id, estado_anterior, motivo, enviado_por_id, terminal_lock_id, enviado_ts, estado_revision)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'PENDIENTE_REVISION')",
+                    params![pedido_id, estado_str, motivo, actor_id, owner_lock, ts],
+                )
+                .map_err(DbError::from)?;
+
+                let papelera_id = tx.last_insert_rowid();
+                obtener_papelera_en_conn(tx, papelera_id)
+            })?;
+
+            Ok(res)
+        })
+        .await?
+}
+
+/// Lista la bandeja de papelera de `ADMIN` ordenada por `idx_pedidos_papelera_estado_ts`,
+/// con búsqueda opcional case-insensitive sin distinguir acentos `es-AR`.
+pub async fn listar_pedidos_papelera(
+    db: &Database,
+    estado_filtro: Option<EstadoRevisionPapelera>,
+    query: Option<String>,
+    limit: i64,
+) -> Result<Vec<PedidoPapeleraRegistro>, PedidoError> {
+    let lim = limit.clamp(1, 500);
+    let q_norm = query
+        .as_deref()
+        .map(normalizar_texto_busqueda_es_ar)
+        .filter(|s| !s.is_empty());
+
+    let rows = db
+        .reader()
+        .query(move |conn| {
+            let mut out = Vec::new();
+            if let Some(est) = estado_filtro {
+                let mut stmt = conn.prepare(
+                    "SELECT pp.id, pp.pedido_id, pp.estado_anterior, pp.motivo,
+                            pp.enviado_por_id, ue.username, pp.terminal_lock_id, pp.enviado_ts,
+                            pp.estado_revision, pp.revisado_por_id, ur.username,
+                            pp.revisado_ts, pp.nota_revision, p.total_centavos
+                     FROM pedidos_papelera pp
+                     JOIN pedidos p ON p.id = pp.pedido_id
+                     JOIN usuarios ue ON ue.id = pp.enviado_por_id
+                     LEFT JOIN usuarios ur ON ur.id = pp.revisado_por_id
+                     WHERE pp.estado_revision = ?1
+                     ORDER BY pp.estado_revision, pp.enviado_ts DESC, pp.id DESC
+                     LIMIT ?2",
+                )?;
+                let mapped = stmt.query_map(params![est.as_str(), lim], map_papelera_registro)?;
+                for r in mapped {
+                    out.push(r?);
+                }
+            } else {
+                let mut stmt = conn.prepare(
+                    "SELECT pp.id, pp.pedido_id, pp.estado_anterior, pp.motivo,
+                            pp.enviado_por_id, ue.username, pp.terminal_lock_id, pp.enviado_ts,
+                            pp.estado_revision, pp.revisado_por_id, ur.username,
+                            pp.revisado_ts, pp.nota_revision, p.total_centavos
+                     FROM pedidos_papelera pp
+                     JOIN pedidos p ON p.id = pp.pedido_id
+                     JOIN usuarios ue ON ue.id = pp.enviado_por_id
+                     LEFT JOIN usuarios ur ON ur.id = pp.revisado_por_id
+                     ORDER BY pp.estado_revision, pp.enviado_ts DESC, pp.id DESC
+                     LIMIT ?1",
+                )?;
+                let mapped = stmt.query_map([lim], map_papelera_registro)?;
+                for r in mapped {
+                    out.push(r?);
+                }
+            }
+            Ok(out)
+        })
+        .await?;
+
+    if let Some(needle) = q_norm {
+        Ok(rows
+            .into_iter()
+            .filter(|r| {
+                normalizar_texto_busqueda_es_ar(&r.motivo).contains(&needle)
+                    || normalizar_texto_busqueda_es_ar(&r.enviado_por_username).contains(&needle)
+                    || r.nota_revision
+                        .as_deref()
+                        .is_some_and(|n| normalizar_texto_busqueda_es_ar(n).contains(&needle))
+                    || r.pedido_id.to_string().contains(&needle)
+            })
+            .collect())
+    } else {
+        Ok(rows)
+    }
+}
+
+/// Marca como `REVISADO` un registro de `pedidos_papelera` y registra auditoría inmutable.
+pub async fn revisar_pedido_papelera(
+    db: &Database,
+    papelera_id: i64,
+    admin_id: i64,
+    input: GestionPapeleraInput,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    revisar_pedido_papelera_con_ts(db, papelera_id, admin_id, input, now_ts()).await
+}
+
+pub async fn revisar_pedido_papelera_con_ts(
+    db: &Database,
+    papelera_id: i64,
+    admin_id: i64,
+    input: GestionPapeleraInput,
+    ts: i64,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    let nota = normalizar_nota_revision(input.nota_revision);
+
+    db.writer()
+        .execute(move |conn| -> Result<Result<PedidoPapeleraRegistro, PedidoError>, DbError> {
+            let res = with_savepoint(conn, "sp_revisar_pedido_papelera", |tx| {
+                let row: Option<(i64, String, String)> = tx
+                    .query_row(
+                        "SELECT pedido_id, estado_revision, motivo
+                         FROM pedidos_papelera
+                         WHERE id = ?1",
+                        [papelera_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((pedido_id, estado_rev, motivo_orig)) = row else {
+                    return Err(PedidoError::PapeleraNoEncontrada(papelera_id));
+                };
+
+                if estado_rev != EstadoRevisionPapelera::PendienteRevision.as_str() {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: estado_rev,
+                    });
+                }
+
+                tx.execute(
+                    "UPDATE pedidos_papelera
+                     SET estado_revision = 'REVISADO',
+                         revisado_por_id = ?1,
+                         revisado_ts = ?2,
+                         nota_revision = ?3
+                     WHERE id = ?4 AND estado_revision = 'PENDIENTE_REVISION'",
+                    params![admin_id, ts, nota, papelera_id],
+                )
+                .map_err(DbError::from)?;
+
+                let detalle = nota.clone().unwrap_or(motivo_orig);
+                tx.execute(
+                    "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                     VALUES (?1, 'PEDIDO_PAPELERA_REVISADO', 'pedido', ?2, ?3, ?4)",
+                    params![admin_id, pedido_id.to_string(), detalle, ts],
+                )
+                .map_err(DbError::from)?;
+
+                obtener_papelera_en_conn(tx, papelera_id)
+            })?;
+
+            Ok(res)
+        })
+        .await?
+}
+
+/// Restaura a cola `PENDIENTE` un `Pedido POS` desde papelera y registra auditoría inmutable.
+pub async fn restaurar_pedido_papelera(
+    db: &Database,
+    papelera_id: i64,
+    admin_id: i64,
+    input: GestionPapeleraInput,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    restaurar_pedido_papelera_con_ts(db, papelera_id, admin_id, input, now_ts()).await
+}
+
+pub async fn restaurar_pedido_papelera_con_ts(
+    db: &Database,
+    papelera_id: i64,
+    admin_id: i64,
+    input: GestionPapeleraInput,
+    ts: i64,
+) -> Result<PedidoPapeleraRegistro, PedidoError> {
+    let nota = normalizar_nota_revision(input.nota_revision);
+
+    db.writer()
+        .execute(move |conn| -> Result<Result<PedidoPapeleraRegistro, PedidoError>, DbError> {
+            let res = with_savepoint(conn, "sp_restaurar_pedido_papelera", |tx| {
+                let row: Option<(i64, String, String)> = tx
+                    .query_row(
+                        "SELECT pedido_id, estado_revision, motivo
+                         FROM pedidos_papelera
+                         WHERE id = ?1",
+                        [papelera_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((pedido_id, estado_rev, motivo_orig)) = row else {
+                    return Err(PedidoError::PapeleraNoEncontrada(papelera_id));
+                };
+
+                if estado_rev == EstadoRevisionPapelera::Restaurado.as_str() {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: estado_rev,
+                    });
+                }
+
+                let pedido_row: Option<(String, i64)> = tx
+                    .query_row(
+                        "SELECT estado, en_papelera FROM pedidos WHERE id = ?1",
+                        [pedido_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(DbError::from)?;
+
+                let Some((p_estado, en_papelera)) = pedido_row else {
+                    return Err(PedidoError::PedidoNoEncontrado(pedido_id));
+                };
+
+                if p_estado != EstadoPedido::Cancelado.as_str() || en_papelera == 0 {
+                    return Err(PedidoError::ConflictoEstado {
+                        pedido_id,
+                        estado_actual: p_estado,
+                    });
+                }
+
+                tx.execute(
+                    "UPDATE pedidos
+                     SET estado = 'PENDIENTE', en_papelera = 0, terminal_lock_id = NULL, locked_at = NULL
+                     WHERE id = ?1 AND estado = 'CANCELADO' AND en_papelera = 1",
+                    [pedido_id],
+                )
+                .map_err(DbError::from)?;
+
+                tx.execute(
+                    "UPDATE pedidos_papelera
+                     SET estado_revision = 'RESTAURADO',
+                         revisado_por_id = ?1,
+                         revisado_ts = ?2,
+                         nota_revision = ?3
+                     WHERE id = ?4",
+                    params![admin_id, ts, nota, papelera_id],
+                )
+                .map_err(DbError::from)?;
+
+                let detalle = nota.clone().unwrap_or(motivo_orig);
+                tx.execute(
+                    "INSERT INTO admin_auditoria (usuario_id, accion, objetivo_tipo, objetivo_id, detalle, creado_ts)
+                     VALUES (?1, 'PEDIDO_PAPELERA_RESTAURADO', 'pedido', ?2, ?3, ?4)",
+                    params![admin_id, pedido_id.to_string(), detalle, ts],
+                )
+                .map_err(DbError::from)?;
+
+                obtener_papelera_en_conn(tx, papelera_id)
+            })?;
+
+            Ok(res)
+        })
+        .await?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1063,5 +1458,131 @@ mod tests {
         assert_eq!(stock, 3000);
         assert_eq!(ultima_venta_ts, Some(1_030));
         otra_key.idempotency_key.clear();
+    }
+
+    #[tokio::test]
+    async fn papelera_envio_busqueda_es_ar_explain_plan_y_restauracion() {
+        let (_dir, db, vendedor_id, caja_id, prod_ok, _) = setup_db().await;
+
+        let admin_id: i64 = db
+            .writer()
+            .execute(|conn| {
+                conn.execute(
+                    "INSERT INTO usuarios (username, password_hash, rol, activo, creado_ts)
+                     VALUES ('admin_pap', 'hash', 'ADMIN', 1, 100)",
+                    [],
+                )?;
+                Ok::<_, DbError>(conn.last_insert_rowid())
+            })
+            .await
+            .unwrap();
+
+        let created = crear_pedido_con_ts(
+            &db,
+            vendedor_id,
+            Role::Caja,
+            NuevoPedidoInput {
+                items: vec![ItemPedidoInput {
+                    producto_id: prod_ok,
+                    cantidad_mili: 1000,
+                    descuento_bp: 0,
+                }],
+            },
+            1_000,
+        )
+        .await
+        .unwrap();
+        let pid = created.pedido.id;
+
+        // Enviar a papelera con texto no-ASCII es-AR
+        let reg = enviar_pedido_a_papelera_con_ts(
+            &db,
+            pid,
+            caja_id,
+            EnviarPedidoPapeleraInput {
+                motivo: "SEÑA DE ÁLVARO EN CAÑERÍA".to_string(),
+                terminal_lock_id: None,
+            },
+            1_010,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reg.estado_revision, EstadoRevisionPapelera::PendienteRevision);
+
+        // No debe aparecer en cola activa
+        let cola = listar_pedidos_cola(&db).await.unwrap();
+        assert!(cola.is_empty());
+
+        // Búsqueda case-insensitive sin acentos es-AR
+        let filtrados = listar_pedidos_papelera(
+            &db,
+            Some(EstadoRevisionPapelera::PendienteRevision),
+            Some("sena de alvaro en caneria".to_string()),
+            50,
+        )
+        .await
+        .unwrap();
+        assert_eq!(filtrados.len(), 1);
+        assert_eq!(filtrados[0].motivo, "SEÑA DE ÁLVARO EN CAÑERÍA");
+
+        // Verificar EXPLAIN QUERY PLAN usa idx_pedidos_papelera_estado_ts sin TEMP B-TREE
+        let plans: Vec<String> = db
+            .reader()
+            .query(|conn| {
+                let mut stmt = conn.prepare(
+                    "EXPLAIN QUERY PLAN
+                     SELECT pp.id, pp.pedido_id
+                     FROM pedidos_papelera pp
+                     WHERE pp.estado_revision = 'PENDIENTE_REVISION'
+                     ORDER BY pp.estado_revision, pp.enviado_ts DESC, pp.id DESC
+                     LIMIT 50",
+                )?;
+                let rows = stmt
+                    .query_map([], |r| r.get::<_, String>(3))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .await
+            .unwrap();
+        assert!(
+            plans.iter().any(|p| p.contains("idx_pedidos_papelera_estado_ts")),
+            "EXPLAIN debe usar idx_pedidos_papelera_estado_ts, obtenido: {plans:?}"
+        );
+        assert!(
+            !plans.iter().any(|p| p.contains("TEMP B-TREE")),
+            "EXPLAIN no debe usar TEMP B-TREE, obtenido: {plans:?}"
+        );
+
+        // Restaurar a cola pendiente con auditoría
+        let rest = restaurar_pedido_papelera_con_ts(
+            &db,
+            reg.id,
+            admin_id,
+            GestionPapeleraInput {
+                nota_revision: Some("Cliente volvió".to_string()),
+            },
+            1_020,
+        )
+        .await
+        .unwrap();
+        assert_eq!(rest.estado_revision, EstadoRevisionPapelera::Restaurado);
+
+        let cola2 = listar_pedidos_cola(&db).await.unwrap();
+        assert_eq!(cola2.len(), 1);
+        assert_eq!(cola2[0].id, pid);
+        assert!(!cola2[0].en_papelera);
+
+        let audit_count: i64 = db
+            .reader()
+            .query(|conn| {
+                Ok(conn.query_row(
+                    "SELECT COUNT(*) FROM admin_auditoria WHERE accion = 'PEDIDO_PAPELERA_RESTAURADO'",
+                    [],
+                    |r| r.get(0),
+                )?)
+            })
+            .await
+            .unwrap();
+        assert_eq!(audit_count, 1);
     }
 }

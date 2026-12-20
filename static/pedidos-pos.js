@@ -93,11 +93,14 @@
         row.innerHTML =
           `<span>#${p.id} — ${p.estado}${lockBadge} — Total: <strong class="num">${totalTxt}</strong></span> ` +
           (p.estado === "PENDIENTE"
-            ? `<button type="button" class="btn btn-secondary" data-action="tomar" data-id="${p.id}">Tomar</button>`
+            ? `<button type="button" class="btn btn-secondary" data-action="tomar" data-id="${p.id}">Tomar</button> ` +
+              `<button type="button" class="btn btn-ghost" data-action="papelera" data-id="${p.id}">Enviar a papelera</button>`
             : esMio
               ? `<button type="button" class="btn btn-ghost" data-action="liberar" data-id="${p.id}">Liberar</button> ` +
-                `<button type="button" class="btn btn-primary" data-action="cobrar" data-id="${p.id}" data-total="${p.total_centavos}">Cobrar Efectivo</button>`
-              : `<button type="button" class="btn btn-secondary" data-action="retomar" data-id="${p.id}">Liberar y retomar</button>`);
+                `<button type="button" class="btn btn-primary" data-action="cobrar" data-id="${p.id}" data-total="${p.total_centavos}">Cobrar Efectivo</button> ` +
+                `<button type="button" class="btn btn-ghost" data-action="papelera" data-id="${p.id}">Enviar a papelera</button>`
+              : `<button type="button" class="btn btn-secondary" data-action="retomar" data-id="${p.id}">Liberar y retomar</button> ` +
+                `<button type="button" class="btn btn-ghost" data-action="papelera" data-id="${p.id}">Enviar a papelera</button>`);
         container.appendChild(row);
       }
     } catch (_) {
@@ -208,6 +211,39 @@
           if (r.ok) {
             stopHeartbeat();
             if (feedback) feedback.textContent = `Pedido #${id} cobrado.`;
+          } else if (feedback) {
+            feedback.textContent = await r.text();
+          }
+          refreshCajaCola();
+        } else if (action === "papelera") {
+          const motivoRaw = window.prompt(
+            `Motivo para enviar el Pedido #${id} a la papelera (3 a 240 caracteres):`,
+            ""
+          );
+          if (motivoRaw === null) return;
+          const motivo = motivoRaw.trim();
+          if (motivo.length < 3 || motivo.length > 240) {
+            if (feedback) {
+              feedback.textContent = "El motivo de envío a papelera debe tener entre 3 y 240 caracteres.";
+            }
+            return;
+          }
+          const r = await fetch(`/caja/pedidos/${id}/papelera`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              motivo,
+              terminal_lock_id: terminalLockId,
+            }),
+          });
+          if (r.ok) {
+            if (activePedidoId === id) {
+              stopHeartbeat();
+              activePedidoId = null;
+            }
+            if (feedback) {
+              feedback.textContent = `Pedido #${id} enviado a la papelera para revisión de ADMIN.`;
+            }
           } else if (feedback) {
             feedback.textContent = await r.text();
           }

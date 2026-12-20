@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Papelera de Pedidos POS — erp-mini{% endblock %}
+{% block content %}
+<div class="container">
+  <section class="panel" aria-labelledby="papelera-title">
+    <header class="panel-head page-header">
+      <div>
+        <h1 id="papelera-title" class="panel-title">Papelera de Pedidos POS</h1>
+        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>) — Revisión, auditoría y restauración sin alterar stock.</p>
+      </div>
+    </header>
+
+    <div class="panel-body">
+      <search>
+        <form method="get"
+              action="/admin/pedidos-papelera"
+              hx-get="/admin/pedidos-papelera"
+              hx-trigger="input changed delay:250ms from:#papelera-filtro-q, change from:#papelera-filtro-estado, submit"
+              hx-target="#papelera-tbody"
+              hx-swap="innerHTML"
+              class="form-grid">
+          <div class="field">
+            <label for="papelera-filtro-estado">Estado de revisión</label>
+            <select id="papelera-filtro-estado" name="estado">
+              <option value="TODOS"{% if estado_filtro == "TODOS" %} selected{% endif %}>Todos</option>
+              <option value="PENDIENTE_REVISION"{% if estado_filtro == "PENDIENTE_REVISION" %} selected{% endif %}>Pendiente de revisión</option>
+              <option value="REVISADO"{% if estado_filtro == "REVISADO" %} selected{% endif %}>Revisado</option>
+              <option value="RESTAURADO"{% if estado_filtro == "RESTAURADO" %} selected{% endif %}>Restaurado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="papelera-filtro-q">Buscar por motivo, operador o ID</label>
+            <input id="papelera-filtro-q"
+                   type="search"
+                   name="q"
+                   value="{{ filtro_q }}"
+                   autocomplete="off"
+                   placeholder="Ej: seña, alvaro, #12...">
+          </div>
+          <button type="submit" class="btn btn-secondary">Filtrar</button>
+        </form>
+      </search>
+    </div>
+
+    <div id="papelera-feedback" class="alert-region" aria-live="polite"></div>
+
+    <div class="panel-body">
+      <div id="papelera-tabla" class="table-wrap" tabindex="0" role="region" aria-labelledby="papelera-table-caption">
+        <table class="tech-table data-table data-table--compact">
+          <caption id="papelera-table-caption" class="sr-only">Listado de Pedidos POS enviados a papelera para revisión administrativa</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="num">Pedido</th>
+              <th scope="col">Estado previo</th>
+              <th scope="col">Motivo</th>
+              <th scope="col">Enviado por</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col">Revisión</th>
+              <th scope="col">Nota ADMIN</th>
+              <th scope="col">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="papelera-tbody">
+            {% include "admin/_pedidos_papelera_tabla.html" %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg-papelera-accion" class="modal" aria-labelledby="dlg-papelera-title">
+  <form id="form-papelera-accion" method="post">
+    <div class="modal-header dlg-head">
+      <h2 id="dlg-papelera-title">Gestionar pedido en papelera</h2>
+    </div>
+    <div class="modal-body dlg-body form-grid">
+      <p id="dlg-papelera-desc" class="text-muted"></p>
+      <div class="field">
+        <label for="dlg-papelera-nota">Nota de revisión (opcional)</label>
+        <input id="dlg-papelera-nota" type="text" name="nota_revision" maxlength="240" placeholder="Ej: Verificado con encargado">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" data-modal-close="dlg-papelera-accion">Cancelar</button>
+      <button type="submit" id="dlg-papelera-submit" class="btn btn-primary">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const dlg = document.getElementById("dlg-papelera-accion");
+  const form = document.getElementById("form-papelera-accion");
+  const title = document.getElementById("dlg-papelera-title");
+  const desc = document.getElementById("dlg-papelera-desc");
+  const notaInput = document.getElementById("dlg-papelera-nota");
+  const submitBtn = document.getElementById("dlg-papelera-submit");
+  const feedback = document.getElementById("papelera-feedback");
+  const tbody = document.getElementById("papelera-tbody");
+  if (!dlg || !form || !tbody) return;
+
+  let currentActionUrl = "";
+
+  tbody.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-papelera-action]");
+    if (!btn) return;
+    const action = btn.dataset.papeleraAction;
+    const id = btn.dataset.id;
+    const pedidoId = btn.dataset.pedidoId;
+    if (action === "revisar") {
+      currentActionUrl = `/admin/pedidos-papelera/${id}/revisar`;
+      title.textContent = `Marcar Pedido #${pedidoId} como revisado`;
+      desc.textContent = "Se registrará el evento PEDIDO_PAPELERA_REVISADO en la auditoría inmutable.";
+      submitBtn.textContent = "Marcar revisado";
+    } else if (action === "restaurar") {
+      currentActionUrl = `/admin/pedidos-papelera/${id}/restaurar`;
+      title.textContent = `Restaurar Pedido #${pedidoId} a la cola`;
+      desc.textContent = "El pedido volverá a estado PENDIENTE sin bloqueo de terminal y se registrará en admin_auditoria.";
+      submitBtn.textContent = "Confirmar restauración";
+    } else {
+      return;
+    }
+    notaInput.value = "";
+    if (typeof dlg.showModal === "function") dlg.showModal();
+  });
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!currentActionUrl) return;
+    submitBtn.disabled = true;
+    try {
+      const resp = await fetch(currentActionUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ nota_revision: notaInput.value.trim() || null }),
+      });
+      if (resp.ok) {
+        if (typeof dlg.close === "function") dlg.close();
+        if (feedback) feedback.textContent = "Operación registrada correctamente.";
+        const filterForm = document.querySelector('form[action="/admin/pedidos-papelera"]');
+        if (filterForm && window.htmx) {
+          window.htmx.trigger(filterForm, "submit");
+        } else {
+          window.location.reload();
+        }
+      } else if (feedback) {
+        feedback.textContent = (await resp.text()) || "No se pudo completar la operación.";
+      }
+    } catch (_) {
+      if (feedback) feedback.textContent = "Error de conexión al procesar la operación.";
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

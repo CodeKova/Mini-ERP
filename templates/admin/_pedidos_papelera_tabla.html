@@ -1,0 +1,51 @@
+{% if registros | length == 0 %}
+<tr>
+  <td colspan="8" class="text-muted">No hay pedidos en la papelera para el filtro seleccionado.</td>
+</tr>
+{% else %}
+{% for r in registros %}
+<tr id="papelera-row-{{ r.id }}" data-papelera-id="{{ r.id }}" data-pedido-id="{{ r.pedido_id }}">
+  <td class="num">#{{ r.pedido_id }}</td>
+  <td><span class="badge">{{ r.estado_anterior }}</span></td>
+  <td>{{ r.motivo }}</td>
+  <td>{{ r.enviado_por_username }}</td>
+  <td class="num">{{ r.total_centavos | ars }}</td>
+  <td>
+    {% if r.estado_revision == "PENDIENTE_REVISION" %}
+      <span class="badge badge-warning">Pendiente</span>
+    {% elif r.estado_revision == "REVISADO" %}
+      <span class="badge badge-info">Revisado</span>
+    {% else %}
+      <span class="badge badge-success">Restaurado</span>
+    {% endif %}
+  </td>
+  <td>
+    {% if r.nota_revision %}
+      {{ r.nota_revision }}
+    {% else %}
+      <span class="text-muted">—</span>
+    {% endif %}
+  </td>
+  <td class="actions-cell">
+    {% if r.estado_revision == "PENDIENTE_REVISION" %}
+      <button type="button"
+              class="btn btn-secondary btn-sm"
+              data-papelera-action="revisar"
+              data-id="{{ r.id }}"
+              data-pedido-id="{{ r.pedido_id }}">
+        Marcar revisado
+      </button>
+    {% endif %}
+    {% if r.estado_revision != "RESTAURADO" %}
+      <button type="button"
+              class="btn btn-primary btn-sm"
+              data-papelera-action="restaurar"
+              data-id="{{ r.id }}"
+              data-pedido-id="{{ r.pedido_id }}">
+        Restaurar
+      </button>
+    {% endif %}
+  </td>
+</tr>
+{% endfor %}
+{% endif %}

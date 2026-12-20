@@ -208,6 +208,14 @@ impl TemplateEngine {
             "admin/medios_pago.html",
             include_str!("../../templates/admin/medios_pago.html"),
         )?;
+        env.add_template(
+            "admin/_pedidos_papelera_tabla.html",
+            include_str!("../../templates/admin/_pedidos_papelera_tabla.html"),
+        )?;
+        env.add_template(
+            "admin/pedidos_papelera.html",
+            include_str!("../../templates/admin/pedidos_papelera.html"),
+        )?;
         Ok(Self { env: Arc::new(env) })
     }
 
@@ -547,6 +555,35 @@ impl TemplateEngine {
         self.env
             .get_template("admin/medios_pago_row.html")?
             .render(context!(m => m))
+    }
+
+    pub fn render_admin_pedidos_papelera(
+        &self,
+        username: &str,
+        rol: &str,
+        estado_filtro: &str,
+        filtro_q: &str,
+        registros: &[crate::domain::pedidos::PedidoPapeleraRegistro],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/pedidos_papelera.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "pedidos_papelera",
+                estado_filtro => estado_filtro,
+                filtro_q => filtro_q,
+                registros => registros
+            ))
+    }
+
+    pub fn render_admin_pedidos_papelera_tabla(
+        &self,
+        registros: &[crate::domain::pedidos::PedidoPapeleraRegistro],
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/_pedidos_papelera_tabla.html")?
+            .render(context!(registros => registros))
     }
 }
 
