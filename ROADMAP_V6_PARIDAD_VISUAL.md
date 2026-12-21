@@ -4,7 +4,7 @@
 > **Proyecto:** Mini-ERP (`erp-mini`) — Verificación y remediación de paridad visual + HTML 1:1 sobre las 15 pantallas de Stitch  
 > **Estado:** `now` (`Active Increment` — 15 specs, una por carpeta Stitch, puertos dedicados `3101`–`3115`)  
 > **Metodología:** Unchained (`/spec-roadmap` → `/spec-propose` → `/spec-apply` → confirmación visual del usuario → `/spec-verify` → `/spec-archive`)  
-> **Referencias base:** [source_of_truth.md](source_of_truth.md) · [specs-workspace/roadmap.md](specs-workspace/roadmap.md) · [mini_erp_design_system.md](stitch_professional_erp_frontend_interface/mini_erp_design_system.md) · [HALLAZGOS_BASELINE.md](docs/design/stitch-referencias/HALLAZGOS_BASELINE.md)
+> **Referencias base:** [source_of_truth.md](source_of_truth.md) · [specs-workspace/roadmap.md](specs-workspace/roadmap.md) · [mini_erp_design_system.md](stitch_professional_erp_frontend_interface/mini_erp_design_system.md) · [HALLAZGOS_BASELINE.md](docs/design/stitch-referencias/HALLAZGOS_BASELINE.md) · [PROMPT_AGY_COMPARACION.md](docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md)
 
 ---
 
@@ -43,7 +43,12 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
    - Cobertura textual estructural del **100%** medida por el script `scripts/visual/paridad-html.mjs` sobre `h1,h2,h3,th,label,button,nav a` (**excluyendo** ligaduras `.material-symbols-outlined`), salvo excepciones explícitas y justificadas en `specs-workspace/changes/<id>/evidencia/paridad.md`.
    - **Cero CDNs externos:** Tailwind compilado offline en `static/stitch.css` (`npm run build:css`) e íconos como SVG inline o recursos locales.
 
-2. **(b) Paridad visual real confirmada por el usuario:**
+2. **(b) Auditoría visual forense con `agy` CLI (Antigravity CLI):**
+   - Toda comparación visual 1:1 (diagnóstico inicial en `/spec-apply`, recaptura tras los cambios y verificación en `/spec-verify`) ejecuta obligatoriamente **`agy` CLI** (`agy --print --output-format text --disable-slash-commands --mode plan --add-dir "<directorio_de_la_pagina>"`) con el sub-prompt forense de **7 secciones obligatorias** definido en [PROMPT_AGY_COMPARACION.md](docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md).
+   - El reporte generado se guarda como `auditoria-visual-agy.md` al mismo nivel que `actual-1920x1080.png` y `referencia-1920x1080.png`, y se espeja en `specs-workspace/changes/<id>/evidencia/auditoria-visual-agy.md`.
+   - Requiere sesión activa (`agy login`).
+
+3. **(c) Paridad visual real confirmada por el usuario:**
    - La **última tarea de `/spec-apply`** (antes de pasar a `/spec-verify`) DEBE levantar el Mini-ERP con el binario recompilado en `http://127.0.0.1:<puerto><ruta>`, dejarlo corriendo como daemon e informar al usuario la URL, el usuario (`admin`) y la contraseña de la copia de prueba (`Paridad-Visual-1920`).
    - El usuario revisa la UI real contra `referencia-1920x1080.png` y `actual-1920x1080.png`.
    - Su **confirmación explícita (fecha y texto literal)** DEBE registrarse en `specs-workspace/changes/<id>/evidencia/paridad.md`.
@@ -69,10 +74,15 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
   - Login real por `/login` (salvo `--anon`), espera `load` + `1500 ms` (evitar `networkidle` por SSE en vistas de caja) y captura solo el viewport (`fullPage: false`).
 - `scripts/visual/paridad-html.mjs --ref <code.html> --url http://127.0.0.1:<p><ruta> [--anon] --out <json>`:
   - Extrae textos únicos de `h1,h2,h3,th,label,button,nav a` **excluyendo `.material-symbols-outlined`** y reporta `total`, `presentes`, `cobertura_pct` y `faltantes`.
+- `scripts/visual/comparar-agy.ps1 -Carpeta <carpeta> | -Todas [-Reporte auditoria-visual-agy.md]`:
+  - Valida `agy --help` y sesión activa (falla explícitamente pidiendo `agy login` si no está autenticado).
+  - Descubre pares `actual*` ↔ `referencia*` respetando resolución (`actual-1920x1080.png` ↔ `referencia-1920x1080.png`) y reporta huérfanas como `OMITIDA (par incompleto)`.
+  - Invoca `agy --print --output-format text --disable-slash-commands --mode plan --add-dir <carpeta>` con el sub-prompt forense de **7 secciones obligatorias** de [PROMPT_AGY_COMPARACION.md](docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md) y rutas absolutas.
+  - Limpia códigos ANSI/ruido de CLI para que el archivo comience en `# `, guarda `<carpeta>/auditoria-visual-agy.md`, verifica las 7 secciones obligatorias (1 reintento si falla o queda incompleto) y emite la tabla resumen de auditoría.
 
 ### 1.4 Evidencia y Diferencias Aceptadas
 
-- **Evidencia por spec:** `specs-workspace/changes/<id>/evidencia/actual-1920x1080.png` (versionada) y `specs-workspace/changes/<id>/evidencia/paridad.md` (tabla `| Zona | Referencia | Actual | Acción | Estado |`, salida de `paridad-html.mjs` y registro de confirmación del usuario). Se copia también a `stitch_professional_erp_frontend_interface/<carpeta>/actual-1920x1080.png`.
+- **Evidencia por spec:** `specs-workspace/changes/<id>/evidencia/actual-1920x1080.png` (versionada), `specs-workspace/changes/<id>/evidencia/auditoria-visual-agy.md` (espejo del reporte forense generado por `agy` CLI junto a las capturas) y `specs-workspace/changes/<id>/evidencia/paridad.md` (tabla `| Zona | Referencia | Actual | Acción | Estado |`, salida de `paridad-html.mjs` y registro de confirmación del usuario). Se copian también `actual-1920x1080.png` y `auditoria-visual-agy.md` en `stitch_professional_erp_frontend_interface/<carpeta>/`.
 - **Diferencias aceptadas (no penalizan):**
   - Datos reales de la DB frente a datos mock de Stitch.
   - Fechas, horas y latencias dinámicas.
@@ -83,7 +93,7 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
 
 ### 1.5 Compuertas de `/spec-verify`
 
-- Recaptura independiente en el mismo puerto `<p>` y comparación visual 1:1 contra `referencia-1920x1080.png`.
+- Recaptura independiente en el mismo puerto `<p>` y comparación visual forense 1:1 ejecutando `scripts/visual/comparar-agy.ps1 -Carpeta <carpeta>` contra `referencia-1920x1080.png` (reporte `auditoria-visual-agy.md` con las 7 secciones obligatorias, sin brechas críticas pendientes).
 - Salida de `scripts/visual/paridad-html.mjs` con `100%` (o excepciones justificadas en `evidencia/paridad.md`).
 - Confirmación explícita del usuario registrada en `evidencia/paridad.md`.
 - `cargo test`, `cargo clippy --all-targets -- -D warnings` y `npx unchained check-invariants` en verde.
@@ -91,6 +101,8 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
 ---
 
 ## 2. Especificación por Incremento (`Active Increment`)
+
+> **Regla transversal:** todas las specs `V6-01`..`V6-15` ejecutan la comparación visual forense con **`agy` CLI** (`scripts/visual/comparar-agy.ps1 -Carpeta <carpeta>`) generando `auditoria-visual-agy.md` junto a las imágenes y espejándolo en `specs-workspace/changes/<id>/evidencia/auditoria-visual-agy.md` conforme a [PROMPT_AGY_COMPARACION.md](docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md).
 
 <a id="v6-01"></a>
 ### 2.1 Acceso al Sistema / Login (`ui-paridad-acceso-login`)
@@ -101,7 +113,7 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
 - **Dependencias:** `ui-stitch-paridad-visual-y-navegacion` (completado)
 - **Resumen baseline:** Veredicto **No** (`1/8`, `12.5%` crudo). Hallazgos Alta: topbar sin pills/indicador `/health`, layout en split de 2 tarjetas en lugar de tarjeta única centrada, botones `Ingresar` y `Mostrar` sin fondo ni borde (bug global `.btn`).
 - **Criterios de aceptación:**
-  - Crear la herramienta compartida (`playwright-core` en `package.json`, `scripts/visual/preparar-entorno.ps1`, `scripts/visual/capture-ui.mjs`, `scripts/visual/paridad-html.mjs`) y documentar su uso en `README.md`.
+  - Crear la herramienta compartida (`playwright-core` en `package.json`, `scripts/visual/preparar-entorno.ps1`, `scripts/visual/capture-ui.mjs`, `scripts/visual/paridad-html.mjs`, `scripts/visual/comparar-agy.ps1`) y documentar su uso en `README.md`.
   - Corregir y recompilar estilos globales `.btn` / `.btn--cobalt`, pills de topbar y contraste de badges en `assets/stitch.input.css` → `static/stitch.css` (`npm run build:css`).
   - Alinear `templates/login.html` a la **tarjeta única centrada** de Stitch con labels/hints (`Usuario o legajo`, `Contraseña o PIN`, `Sesión local 12h`), íconos SVG inline offline, toggle dentro del input y footer en dos extremos (**sin** credenciales precargadas).
   - Verificar paridad HTML (`paridad-html.mjs`), paridad visual en `127.0.0.1:3101/login` y registrar confirmación explícita del usuario.
@@ -300,6 +312,7 @@ Toda spec `V6-01`..`V6-15` DEBE cumplir **dos paridades obligatorias** para apro
 - [ ] `preparar-entorno.ps1 -SpecId <id> -Puerto <p>` ejecuta sobre copia aislada (`data/visual/<id>/erp-mini.db`) sin tocar `data/erp-mini.db`.
 - [ ] `static/stitch.css` recompilado offline con `npm run build:css` y cero referencias a CDNs externos.
 - [ ] `evidencia/actual-1920x1080.png` versionada y copiada a `stitch_professional_erp_frontend_interface/<carpeta>/actual-1920x1080.png`.
+- [ ] Sintaxis real de `agy` validada (`agy --help`), `auditoria-visual-agy.md` generado junto a las imágenes sin logs de CLI y con las 7 secciones obligatorias, y copia versionada en `evidencia/auditoria-visual-agy.md`.
 - [ ] `scripts/visual/paridad-html.mjs` en `100%` (o excepciones explícitas justificadas en `evidencia/paridad.md`).
 - [ ] Tabla `| Zona | Referencia | Actual | Acción | Estado |` completa en `evidencia/paridad.md`.
 - [ ] Mini-ERP levantado en `http://127.0.0.1:<p><ruta>` al cerrar `/spec-apply` con credenciales de prueba informadas al usuario.

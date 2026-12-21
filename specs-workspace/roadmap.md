@@ -5,55 +5,55 @@
 > Evolución v3.0 (Mostrador POS Operativo, Reactividad HTMX, Medios de Pago con Costos y Catálogo Vivo) derivada de [POS_OPERATIVO_V3.md](../POS_OPERATIVO_V3.md) (decisiones congeladas tras entrevista: `1A`, `2` por análisis de `catalogo.csv`, `3A`, `4A`, `5A`, `6A`). Definition of Done v3.0: [POS_OPERATIVO_V3.md §5](../POS_OPERATIVO_V3.md).
 > Evolución v4.0 (Papelera y Edición de Pedidos POS, Arqueo Ciego No-Efectivo, Squircle de Montos, Proveedores HID y SEPA/MCP) derivada de [ROADMAP_V4.md](../ROADMAP_V4.md) (pendiente de resolución `OQ-V4-01`..`OQ-V4-06`). Índice por incremento: [ROADMAP_V4.md §Índice](../ROADMAP_V4.md#índice-de-referencias-por-incremento). Definition of Done v4.0: [ROADMAP_V4.md §5](../ROADMAP_V4.md#5-criterios-de-aceptación-y-definition-of-done-v40).
 > Evolución v5.0 (UI "Mini-ERP Ledger" — Integración Stitch 15 pantallas, offline-first sin CDNs externos, compilación estática Tailwind + `darkMode: 'class'` Plano Nocturno/Papel Técnico, layouts base `admin.html` / `caja.html` y `/admin/inventario` con ajustes manuales auditados en SQLite).
-> Evolución v6.0 (Paridad Visual y HTML 1:1 Stitch — 15 pantallas, una spec por carpeta con puerto dedicado `3101`–`3115`, doble compuerta: paridad HTML + paridad visual real confirmada por el usuario) derivada de [ROADMAP_V6_PARIDAD_VISUAL.md](../ROADMAP_V6_PARIDAD_VISUAL.md). Hallazgos baseline: [HALLAZGOS_BASELINE.md](../docs/design/stitch-referencias/HALLAZGOS_BASELINE.md).
+> Evolución v6.0 (Paridad Visual y HTML 1:1 Stitch — 15 pantallas, una spec por carpeta con puerto dedicado `3101`–`3115`, auditoría visual forense con `agy` CLI y doble compuerta: paridad HTML + paridad visual real confirmada por el usuario) derivada de [ROADMAP_V6_PARIDAD_VISUAL.md](../ROADMAP_V6_PARIDAD_VISUAL.md). Hallazgos baseline: [HALLAZGOS_BASELINE.md](../docs/design/stitch-referencias/HALLAZGOS_BASELINE.md). Prompt forense `agy`: [PROMPT_AGY_COMPARACION.md](../docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md).
 
 ## Active Increment
 
 1. **`ui-paridad-acceso-login`** *(Depende de: `ui-stitch-paridad-visual-y-navegacion` — completado)*:
    - Carpeta Stitch `acceso_al_sistema_login` · Ruta `/login` · Puerto `3101` · Índice [`V6-01`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-01)
-   - Alcance: herramienta compartida `scripts/visual/` + fix global `.btn`/pills + paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3101` al cerrar apply).
+   - Alcance: herramienta compartida `scripts/visual/` (incluye `comparar-agy.ps1`) + fix global `.btn`/pills + paridad HTML con `code.html` + auditoría visual forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3101` al cerrar apply).
 2. **`ui-paridad-consola-gerencial`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `consola_gerencial_admin` · Ruta `/admin/panel` · Puerto `3102` · Índice [`V6-02`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-02)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3102` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3102` al cerrar apply).
 3. **`ui-paridad-alertas-operativas`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `alertas_operativas_admin` · Ruta `/admin/alertas` · Puerto `3103` · Índice [`V6-03`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-03)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3103` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3103` al cerrar apply).
 4. **`ui-paridad-inventario-stock`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `inventario_y_stock_admin` · Ruta `/admin/inventario` · Puerto `3104` · Índice [`V6-04`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-04)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3104` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3104` al cerrar apply).
 5. **`ui-paridad-compras`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `compras_y_proveedores_admin` · Ruta `/admin/compras` · Puerto `3105` · Índice [`V6-05`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-05)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3105` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3105` al cerrar apply).
 6. **`ui-paridad-proveedores`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `proveedores_admin` · Ruta `/admin/proveedores` · Puerto `3106` · Índice [`V6-06`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-06)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3106` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3106` al cerrar apply).
 7. **`ui-paridad-remarcador-precios`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `remarcador_de_precios_admin` · Ruta `/admin/remarcador` · Puerto `3107` · Índice [`V6-07`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-07)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3107` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3107` al cerrar apply).
 8. **`ui-paridad-codigos-sku`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `c_digos_sku_admin` · Ruta `/admin/codigos` · Puerto `3108` · Índice [`V6-08`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-08)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3108` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3108` al cerrar apply).
 9. **`ui-paridad-medios-pago`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `medios_de_pago_admin` · Ruta `/admin/medios-pago` · Puerto `3109` · Índice [`V6-09`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-09)
-   - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3109` al cerrar apply).
+   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3109` al cerrar apply).
 10. **`ui-paridad-backups-3-2-1`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `backups_3_2_1_admin` · Ruta `/admin/backups` · Puerto `3110` · Índice [`V6-10`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-10)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3110` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3110` al cerrar apply).
 11. **`ui-paridad-sistema-usuarios`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `sistema_y_usuarios_admin` · Ruta `/admin/sistema` · Puerto `3111` · Índice [`V6-11`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-11)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3111` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3111` al cerrar apply).
 12. **`ui-paridad-mostrador-pos`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `mostrador_pos_caja` · Ruta `/pos/panel` · Puerto `3112` · Índice [`V6-12`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-12)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3112` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3112` al cerrar apply).
 13. **`ui-paridad-caja-arqueo-ciego`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `caja_y_arqueo_ciego_caja` · Ruta `/caja/panel` · Puerto `3113` · Índice [`V6-13`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-13)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3113` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3113` al cerrar apply).
 14. **`ui-paridad-cuentas-corrientes-clientes`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `cuentas_corrientes_y_clientes_caja` · Ruta `/caja/cuentas-corrientes` (+ `/caja/clientes`) · Puerto `3114` · Índice [`V6-14`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-14)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3114` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3114` al cerrar apply).
 15. **`ui-paridad-devoluciones`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `devoluciones_caja` · Ruta `/caja/devoluciones` · Puerto `3115` · Índice [`V6-15`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-15)
-    - Alcance: paridad HTML con `code.html` + paridad visual real confirmada por el usuario (servidor en puerto `3115` al cerrar apply).
+    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3115` al cerrar apply).
 
 ## Next Increment
 
@@ -79,6 +79,7 @@ _(Sin ítems pendientes en Next Increment.)_
 | `OQ-V6-03` | **Resuelto (2026-12-20):** La herramienta compartida `scripts/visual/` usa `playwright-core` con `channel: 'msedge'` (sin descarga de navegadores), viewport `1920x1080`, `deviceScaleFactor: 1` e incluye `paridad-html.mjs` (excluyendo ligaduras `.material-symbols-outlined`); se crea en `ui-paridad-acceso-login` (`V6-01`). | `ui-paridad-acceso-login` | Tech Lead | Cerrado previo a `/spec-propose`. |
 | `OQ-V6-04` | **Resuelto (2026-12-20):** El servidor de cada spec queda corriendo en su puerto dedicado `3101`–`3115` usando una copia local del binario (`data/visual/<id>/bin/erp-mini.exe`) y requiere confirmación visual del usuario antes de cerrar. | `ui-paridad-*` | Tech Lead | Cerrado previo a `/spec-propose`. |
 | `OQ-V6-05` | **Resuelto (2026-12-20):** `/spec-verify` y `/spec-archive` son *fail-closed* si falta la confirmación explícita del usuario (fecha y texto literal) registrada en `specs-workspace/changes/<id>/evidencia/paridad.md`. | `ui-paridad-*` | Product Owner | Cerrado previo a `/spec-propose`. |
+| `OQ-V6-06` | **Resuelto (2026-12-20):** Cada comparación visual de las 15 specs v6 ejecuta obligatoriamente `agy` CLI (`agy --print --output-format text --disable-slash-commands --mode plan --add-dir ...`), requiere sesión activa (`agy login`) y guarda `auditoria-visual-agy.md` (7 secciones forenses) al mismo nivel que las capturas con espejo en `evidencia/auditoria-visual-agy.md`, según [PROMPT_AGY_COMPARACION.md](../docs/design/stitch-referencias/PROMPT_AGY_COMPARACION.md). | `ui-paridad-*` | Tech Lead | Cerrado previo a `/spec-propose`. |
 
 ## Future Possibilities
 
