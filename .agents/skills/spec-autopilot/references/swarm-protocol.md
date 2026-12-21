@@ -29,7 +29,12 @@
 1. **Inicio del coordinador raíz:** leer primero el skill builtin `swarm` (`C:\Users\codek\.gemini\antigravity\builtin\skills\native_swarm\SKILL.md`) antes del primer `swarm{action:"add"}`, definir `swarm{action:"title", ...}` y, si el skill `swarm_monitor` está disponible en la sesión, agregar `monitor` (**solo el agente raíz**, nunca un `s<N>-pilot`). Al finalizar todo el trabajo, el raíz postea `[done] <resumen>` sin `@` para silenciar al monitor.
 2. **Modelo y workspace:** invocar siempre a los workers **sin `model`** (heredan el del coordinador) y **sin `workspace`** (`inherit` — misma copia de trabajo; prohibido `share`/`branch` porque `.unchained/.apply-lock.json` no viaja a copias aisladas y fragmentaría el lock único).
 3. **Las board tools llegan un turno tarde:** en el turno que crea el swarm, solo ejecutar `swarm add` y terminar el turno; `post_message`, `read_board` y `swarm_wait` aparecen en el turno siguiente.
-4. **El brief es público y es todo lo que recibe el worker:** incluir siempre `CHANGE_ID`, rama `feat/<change-id>`, rol, contrato a leer (sección exacta de [subagent-prompts.md](./subagent-prompts.md)), lane asignado, tareas, lista de archivos exclusivos, a quién reportar (`@<peer>`), y formato `[done]`.
+4. **El brief es público y es todo lo que recibe el worker (estándar `/auto-prompt-engineering`):** redactar cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` siguiendo `auto-prompt-engineering` (`C:\Users\codek\.gemini\config\skills\auto-prompt-engineering\SKILL.md`):
+   - **Puerta Cerrada (Cero Contexto Implícito):** incluir explícitamente `CHANGE_ID`, rama `feat/<change-id>`, rol, sección exacta de [subagent-prompts.md](./subagent-prompts.md), lane asignado, tareas, lista de archivos exclusivos, comandos `Verify:` aplicables, destinatario (`@<peer>`) y plantilla `[done]`, sin asumir memoria del historial del coordinador.
+   - **Primacía y Recencia:** ubicar `<role>` y `<objective>` al inicio, `<context>`, `<scope>` e `<instructions>` en el medio, y `<constraints>` (encuadre positivo + breve "por qué") junto con `<output_format>` (*Definition of Done* y plantilla `[done]`) al final.
+   - **Delimitación XML compacta:** usar etiquetas semánticas (`<role>`, `<objective>`, `<context>`, `<scope>`, `<instructions>`, `<constraints>`, `<output_format>`) omitiendo secciones innecesarias para maximizar densidad de señal (ver plantilla en §8).
+   - **Sin *Chain-of-Thought* forzado:** no agregar instrucciones tipo *"piensa paso a paso"* porque los workers heredan modelos de razonamiento; priorizar criterios verificables y contratos de salida.
+   - **Auditoría *Self-Refine* previa al despacho:** antes de llamar a `swarm add` o `invoke_subagent`, comprobar aislamiento, posición de reglas críticas, concisión, encuadre positivo y verificabilidad del criterio de cierre.
 5. **Posts cortos y evidencia en archivo:**
    - Cada post en el board debe tener **`<= 15` líneas**.
    - Logs, diffs y reportes extensos se guardan en `target/unchained-swarm/<change-id>/<worker>.md` (ignorado por `/target/` en `.gitignore`), citando únicamente la ruta.
@@ -201,4 +206,49 @@ Guardar el bloque `VERDICT` completo en `target/unchained-swarm/<change-id>/gate
 ```
 ```text
 @coordinator [blocked] lane <lane> | archivo compartido: <ruta> | motivo: <1 línea>
+```
+
+---
+
+## 8. Plantilla Base XML de Brief para Workers (`/auto-prompt-engineering`)
+
+Usar esta estructura autocontenida (omitiendo bloques opcionales vacíos) en cada `swarm add` y en cada `Prompt` de `invoke_subagent` (`SEQUENTIAL_FALLBACK`) para `proposer`, `applier-<lane>`, `lverif-<k>`, `gate-<ronda>`, `featfix-<ronda>` y `archiver`:
+
+```xml
+<role>
+Sos <worker-name> (<rol exacto en subagent-prompts.md>) para la spec `<change-id>` en rama `feat/<change-id>`.
+</role>
+
+<objective>
+<Verbo concreto + entregable verificable de esta fase/lane> y reportar el resultado a `@<destinatario>`.
+</objective>
+
+<context>
+- CHANGE_ID: <change-id> | BRANCH: feat/<change-id> | LANE: <lane o N/A>
+- Contrato obligatorio a leer primero: .agents/skills/spec-autopilot/references/subagent-prompts.md (§<N> <rol>) y .agents/skills/spec-autopilot/references/swarm-protocol.md (§2, §3).
+- Insumos exactos: <rutas de tasks.md, proposal.md, design.md, impact.txt, evidencia previa #seq si aplica>.
+</context>
+
+<scope>
+- Permitido modificar: <lista exacta de archivos exclusivos del lane o "Solo reporte en target/unchained-swarm/<change-id>/<worker>.md" en roles read-only>.
+- Fuera de alcance (mantener intacto): archivos de otros lanes, `tasks.md` (single-writer del coordinador), rutas bloqueadas (`locked_paths_during_apply`) y `source_of_truth.md`.
+</scope>
+
+<instructions>
+1. <Tarea / comando Verify: exacto y acotado>
+2. <Validación observable antes de emitir `[done]`>
+</instructions>
+
+<constraints>
+- Conservá limpia la copia de trabajo compartida (usá `rustfmt <archivos propios>` y el `target/` compartido para no romper otros lanes).
+- Ante archivo compartido no previsto o contradicción de specs, escalá al coordinador (`@<coord> [blocked]` o `@<coord> [escape-valve]`) en lugar de modificar archivos fuera de `<scope>`.
+- Basá toda afirmación en archivos y salidas reales; guardá evidencia extensa en `target/unchained-swarm/<change-id>/<worker>.md`.
+</constraints>
+
+<output_format>
+Posteá a `@<destinatario>` un mensaje `<= 15` líneas usando la plantilla exacta de `swarm-protocol.md` §7 y `subagent-prompts.md` §<N>.
+Criterios de éxito:
+- [ ] <Criterio verificable 1 (ej. Verify: en verde)>
+- [ ] <Criterio verificable 2 (ej. cero archivos editados fuera de `<scope>`)>
+</output_format>
 ```

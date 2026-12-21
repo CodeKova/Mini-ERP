@@ -33,8 +33,9 @@ El agente principal actúa **exclusivamente como coordinador de spec (`coordinat
    - Leer el skill builtin `swarm` antes del primer `swarm add`, definir `title` y agregar `monitor` si `swarm_monitor` está disponible.
    - Sin `model` (heredan) y sin `workspace` (inherit).
    - `applier` ≠ `verificador`; `gate-<ronda>` siempre es un worker nuevo por ronda; el `applier` dueño remedia su propio lane.
-4. **Compatibilidad con Plan-Execute (Plan Mode):** si la sesión inicia en turno de planificación (solo lectura), el orquestador ejecuta únicamente la Fase 0 *read-only* y entrega en `exit_plan_mode` el plan de orquestación; en el turno de ejecución mantiene estrictamente su rol de coordinador puro.
-5. **Fallback secuencial:** si `swarm` no está disponible o `swarm add` falla, ejecutar las mismas fases vía `define_subagent` / `invoke_subagent` (1 lane por vez, gatekeeper nuevo por ronda) y reportar `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
+4. **Ingeniería de briefs (`/auto-prompt-engineering`):** redactar y auditar (*Self-Refine*) cada `brief` de `swarm add` y cada `Prompt` en `SEQUENTIAL_FALLBACK` siguiendo `/auto-prompt-engineering` (puerta cerrada sin contexto implícito, delimitadores XML, primacía/recencia, `<scope>` explícito, encuadre positivo con motivación y sin CoT forzado), usando la plantilla de [references/swarm-protocol.md](./references/swarm-protocol.md#8-plantilla-base-xml-de-brief-para-workers-auto-prompt-engineering) y los contratos XML de [references/subagent-prompts.md](./references/subagent-prompts.md).
+5. **Compatibilidad con Plan-Execute (Plan Mode):** si la sesión inicia en turno de planificación (solo lectura), el orquestador ejecuta únicamente la Fase 0 *read-only* y entrega en `exit_plan_mode` el plan de orquestación; en el turno de ejecución mantiene estrictamente su rol de coordinador puro.
+6. **Fallback secuencial:** si `swarm` no está disponible o `swarm add` falla, ejecutar las mismas fases vía `define_subagent` / `invoke_subagent` (1 lane por vez, gatekeeper nuevo por ronda) y reportar `EXECUTION_MODE: SEQUENTIAL_FALLBACK`.
 
 ## 4. Flujo de Fases
 
