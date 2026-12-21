@@ -9,9 +9,6 @@
 
 ## Active Increment
 
-1. **`ui-paridad-acceso-login`** *(Depende de: `ui-stitch-paridad-visual-y-navegacion` — completado)*:
-   - Carpeta Stitch `acceso_al_sistema_login` · Ruta `/login` · Puerto `3101` · Índice [`V6-01`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-01)
-   - Alcance: herramienta compartida `scripts/visual/` (incluye `comparar-agy.ps1`) + fix global `.btn`/pills + paridad HTML con `code.html` + auditoría visual forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3101` al cerrar apply).
 2. **`ui-paridad-consola-gerencial`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `consola_gerencial_admin` · Ruta `/admin/panel` · Puerto `3102` · Índice [`V6-02`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-02)
    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3102` al cerrar apply).
@@ -139,3 +136,5 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] ui-stitch-admin-operacion (archived 2026-12-20)
 - [x] ui-stitch-admin-config-y-verificacion (archived 2026-12-20)
 - [x] ui-stitch-paridad-visual-y-navegacion (archived 2026-12-21)
+- [x] ui-paridad-acceso-login (archived 2026-12-20)
+- [x] ui-paridad-acceso-login (archived 2026-12-21)

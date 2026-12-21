@@ -185,6 +185,27 @@ npx unchained lint specs-workspace/specs --corpus
 npx unchained doctor
 ```
 
+### Verificación Visual y Paridad HTML (`scripts/visual/`)
+
+Las herramientas compartidas para comparar la UI viva contra las referencias Stitch (`1920x1080`, Plano Nocturno) se ejecutan sobre copias aisladas en `data/visual/<spec-id>/` sin modificar `data/erp-mini.db`:
+
+```powershell
+# 1. Compilar CSS Ledger offline (sin CDNs)
+npm run build:css
+
+# 2. Preparar snapshot aislado, binario local y servidor en puerto dedicado
+powershell -ExecutionPolicy Bypass -File scripts/visual/preparar-entorno.ps1 -SpecId ui-paridad-acceso-login -Puerto 3101
+
+# 3. Capturar pantalla viva (usar --anon para /login)
+node scripts/visual/capture-ui.mjs --base http://127.0.0.1:3101 --ruta /login --out specs-workspace/changes/ui-paridad-acceso-login/evidencia/actual-1920x1080.png --anon
+
+# 4. Medir paridad HTML (excluye ligaduras .material-symbols-outlined)
+node scripts/visual/paridad-html.mjs --ref stitch_professional_erp_frontend_interface/acceso_al_sistema_login/code.html --url http://127.0.0.1:3101/login --anon --out specs-workspace/changes/ui-paridad-acceso-login/evidencia/paridad-html.json
+
+# 5. Ejecutar auditoría visual forense con agy CLI (requiere `agy login`)
+powershell -ExecutionPolicy Bypass -File scripts/visual/comparar-agy.ps1 -Carpeta acceso_al_sistema_login
+```
+
 ---
 
 ## Estructura del Repositorio
