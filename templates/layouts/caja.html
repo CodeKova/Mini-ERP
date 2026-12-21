@@ -17,7 +17,7 @@
 <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased">
   <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
   <div id="app-shell" class="app-shell" data-collapsed="false">
-    <aside class="sidebar shell-sidebar border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low" aria-label="Navegación principal">
+    <aside class="sidebar shell-sidebar border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low" style="width:220px;" aria-label="Navegación principal">
       <div class="sb-header shell-brand">
         <div class="sb-brand-block">
           <div class="sb-brand-id">
@@ -60,6 +60,17 @@
             <span class="sb-text">Devoluciones</span> <kbd class="sb-text">Alt+5</kbd>
           </a>
         </nav>
+        {% if (rol | default("") | lower) == "admin" %}
+        <div class="sb-section-label mt-4">
+          <span>Administración</span>
+        </div>
+        <nav class="shell-nav sb-nav-list" aria-label="Retorno a consola administrativa">
+          <a href="/admin/panel" class="shell-nav-link text-light-secondary dark:text-dark-secondary font-semibold">
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+            <span class="sb-text">← Volver a Consola Admin</span>
+          </a>
+        </nav>
+        {% endif %}
       </div>
 
       <form class="shell-logout-form" method="post" action="/logout" hx-post="/logout">
@@ -69,9 +80,9 @@
 
     <div class="main-col">
       <header class="topbar">
-        <div class="topbar-inner">
+        <div class="topbar-inner h-12">
           <div class="topbar-group">
-            <span class="font-mono text-mono-sm font-semibold">{{ rol | upper }} / {{ active_nav | default("caja") | upper }}</span>
+            <span class="ledger-badge-info font-mono text-mono-sm font-semibold tabular-nums">{{ rol | upper }} / {{ active_nav | default("caja") | upper }}</span>
             <div hx-get="/caja/turno-badge" hx-trigger="load" hx-swap="outerHTML">
               {% include "partials/topbar_turno.html" %}
             </div>

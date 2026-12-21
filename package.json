@@ -1,0 +1,12 @@
+{
+  "name": "erp-mini-css",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Compilación offline-first de Tailwind CSS v3 para Mini-ERP Ledger (sin CDNs externos)",
+  "scripts": {
+    "build:css": "tailwindcss -i assets/stitch.input.css -o static/stitch.css"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}

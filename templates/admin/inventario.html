@@ -1,41 +1,41 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Inventario y Stock — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="inventario-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="inventario-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="inventario-title" class="panel-title">Inventario y Stock</h1>
-        <p class="text-muted">Control de existencias en mili-unidades con ajustes manuales auditados.</p>
+        <h1 id="inventario-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Inventario y Stock</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Control de existencias en mili-unidades con ajustes manuales auditados.</p>
       </div>
-      <div class="actions-row">
-        <button type="button" id="btn-nuevo-ajuste-stock" class="btn btn-primary btn--sm">
+      <div class="flex items-center gap-2">
+        <button type="button" id="btn-nuevo-ajuste-stock" class="btn btn--cobalt btn--sm">
           Ajuste manual
         </button>
       </div>
     </header>
 
-    <div class="panel-body">
+    <search>
       <form id="inventario-filtro-form"
             method="get"
             action="/admin/inventario"
             hx-get="/admin/inventario"
             hx-target="#inventario-contenido"
             hx-swap="innerHTML"
-            class="form-grid">
+            class="grid grid-cols-1 md:grid-cols-4 gap-3 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4">
         <div class="field">
-          <label for="inventario-q">Buscar producto</label>
+          <label for="inventario-q" class="text-label-md">Buscar producto</label>
           <input id="inventario-q"
                  name="q"
                  type="search"
-                 class="ctrl"
+                 class="ctrl w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-1.5"
                  value="{{ vista.filtro_q }}"
                  placeholder="Ej: Caño Ñandú Eléctrico Ávila"
                  autocomplete="off">
         </div>
         <div class="field">
-          <label for="inventario-categoria">Categoría</label>
-          <select id="inventario-categoria" name="categoria_id" class="ctrl">
+          <label for="inventario-categoria" class="text-label-md">Categoría</label>
+          <select id="inventario-categoria" name="categoria_id" class="ctrl w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-1.5">
             <option value="">Todas las categorías</option>
             {% for cat in vista.categorias %}
               <option value="{{ cat.id }}"{% if vista.filtro_categoria_id == cat.id %} selected{% endif %}>{{ cat.nombre }}</option>
@@ -43,8 +43,8 @@
           </select>
         </div>
         <div class="field">
-          <label for="inventario-estado">Estado de stock</label>
-          <select id="inventario-estado" name="estado" class="ctrl">
+          <label for="inventario-estado" class="text-label-md">Estado de stock</label>
+          <select id="inventario-estado" name="estado" class="ctrl w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-1.5">
             <option value="todos"{% if vista.filtro_estado == "todos" %} selected{% endif %}>Todos</option>
             <option value="negativo"{% if vista.filtro_estado == "negativo" %} selected{% endif %}>Negativo</option>
             <option value="critico"{% if vista.filtro_estado == "critico" %} selected{% endif %}>Crítico</option>
@@ -52,21 +52,21 @@
             <option value="inactivo"{% if vista.filtro_estado == "inactivo" %} selected{% endif %}>Inactivo</option>
           </select>
         </div>
-        <div class="actions-row" style="align-self:end;">
-          <button type="submit" class="btn btn-secondary">Filtrar</button>
+        <div class="flex items-end">
+          <button type="submit" class="btn btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high w-full justify-center">Filtrar</button>
         </div>
       </form>
-    </div>
+    </search>
 
     <div id="inventario-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div id="inventario-contenido" aria-live="polite">
+    <div id="inventario-contenido" class="space-y-4" aria-live="polite">
       {% include "admin/_inventario_tabla.html" %}
     </div>
   </section>
 </div>
 
-<dialog id="dlg-ajuste-stock" class="modal modal-dialog" aria-labelledby="dlg-ajuste-stock-title">
+<dialog id="dlg-ajuste-stock" class="modal modal-dialog rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface" aria-labelledby="dlg-ajuste-stock-title">
   <form id="ajuste-stock-form"
         method="post"
         action="/admin/inventario/ajustar"
@@ -76,7 +76,7 @@
         hx-disabled-elt="find button[type='submit']"
         class="form-stack">
     <header class="modal-head">
-      <h2 id="dlg-ajuste-stock-title" class="panel-title">Ajuste manual auditado</h2>
+      <h2 id="dlg-ajuste-stock-title" class="font-title text-title-md">Ajuste manual auditado</h2>
     </header>
     <div class="form-grid">
       <div class="field">
@@ -93,7 +93,7 @@
                name="cantidad_mili"
                type="number"
                step="1"
-               class="ctrl num font-mono"
+               class="ctrl num font-mono tabular-nums"
                placeholder="Ej: -2000 o 1000"
                required
                autofocus>
@@ -111,8 +111,8 @@
                 required></textarea>
     </div>
     <footer class="modal-actions">
-      <button type="button" class="btn btn-secondary" data-modal-close="dlg-ajuste-stock">Cancelar</button>
-      <button type="submit" class="btn btn-primary">Confirmar ajuste</button>
+      <button type="button" class="btn btn--ghost" data-modal-close="dlg-ajuste-stock">Cancelar</button>
+      <button type="submit" class="btn btn--cobalt">Confirmar ajuste</button>
     </footer>
   </form>
 </dialog>

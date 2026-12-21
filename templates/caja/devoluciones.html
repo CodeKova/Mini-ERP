@@ -1,17 +1,17 @@
 {% extends "layouts/caja.html" %}
-{% block title %}Devoluciones y Cambios — erp-mini{% endblock %}
+{% block title %}Devoluciones y Cambios — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel">
-    <header class="page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5">
+    <header class="page-header flex flex-wrap items-start justify-between gap-4 border-b border-light-outline-variant dark:border-dark-outline-variant pb-4">
       <div>
-        <h1>Devoluciones y Cambios</h1>
-        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Devoluciones y Cambios</h1>
+        <p class="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Operador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
       </div>
     </header>
 
-    <search id="dev-busqueda-tickets" class="card no-print">
-      <h2>Buscar ticket de venta</h2>
+    <search id="dev-busqueda-tickets" class="block no-print rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Buscar ticket de venta</h2>
       <div class="field">
         <label for="dev-ticket-search-input">Buscar por número de ticket, nombre o documento de cliente</label>
         <input
@@ -25,12 +25,12 @@
           hx-target="#dev-tickets-resultados"
         >
       </div>
-      <div id="dev-tickets-resultados" aria-live="polite"></div>
+      <div id="dev-tickets-resultados" class="tabular-nums" aria-live="polite"></div>
     </search>
 
-    <div class="card">
-      <div class="card-header-actions">
-        <h2>Registrar Devolución</h2>
+    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-4">
+      <div class="card-header-actions flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Registrar Devolución</h2>
         <div class="kbd-legend" aria-label="Atajos de teclado">
           <span><kbd>F2</kbd> Venta / Boleta</span>
           <span><kbd>F4</kbd> Confirmar Devolución</span>
@@ -41,58 +41,60 @@
         </div>
       </div>
 
-      <form id="devolucion-form" class="form-grid">
-        <div class="field">
-          <label for="dev-destino">Modalidad de Devolución</label>
-          <select id="dev-destino" name="destino_monetario" required>
-            <option value="EFECTIVO_CAJA">EFECTIVO_CAJA — Reintegro en efectivo</option>
-            <option value="REDUCCION_CC">REDUCCION_CC — Reducción de Boleta de Cuenta Corriente</option>
-            <option value="CAMBIO">CAMBIO — Cambio por otro artículo</option>
-          </select>
+      <form id="devolucion-form" class="form-grid space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="field">
+            <label for="dev-destino">Modalidad de Devolución</label>
+            <select id="dev-destino" name="destino_monetario" required>
+              <option value="EFECTIVO_CAJA">EFECTIVO_CAJA — Reintegro en efectivo</option>
+              <option value="REDUCCION_CC">REDUCCION_CC — Reducción de Boleta de Cuenta Corriente</option>
+              <option value="CAMBIO">CAMBIO — Cambio por otro artículo</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="dev-venta-id">Venta ID</label>
+            <input id="dev-venta-id" class="num font-mono tabular-nums" type="number" name="venta_id" min="1" data-shortcut-f2 placeholder="Ej: 101">
+          </div>
+
+          <div id="dev-boleta-group" class="field" hidden>
+            <label for="dev-boleta-id">Boleta de Cuenta Corriente ID</label>
+            <input id="dev-boleta-id" class="num font-mono tabular-nums" type="number" name="boleta_id" min="1" placeholder="Requerido para REDUCCION_CC">
+          </div>
+
+          <div class="field">
+            <label for="dev-motivo">Motivo</label>
+            <input id="dev-motivo" type="text" name="motivo" required placeholder="Ej: Producto fallado / Cambio de medida">
+          </div>
+
+          <div class="field">
+            <label for="dev-supervisor-username">Usuario Supervisor (si requiere autorización)</label>
+            <input id="dev-supervisor-username" type="text" name="supervisor_username" autocomplete="off" placeholder="Opcional">
+          </div>
+
+          <div class="field">
+            <label for="dev-supervisor-pin">PIN Supervisor</label>
+            <input id="dev-supervisor-pin" type="password" name="supervisor_pin" autocomplete="off" placeholder="Opcional">
+          </div>
         </div>
 
-        <div class="field">
-          <label for="dev-venta-id">Venta ID</label>
-          <input id="dev-venta-id" class="num" type="number" name="venta_id" min="1" data-shortcut-f2 placeholder="Ej: 101">
-        </div>
-
-        <div id="dev-boleta-group" class="field" hidden>
-          <label for="dev-boleta-id">Boleta de Cuenta Corriente ID</label>
-          <input id="dev-boleta-id" class="num" type="number" name="boleta_id" min="1" placeholder="Requerido para REDUCCION_CC">
-        </div>
-
-        <div class="field">
-          <label for="dev-motivo">Motivo</label>
-          <input id="dev-motivo" type="text" name="motivo" required placeholder="Ej: Producto fallado / Cambio de medida">
-        </div>
-
-        <div class="field">
-          <label for="dev-supervisor-username">Usuario Supervisor (si requiere autorización)</label>
-          <input id="dev-supervisor-username" type="text" name="supervisor_username" autocomplete="off" placeholder="Opcional">
-        </div>
-
-        <div class="field">
-          <label for="dev-supervisor-pin">PIN Supervisor</label>
-          <input id="dev-supervisor-pin" type="password" name="supervisor_pin" autocomplete="off" placeholder="Opcional">
-        </div>
-
-        <h3>Ítems a devolver</h3>
-        <div id="dev-items-list">
-          <div class="dev-item-row actions-row">
-            <label>Producto ID <input class="num" type="number" min="1" name="dev_producto_id" required></label>
-            <label>Cantidad <input class="num" type="text" inputmode="decimal" name="dev_cantidad" value="1,000" required></label>
+        <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Ítems a devolver</h3>
+        <div id="dev-items-list" class="space-y-2 tabular-nums">
+          <div class="dev-item-row actions-row flex flex-wrap gap-3">
+            <label>Producto ID <input class="num font-mono tabular-nums" type="number" min="1" name="dev_producto_id" required></label>
+            <label>Cantidad <input class="num font-mono tabular-nums" type="text" inputmode="decimal" name="dev_cantidad" value="1,000" required></label>
           </div>
         </div>
         <div class="actions-row">
           <button type="button" id="dev-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (<kbd>F8</kbd>)</button>
         </div>
 
-        <div id="dev-cambio-group" hidden>
-          <h3>Ítems de reemplazo (CAMBIO)</h3>
-          <div id="dev-cambio-items-list">
-            <div class="dev-cambio-row actions-row">
-              <label>Producto reemplazo ID <input class="num" type="number" min="1" name="cambio_producto_id"></label>
-              <label>Cantidad <input class="num" type="text" inputmode="decimal" name="cambio_cantidad" value="1,000"></label>
+        <div id="dev-cambio-group" class="space-y-2 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3" hidden>
+          <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Ítems de reemplazo (CAMBIO)</h3>
+          <div id="dev-cambio-items-list" class="space-y-2 tabular-nums">
+            <div class="dev-cambio-row actions-row flex flex-wrap gap-3">
+              <label>Producto reemplazo ID <input class="num font-mono tabular-nums" type="number" min="1" name="cambio_producto_id"></label>
+              <label>Cantidad <input class="num font-mono tabular-nums" type="text" inputmode="decimal" name="cambio_cantidad" value="1,000"></label>
             </div>
           </div>
           <div class="actions-row">
@@ -100,7 +102,7 @@
           </div>
         </div>
 
-        <div class="actions-row">
+        <div class="actions-row pt-2">
           <button type="button" id="dev-open-confirm" class="btn btn-primary" data-shortcut-f4 data-modal-open="modal-confirmar-devolucion">Registrar Devolución (<kbd>F4</kbd>)</button>
         </div>
       </form>

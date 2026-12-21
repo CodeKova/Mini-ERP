@@ -1,12 +1,12 @@
 {% extends "layouts/caja.html" %}
-{% block title %}Clientes — erp-mini{% endblock %}
+{% block title %}Clientes — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel">
-    <header class="page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5">
+    <header class="page-header flex flex-wrap items-start justify-between gap-4 border-b border-light-outline-variant dark:border-dark-outline-variant pb-4">
       <div>
-        <h1>Clientes de Cuenta Corriente</h1>
-        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Clientes de Cuenta Corriente</h1>
+        <p class="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Operador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
       </div>
       <div class="kbd-legend" aria-label="Atajos de teclado">
         <span><kbd>Alt+1..5</kbd> Módulos</span>
@@ -14,15 +14,15 @@
         <span><kbd>T</kbd> Tema</span>
       </div>
     </header>
-    <section id="clientes-lista" class="card">
-      <div class="table-wrap" role="region" tabindex="0" aria-label="Clientes de Cuenta Corriente">
-        <table class="data-table data-table--compact">
+    <section id="clientes-lista" class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4">
+      <div class="table-wrap overflow-x-auto rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest" role="region" tabindex="0" aria-label="Clientes de Cuenta Corriente">
+        <table class="data-table data-table--compact w-full tabular-nums">
           <caption class="sr-only">Listado operativo de clientes habilitados en Cuenta Corriente</caption>
           <thead>
             <tr>
               <th scope="col" class="num">ID</th>
               <th scope="col">Nombre</th>
-              <th scope="col" class="mono">Documento</th>
+              <th scope="col" class="font-mono">Documento</th>
               <th scope="col" class="num">Límite</th>
               <th scope="col" class="num">Deuda abierta</th>
               <th scope="col">Crédito</th>
@@ -32,11 +32,11 @@
           <tbody>
             {% for c in clientes %}
             <tr>
-              <th scope="row" class="num tabular-nums">{{ c.id }}</th>
-              <td>{{ c.nombre }}</td>
-              <td class="mono">{{ c.documento }}</td>
-              <td class="num tabular-nums">{{ c.limite_credito_centavos | ars }}</td>
-              <td class="num tabular-nums">{{ c.deuda_abierta_centavos | ars }}</td>
+              <th scope="row" class="num font-mono tabular-nums">{{ c.id }}</th>
+              <td class="font-semibold">{{ c.nombre }}</td>
+              <td class="font-mono tabular-nums">{{ c.documento }}</td>
+              <td class="num font-mono tabular-nums">{{ c.limite_credito_centavos | ars }}</td>
+              <td class="num font-mono tabular-nums">{{ c.deuda_abierta_centavos | ars }}</td>
               <td>
                 {% if c.limite_credito_centavos > 0 and c.deuda_abierta_centavos >= c.limite_credito_centavos %}
                   <span class="badge badge-danger">Tope</span>

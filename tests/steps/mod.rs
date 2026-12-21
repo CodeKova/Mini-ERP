@@ -20,6 +20,7 @@ pub mod pedidos_steps;
 pub mod pos_mostrador_steps;
 pub mod remarcador_csv_steps;
 pub mod sqlite_steps;
+pub mod ui_stitch_paridad_steps;
 pub mod ux_reactividad_steps;
 pub mod ventas_steps;
 pub mod web_ui_steps;

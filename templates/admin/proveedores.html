@@ -1,37 +1,39 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Proveedores — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="proveedores-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="proveedores-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="proveedores-title" class="panel-title">Proveedores y Pagos</h1>
-        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+        <h1 id="proveedores-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Proveedores y Pagos</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Administrador: <strong>{{ username }}</strong> (<span class="ledger-badge-info font-mono">{{ rol }}</span>)</p>
       </div>
-      <div class="page-actions">
-        <button type="button" id="btn-nuevo-proveedor" class="btn btn-primary">
+      <div>
+        <button type="button" id="btn-nuevo-proveedor" class="btn btn--cobalt">
           Nuevo proveedor
         </button>
       </div>
     </header>
 
-    <div class="panel-body">
-      <div class="toolbar">
-        <h2 id="tabla-proveedores-title">Nómina de Proveedores</h2>
-        <form id="proveedores-filtro-form" method="get" action="/admin/proveedores" class="form-inline">
-          <label for="proveedores-buscar-q" class="sr-only">Buscar proveedor</label>
-          <input
-            id="proveedores-buscar-q"
-            name="q"
-            type="search"
-            class="ctrl"
-            placeholder="Buscar razón social, CUIT o contacto..."
-            value="{% if filtro_q %}{{ filtro_q }}{% endif %}">
-          <button type="submit" class="btn btn-secondary">Buscar</button>
-        </form>
+    <div class="space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h2 id="tabla-proveedores-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nómina de Proveedores</h2>
+        <search>
+          <form id="proveedores-filtro-form" method="get" action="/admin/proveedores" class="flex items-center gap-2">
+            <label for="proveedores-buscar-q" class="sr-only">Buscar proveedor</label>
+            <input
+              id="proveedores-buscar-q"
+              name="q"
+              type="search"
+              class="ctrl rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-1.5"
+              placeholder="Buscar razón social, CUIT o contacto..."
+              value="{% if filtro_q %}{{ filtro_q }}{% endif %}">
+            <button type="submit" class="btn btn--sm btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Buscar</button>
+          </form>
+        </search>
       </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-proveedores-title">
-        <table class="tech-table data-table data-table--compact">
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-proveedores-title">
+        <table class="tech-table ledger-table tabular-nums">
           <thead>
             <tr>
               <th scope="col" class="num">ID</th>
@@ -147,10 +149,10 @@
   </section>
 </div>
 
-<dialog id="dlg-proveedor" class="modal-dialog" aria-labelledby="dlg-proveedor-title">
+<dialog id="dlg-proveedor" class="modal-dialog rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface" aria-labelledby="dlg-proveedor-title">
   <form id="dlg-proveedor-form" class="form-stack">
     <header class="modal-head">
-      <h1 id="dlg-proveedor-title" class="panel-title">Nuevo proveedor</h1>
+      <h2 id="dlg-proveedor-title" class="font-title text-title-md">Nuevo proveedor</h2>
     </header>
     <input type="hidden" id="prov-id" value="">
     <div class="form-grid">

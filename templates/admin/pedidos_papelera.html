@@ -1,16 +1,16 @@
-{% extends "base.html" %}
-{% block title %}Papelera de Pedidos POS — erp-mini{% endblock %}
+{% extends "layouts/admin.html" %}
+{% block title %}Papelera de Pedidos POS — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="papelera-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="papelera-title">
+    <header class="flex flex-wrap items-start justify-between gap-4 border-b border-light-outline-variant dark:border-dark-outline-variant pb-4">
       <div>
-        <h1 id="papelera-title" class="panel-title">Papelera de Pedidos POS</h1>
-        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>) — Revisión, auditoría y restauración sin alterar stock.</p>
+        <h1 id="papelera-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Papelera de Pedidos POS</h1>
+        <p class="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>) — Revisión, auditoría y restauración sin alterar stock.</p>
       </div>
     </header>
 
-    <div class="panel-body">
+    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4">
       <search>
         <form method="get"
               action="/admin/pedidos-papelera"
@@ -18,7 +18,7 @@
               hx-trigger="input changed delay:250ms from:#papelera-filtro-q, change from:#papelera-filtro-estado, submit"
               hx-target="#papelera-tbody"
               hx-swap="innerHTML"
-              class="form-grid">
+              class="form-grid grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div class="field">
             <label for="papelera-filtro-estado">Estado de revisión</label>
             <select id="papelera-filtro-estado" name="estado">
@@ -44,27 +44,25 @@
 
     <div id="papelera-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div class="panel-body">
-      <div id="papelera-tabla" class="table-wrap" tabindex="0" role="region" aria-labelledby="papelera-table-caption">
-        <table class="tech-table data-table data-table--compact">
-          <caption id="papelera-table-caption" class="sr-only">Listado de Pedidos POS enviados a papelera para revisión administrativa</caption>
-          <thead>
-            <tr>
-              <th scope="col" class="num">Pedido</th>
-              <th scope="col">Estado previo</th>
-              <th scope="col">Motivo</th>
-              <th scope="col">Enviado por</th>
-              <th scope="col" class="num">Total</th>
-              <th scope="col">Revisión</th>
-              <th scope="col">Nota ADMIN</th>
-              <th scope="col">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="papelera-tbody">
-            {% include "admin/_pedidos_papelera_tabla.html" %}
-          </tbody>
-        </table>
-      </div>
+    <div id="papelera-tabla" class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="papelera-table-caption">
+      <table class="tech-table data-table data-table--compact w-full">
+        <caption id="papelera-table-caption" class="sr-only">Listado de Pedidos POS enviados a papelera para revisión administrativa</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="num">Pedido</th>
+            <th scope="col">Estado previo</th>
+            <th scope="col">Motivo</th>
+            <th scope="col">Enviado por</th>
+            <th scope="col" class="num">Total</th>
+            <th scope="col">Revisión</th>
+            <th scope="col">Nota ADMIN</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="papelera-tbody">
+          {% include "admin/_pedidos_papelera_tabla.html" %}
+        </tbody>
+      </table>
     </div>
   </section>
 </div>
@@ -75,7 +73,7 @@
       <h2 id="dlg-papelera-title">Gestionar pedido en papelera</h2>
     </div>
     <div class="modal-body dlg-body form-grid">
-      <p id="dlg-papelera-desc" class="text-muted"></p>
+      <p id="dlg-papelera-desc" class="text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
       <div class="field">
         <label for="dlg-papelera-nota">Nota de revisión (opcional)</label>
         <input id="dlg-papelera-nota" type="text" name="nota_revision" maxlength="240" placeholder="Ej: Verificado con encargado">

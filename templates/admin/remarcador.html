@@ -1,85 +1,87 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Remarcador Masivo — erp-mini{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="remarcador-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="remarcador-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="remarcador-title" class="panel-title">Remarcador Masivo Porcentual</h1>
-        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+        <h1 id="remarcador-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Remarcador Masivo Porcentual</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Administrador: <strong>{{ username }}</strong> (<span class="ledger-badge-info font-mono">{{ rol }}</span>)</p>
       </div>
-      <div class="kbd-legend" aria-label="Atajos de teclado">
+      <div class="kbd-legend font-mono text-mono-sm" aria-label="Atajos de teclado">
         <span><kbd>F2</kbd> Porcentaje</span>
         <span><kbd>F9</kbd> Previsualizar</span>
         <span><kbd>Esc</kbd> Cerrar diálogo</span>
       </div>
     </header>
 
-    <div class="panel-body">
-      <h2>Vista Previa de Remarcación</h2>
-      <form hx-post="/admin/remarcador/preview" hx-target="#remarcador-preview-resultado" hx-disabled-elt="find button[type='submit']" class="form-grid">
-        <div class="field">
-          <label for="rem-pct">Porcentaje (%) — de -50,00 % a 300,00 %</label>
-          <input id="rem-pct" class="ctrl num" type="text" inputmode="decimal" name="porcentaje_pct" value="10,00" data-shortcut-f2 required>
+    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Vista Previa de Remarcación</h2>
+      <form hx-post="/admin/remarcador/preview" hx-target="#remarcador-preview-resultado" hx-disabled-elt="find button[type='submit']" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="field md:col-span-3">
+          <label for="rem-pct">Porcentaje (%) — -50,00 % a 300,00 %</label>
+          <input id="rem-pct" class="ctrl w-full font-mono tabular-nums text-right" type="text" inputmode="decimal" name="porcentaje_pct" value="10,00" data-shortcut-f2 required>
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="rem-rubro">Rubro</label>
-          <select id="rem-rubro" name="rubro_id" class="ctrl">
+          <select id="rem-rubro" name="rubro_id" class="ctrl w-full">
             <option value="">Todos</option>
             {% for r in rubros %}
             <option value="{{ r.id }}">{{ r.nombre }}</option>
             {% endfor %}
           </select>
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="rem-marca">Marca</label>
-          <select id="rem-marca" name="marca_id" class="ctrl">
+          <select id="rem-marca" name="marca_id" class="ctrl w-full">
             <option value="">Todas</option>
             {% for m in marcas %}
             <option value="{{ m.id }}">{{ m.nombre }}</option>
             {% endfor %}
           </select>
         </div>
-        <div class="field">
+        <div class="field md:col-span-3">
           <label for="rem-prov">Proveedor</label>
-          <select id="rem-prov" name="proveedor_id" class="ctrl">
+          <select id="rem-prov" name="proveedor_id" class="ctrl w-full">
             <option value="">Todos</option>
             {% for p in proveedores %}
             <option value="{{ p.id }}">{{ p.razon_social }}</option>
             {% endfor %}
           </select>
         </div>
-        <button type="submit" class="btn btn-secondary btn-touch" data-shortcut-f9>Previsualizar</button>
+        <div class="md:col-span-2">
+          <button type="submit" class="btn btn--cobalt w-full justify-center" data-shortcut-f9>Previsualizar</button>
+        </div>
       </form>
     </div>
 
-    <div id="remarcador-preview-resultado" class="panel-body" aria-live="polite">
-      <div class="empty-state">Ingresá un porcentaje y presioná Previsualizar para ver los precios resultantes.</div>
+    <div id="remarcador-preview-resultado" class="space-y-2" aria-live="polite">
+      <div class="rounded-lg border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-4 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ingresá un porcentaje y presioná Previsualizar para ver los precios resultantes.</div>
     </div>
 
-    <div class="panel-body">
-      <h2 id="tabla-remarcador-historial-title">Historial Reciente</h2>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-remarcador-historial-title">
-        <table class="tech-table data-table data-table--compact">
+    <div class="space-y-2">
+      <h2 id="tabla-remarcador-historial-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Historial Reciente</h2>
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-remarcador-historial-title">
+        <table class="tech-table ledger-table tabular-nums">
           <thead>
             <tr>
-              <th scope="col" class="num">ID</th>
-              <th scope="col" class="num">Porcentaje</th>
+              <th scope="col" class="text-right">ID</th>
+              <th scope="col" class="text-right num">Porcentaje</th>
               <th scope="col">Motivo</th>
-              <th scope="col" class="num">Productos</th>
+              <th scope="col" class="text-right">Productos</th>
             </tr>
           </thead>
           <tbody>
             {% for h in historial %}
             <tr>
-              <td class="num">#{{ h.id }}</td>
-              <td class="num">{{ h.porcentaje_bp | pct_bp }}</td>
+              <td class="text-right font-mono tabular-nums">#{{ h.id }}</td>
+              <td class="text-right font-mono tabular-nums">{{ h.porcentaje_bp | pct_bp }}</td>
               <td>{{ h.motivo }}</td>
-              <td class="num">{{ h.cantidad_productos }}</td>
+              <td class="text-right font-mono tabular-nums">{{ h.cantidad_productos }}</td>
             </tr>
             {% else %}
             <tr>
-              <td colspan="4" class="empty-state">Sin remarcaciones registradas.</td>
+              <td colspan="4" class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Sin remarcaciones registradas.</td>
             </tr>
             {% endfor %}
           </tbody>

@@ -2,14 +2,14 @@
 {% from "components/macros.html" import badge %}
 {% block title %}Compras y Precios — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="compras-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="compras-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="compras-title" class="panel-title">Compras, Precios y Anulación</h1>
-        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+        <h1 id="compras-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Compras, Precios y Anulación</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Administrador: <strong>{{ username }}</strong> (<span class="ledger-badge-info font-mono">{{ rol }}</span>)</p>
       </div>
-      <div class="kbd-legend" aria-label="Atajos de teclado">
+      <div class="kbd-legend font-mono text-mono-sm" aria-label="Atajos de teclado">
         <span><kbd>F2</kbd> Comprobante</span>
         <span><kbd>F8</kbd> Agregar Ítem</span>
         <span><kbd>F9</kbd> Confirmar Factura</span>
@@ -17,85 +17,87 @@
       </div>
     </header>
 
-    <div class="panel-body">
-      <h2>Nueva Factura de Compra</h2>
-      <form id="compra-factura-form" class="form-grid">
-        <div class="field">
+    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-4">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Nueva Factura de Compra</h2>
+      <form id="compra-factura-form" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="field md:col-span-4">
           <label for="compra-proveedor">Proveedor</label>
-          <select name="proveedor_id" id="compra-proveedor" class="ctrl" required>
+          <select name="proveedor_id" id="compra-proveedor" class="ctrl w-full" required>
             {% for p in proveedores %}
             <option value="{{ p.id }}">{{ p.razon_social }}</option>
             {% endfor %}
           </select>
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="compra-tipo">Tipo</label>
-          <select name="tipo_comp" id="compra-tipo" class="ctrl">
+          <select name="tipo_comp" id="compra-tipo" class="ctrl w-full">
             <option value="A">A</option>
             <option value="B">B</option>
             <option value="C">C</option>
             <option value="REMITO">REMITO</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="compra-nro">Número</label>
-          <input class="ctrl mono" type="text" name="nro_comp" id="compra-nro" data-shortcut-f2 required>
+          <input class="ctrl w-full font-mono tabular-nums" type="text" name="nro_comp" id="compra-nro" data-shortcut-f2 required>
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="compra-ganancia">Ganancia Encabezado (%)</label>
-          <input class="ctrl num" type="text" inputmode="decimal" name="ganancia_encabezado_pct" id="compra-ganancia" value="30,00" placeholder="Ej: 30,00">
+          <input class="ctrl w-full font-mono tabular-nums text-right" type="text" inputmode="decimal" name="ganancia_encabezado_pct" id="compra-ganancia" value="30,00" placeholder="Ej: 30,00">
         </div>
-        <div class="field">
+        <div class="field md:col-span-2">
           <label for="compra-percepciones">Percepciones ($)</label>
-          <input class="ctrl num" type="text" inputmode="decimal" name="percepciones_pesos" id="compra-percepciones" value="0,00" placeholder="Ej: 0,00">
+          <input class="ctrl w-full font-mono tabular-nums text-right" type="text" inputmode="decimal" name="percepciones_pesos" id="compra-percepciones" value="0,00" placeholder="Ej: 0,00">
         </div>
 
-        <h3 class="panel-subtitle">Ítems (Bultos enteros)</h3>
-        <div id="compra-items-grid"></div>
-        <div class="actions-row">
-          <button type="button" id="compra-add-item" class="btn btn-secondary" data-shortcut-f8>Agregar Ítem (F8)</button>
-          <button type="submit" id="compra-submit-btn" class="btn btn-primary" data-shortcut-f9>Confirmar Factura de Compra (F9)</button>
+        <div class="md:col-span-12 space-y-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+          <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Ítems (Bultos enteros)</h3>
+          <div id="compra-items-grid"></div>
+          <div class="flex flex-wrap items-center gap-2 pt-2">
+            <button type="button" id="compra-add-item" class="btn btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high" data-shortcut-f8>Agregar Ítem (F8)</button>
+            <button type="submit" id="compra-submit-btn" class="btn btn--cobalt" data-shortcut-f9>Confirmar Factura de Compra (F9)</button>
+          </div>
         </div>
       </form>
     </div>
 
     <div id="compra-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div class="panel-body">
-      <h2 id="tabla-compras-title">Últimas Facturas de Compra</h2>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-compras-title">
-        <table class="tech-table data-table data-table--compact">
+    <div class="space-y-2">
+      <h2 id="tabla-compras-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Últimas Facturas de Compra</h2>
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-compras-title">
+        <table class="data-table data-table--compact tech-table ledger-table tabular-nums">
           <thead>
             <tr>
-              <th scope="col" class="num">ID</th>
+              <th scope="col" class="text-right">ID</th>
               <th scope="col">Proveedor</th>
               <th scope="col">Comprobante</th>
-              <th scope="col" class="num">Total</th>
-              <th scope="col" class="num">Saldo</th>
+              <th scope="col" class="text-right num">Total</th>
+              <th scope="col" class="text-right num">Saldo</th>
               <th scope="col">Estado</th>
             </tr>
           </thead>
           <tbody>
             {% for f in facturas %}
             <tr>
-              <td class="num">#{{ f.id }}</td>
-              <th scope="row">{{ f.proveedor_razon_social }}</th>
-              <td class="mono">{{ f.tipo_comp }} {{ f.nro_comp }}</td>
-              <td class="num">{{ f.total_centavos | ars }}</td>
-              <td class="num">{{ f.saldo_pendiente_centavos | ars }}</td>
+              <td class="text-right font-mono tabular-nums">#{{ f.id }}</td>
+              <th scope="row" class="font-medium">{{ f.proveedor_razon_social }}</th>
+              <td class="font-mono tabular-nums">{{ f.tipo_comp }} {{ f.nro_comp }}</td>
+              <td class="text-right font-mono tabular-nums">{{ f.total_centavos | ars }}</td>
+              <td class="text-right font-mono tabular-nums">{{ f.saldo_pendiente_centavos | ars }}</td>
               <td>
                 {% if f.estado == "PAGADA" %}
-                  <span class="badge badge-success badge--emerald">{{ f.estado }}</span>
+                  <span class="ledger-badge-success font-mono">{{ f.estado }}</span>
                 {% elif f.estado == "ANULADA" %}
-                  <span class="badge badge-danger badge--coral">{{ f.estado }}</span>
+                  <span class="ledger-badge-error font-mono">{{ f.estado }}</span>
                 {% else %}
-                  <span class="badge badge-warning badge--amber">{{ f.estado }}</span>
+                  <span class="ledger-badge-warning font-mono">{{ f.estado }}</span>
                 {% endif %}
               </td>
             </tr>
             {% else %}
             <tr>
-              <td colspan="6" class="empty-state">Sin facturas registradas.</td>
+              <td colspan="6" class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Sin facturas registradas.</td>
             </tr>
             {% endfor %}
           </tbody>

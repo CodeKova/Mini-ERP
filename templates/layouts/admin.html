@@ -17,7 +17,7 @@
 <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased">
   <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
   <div id="app-shell" class="app-shell" data-collapsed="false">
-    <aside class="sidebar shell-sidebar border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low" aria-label="Navegación principal">
+    <aside class="sidebar shell-sidebar border-r border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low" style="width:220px;" aria-label="Navegación principal">
       <div class="sb-header shell-brand">
         <div class="sb-brand-block">
           <div class="sb-brand-id">
@@ -113,9 +113,9 @@
 
     <div class="main-col">
       <header class="topbar">
-        <div class="topbar-inner">
+        <div class="topbar-inner h-12">
           <div class="topbar-group">
-            <span class="font-mono text-mono-sm font-semibold">{{ rol | upper }} / {{ active_nav | default("inicio") | upper }}</span>
+            <span class="ledger-badge-info font-mono text-mono-sm font-semibold tabular-nums">{{ rol | upper }} / {{ active_nav | default("inicio") | upper }}</span>
             <div hx-get="/caja/turno-badge" hx-trigger="load" hx-swap="outerHTML">
               {% include "partials/topbar_turno.html" %}
             </div>

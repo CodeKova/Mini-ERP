@@ -87,3 +87,4 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] ui-stitch-modulos-caja (archived 2026-12-20)
 - [x] ui-stitch-admin-operacion (archived 2026-12-20)
 - [x] ui-stitch-admin-config-y-verificacion (archived 2026-12-20)
+- [x] ui-stitch-paridad-visual-y-navegacion (archived 2026-12-21)
