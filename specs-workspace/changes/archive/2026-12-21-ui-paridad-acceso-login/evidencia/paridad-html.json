@@ -1,0 +1,30 @@
+{
+  "referencia": "c:\\Users\\codek\\Documents\\Dev\\Mini-ERP\\stitch_professional_erp_frontend_interface\\acceso_al_sistema_login\\code.html",
+  "url": "http://127.0.0.1:3101/login",
+  "anon": true,
+  "total": 7,
+  "presentes_count": 5,
+  "faltantes_count": 2,
+  "cobertura_pct": 71.4,
+  "presentes": [
+    "Plano Nocturno",
+    "Iniciar sesión",
+    "Usuario o legajo",
+    "Contraseña o PIN Sesión local 12h",
+    "Ingresar al sistema"
+  ],
+  "faltantes": [
+    "L. Gómez Caja 01 CAJA",
+    "M. Benítez Consola ADMIN"
+  ],
+  "actual_structural_texts": [
+    "/health 200 OK · WAL",
+    "Plano Nocturno",
+    "Iniciar sesión",
+    "Usuario o legajo",
+    "Contraseña o PIN",
+    "Mostrar",
+    "Ingresar al sistema"
+  ],
+  "generated_at": "2026-12-21T01:34:47.065Z"
+}

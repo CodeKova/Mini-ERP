@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es-AR">
+<html lang="es-AR" class="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
   <script>
   (function(){try{var m=document.querySelector('meta[name="color-scheme"]');var v=localStorage.getItem("erp-color-scheme");var t=(v==="light"||v==="dark")?v:"dark";if(m)m.content=v||"light dark";document.documentElement.dataset.theme=t;document.documentElement.classList.toggle("dark",t==="dark");}catch(_){document.documentElement.classList.add("dark");}})();
   </script>
-  <title>Ingreso — Mini-ERP</title>
+  <title>Acceso al Sistema — Mini-ERP</title>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/stitch.css">
   <script src="/static/htmx.min.js"></script>
@@ -16,21 +16,50 @@
 <body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface antialiased">
   <a class="skip-link" href="#main-content">Saltar al contenido principal</a>
   <div class="min-h-screen flex flex-col justify-between bg-light-surface dark:bg-dark-surface">
+    <!-- Top Utility Bar -->
     <header class="px-6 py-3 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <span class="w-8 h-8 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono text-mono-md flex items-center justify-center shrink-0" aria-hidden="true">ME</span>
-        <div class="flex flex-col">
-          <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight">Mini-ERP</span>
-          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">LAN Offline-First</span>
+      <div class="flex items-center gap-3 flex-wrap">
+        <div class="flex items-center gap-2">
+          <span class="w-8 h-8 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono text-mono-md font-bold flex items-center justify-center shrink-0" aria-hidden="true">ME</span>
+          <div class="flex flex-col">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight">Mini-ERP</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">LAN Offline-First</span>
+          </div>
         </div>
+        <button
+          type="button"
+          id="btn-health-pop"
+          class="ledger-badge-success font-mono text-mono-sm tabular-nums cursor-pointer"
+          popovertarget="pop-health"
+          hx-get="/health"
+          hx-target="#pop-health-body"
+          hx-trigger="load, click"
+          aria-label="Ver estado del servicio /health"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-success dark:bg-[#4ade80]" aria-hidden="true"></span>
+          <span>/health 200 OK · WAL</span>
+        </button>
+        <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          Nodo local · LAN
+        </span>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" id="btn-health-pop" class="btn btn--sm" popovertarget="pop-health" hx-get="/health" hx-target="#pop-health-body" hx-trigger="load, click">
-          Estado /health
+
+      <div class="flex items-center gap-3">
+        <button
+          type="button"
+          id="theme-toggle"
+          data-theme-toggle
+          class="ledger-pill cursor-pointer"
+          aria-pressed="true"
+          aria-label="Cambiar modo de color"
+        >
+          <svg class="w-4 h-4 text-light-secondary dark:text-dark-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span id="theme-label" data-theme-label>Plano Nocturno</span>
+          <kbd class="ml-0.5">T</kbd>
         </button>
-        <button type="button" id="theme-toggle" data-theme-toggle class="btn btn--sm" aria-pressed="true" aria-label="Alternar Plano Nocturno o Papel Técnico">
-          <span id="theme-label" data-theme-label>Plano Nocturno</span> <kbd>T</kbd>
-        </button>
+        <span id="login-clock" class="hidden sm:inline-flex font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">SQLite WAL</span>
       </div>
     </header>
 
@@ -39,46 +68,29 @@
       <div id="pop-health-body" class="mono" style="font-size:0.78rem;" aria-live="polite">Verificando SQLite WAL…</div>
     </div>
 
+    <!-- Main Auth Stage -->
     <main id="main-content" class="flex-1 flex items-center justify-center p-6" tabindex="-1">
-      <div class="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <aside class="lg:col-span-6 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-6 flex flex-col justify-between gap-6" aria-label="Resumen técnico del sistema">
-          <div class="space-y-4">
-            <div class="flex items-center gap-3">
-              <span class="w-10 h-10 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono font-bold flex items-center justify-center shrink-0" aria-hidden="true">ME</span>
-              <div>
-                <p class="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface leading-tight">Mini-ERP Ledger</p>
-                <p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Gestión comercial y punto de venta</p>
-              </div>
+      <div class="w-full max-w-md flex flex-col gap-4 anim-card">
+        <section
+          id="login-card"
+          class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-6 flex flex-col gap-5"
+          aria-labelledby="login-title"
+        >
+          <!-- Card Header -->
+          <div class="flex items-start justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex flex-col gap-1">
+              <h1 id="login-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Iniciar sesión</h1>
+              <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Ingresá con tu usuario de red local para habilitar el rol operativo correspondiente.
+              </p>
             </div>
-            <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Operación local offline-first sobre red LAN con consistencia transaccional estricta, aritmética entera y trazabilidad contable en cada operación.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <span class="ledger-badge-success font-mono tabular-nums">SQLite WAL</span>
-              <span class="ledger-badge-info font-mono tabular-nums">i64 Exacto</span>
-              <span class="ledger-badge-neutral font-mono tabular-nums">RBAC Argon2id</span>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
-            <div class="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-3">
-              <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Red operativa</p>
-              <p class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">LAN Local</p>
-            </div>
-            <div class="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-3">
-              <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Atajos rápidos</p>
-              <p class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">F2 · F4 · F8</p>
-            </div>
-          </div>
-        </aside>
-
-        <section class="lg:col-span-6 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-6 anim-card flex flex-col justify-center" aria-labelledby="login-title">
-          <div class="mb-5">
-            <h1 id="login-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Iniciar sesión</h1>
-            <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">Ingresá con tus credenciales para acceder al mostrador, caja o panel gerencial.</p>
+            <span class="ledger-badge-info font-mono text-mono-sm shrink-0">RBAC</span>
           </div>
 
+          <!-- Login Form -->
           <form
-            class="form-grid gap-4"
+            id="login-form"
+            class="flex flex-col gap-4"
             method="post"
             action="/login"
             hx-post="/login"
@@ -86,26 +98,45 @@
             hx-swap="innerHTML"
             hx-disabled-elt="find button[type='submit']"
           >
-            <div class="field">
-              <label for="username">Usuario</label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                required
-                autocomplete="username"
-                spellcheck="false"
-                autocorrect="off"
-                autocapitalize="none"
-                enterkeyhint="next"
-                placeholder="Ingresá tu usuario"
-                class="w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface px-3 py-2"
-              >
+            <!-- Username -->
+            <div class="flex flex-col gap-1.5">
+              <label for="username">Usuario o legajo</label>
+              <div class="input-icon-wrap">
+                <span class="input-icon-left" aria-hidden="true">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                  </svg>
+                </span>
+                <input
+                  id="username"
+                  name="username"
+                  type="text"
+                  required
+                  autocomplete="username"
+                  spellcheck="false"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  enterkeyhint="next"
+                  placeholder="Ingresá tu usuario"
+                  class="w-full pl-9 pr-3 py-2 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant"
+                >
+              </div>
             </div>
 
-            <div class="field">
-              <label for="password">Contraseña</label>
-              <div class="pwd-wrap">
+            <!-- Password / PIN -->
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="password">Contraseña o PIN</label>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sesión local 12h</span>
+              </div>
+              <div class="input-icon-wrap">
+                <span class="input-icon-left" aria-hidden="true">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                </span>
                 <input
                   id="password"
                   name="password"
@@ -116,31 +147,73 @@
                   autocorrect="off"
                   autocapitalize="none"
                   enterkeyhint="done"
-                  placeholder="Ingresá tu contraseña"
-                  class="w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface px-3 py-2"
+                  placeholder="Ingresá tu clave operativa"
+                  class="w-full pl-9 pr-10 py-2 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant"
                 >
                 <button
                   type="button"
-                  class="btn btn--sm btn--ghost"
+                  id="toggle-pass-btn"
+                  class="pwd-toggle-inset"
                   data-password-toggle="password"
                   aria-label="Mostrar contraseña"
                   aria-pressed="false"
-                >Mostrar</button>
+                >
+                  <svg data-eye-open class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                  <svg data-eye-closed class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                  <span data-password-toggle-label class="sr-only">Mostrar</span>
+                </button>
               </div>
             </div>
 
-            <button type="submit" class="btn btn--cobalt w-full justify-center">
-              Ingresar
+            <!-- Neutral RBAC Destination Notice (sin credenciales precargadas) -->
+            <div class="px-3 py-2.5 rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-light-secondary dark:text-dark-secondary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+                  <line x1="8" y1="21" x2="16" y2="21"/>
+                  <line x1="12" y1="17" x2="12" y2="21"/>
+                </svg>
+                <div class="flex flex-col">
+                  <span class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Destino asignado</span>
+                  <span class="text-body-sm font-semibold text-light-on-surface dark:text-dark-on-surface">Consola Gerencial o Mostrador POS según rol</span>
+                </div>
+              </div>
+              <span class="ledger-badge-neutral font-mono text-mono-sm whitespace-nowrap">Argon2id</span>
+            </div>
+
+            <!-- Primary Submit -->
+            <button id="login-submit-btn" type="submit" class="btn btn--cobalt w-full justify-center py-2.5">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+              <span>Ingresar al sistema</span>
             </button>
           </form>
 
-          <div id="login-status" class="mt-4" aria-live="polite"></div>
+          <div id="login-status" aria-live="polite"></div>
+
+          <!-- Card Footer -->
+          <div class="pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+            <span class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Control de acceso estricto por rol (RBAC)</span>
+            <kbd>Enter</kbd>
+          </div>
         </section>
       </div>
     </main>
 
-    <footer class="px-6 py-3 border-t border-light-outline-variant dark:border-dark-outline-variant text-center font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-      Mini-ERP Ledger · SQLite WAL · Red LAN Local
+    <!-- Bottom Status Footer -->
+    <footer class="px-6 py-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-3 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      <span class="font-mono text-mono-sm">SQLite WAL · Aritmética exacta i64</span>
+      <span class="font-mono text-mono-sm">Respaldo 3-2-1 activo · 03:00 UTC</span>
     </footer>
   </div>
 </body>

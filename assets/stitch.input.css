@@ -174,26 +174,231 @@ html:not(.dark) body {
   }
 
   .ledger-badge-success {
-    @apply inline-flex items-center gap-1 rounded-xs border border-success/30 bg-success-container px-2 py-0.5 text-label-md font-semibold text-on-success-container;
+    @apply inline-flex items-center gap-1 rounded-xs border border-success/40 bg-success-container px-2 py-0.5 text-label-md font-semibold text-on-success-container;
+  }
+
+  .dark .ledger-badge-success {
+    background-color: rgba(21, 128, 61, 0.24);
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #bbf7d0;
   }
 
   .ledger-badge-warning {
-    @apply inline-flex items-center gap-1 rounded-xs border border-warning/30 bg-warning-container px-2 py-0.5 text-label-md font-semibold text-on-warning-container;
+    @apply inline-flex items-center gap-1 rounded-xs border border-warning/40 bg-warning-container px-2 py-0.5 text-label-md font-semibold text-on-warning-container;
+  }
+
+  .dark .ledger-badge-warning {
+    background-color: rgba(180, 83, 9, 0.26);
+    border-color: rgba(251, 191, 36, 0.45);
+    color: #fde68a;
   }
 
   .ledger-badge-error {
-    @apply inline-flex items-center gap-1 rounded-xs border border-light-error/30 dark:border-dark-error/30 bg-light-error-container dark:bg-dark-error-container px-2 py-0.5 text-label-md font-semibold text-light-on-error-container dark:text-dark-on-error-container;
+    @apply inline-flex items-center gap-1 rounded-xs border border-light-error/30 dark:border-dark-error/40 bg-light-error-container dark:bg-dark-error-container px-2 py-0.5 text-label-md font-semibold text-light-on-error-container dark:text-dark-on-error-container;
   }
 
   .ledger-badge-info {
-    @apply inline-flex items-center gap-1 rounded-xs border border-light-secondary/30 dark:border-dark-secondary/30 bg-light-secondary-container dark:bg-dark-secondary-container px-2 py-0.5 text-label-md font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container;
+    @apply inline-flex items-center gap-1 rounded-xs border border-light-secondary/30 dark:border-dark-secondary/40 bg-light-secondary-container dark:bg-dark-secondary-container px-2 py-0.5 text-label-md font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container;
   }
 
   .ledger-badge-neutral {
     @apply inline-flex items-center gap-1 rounded-xs border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high px-2 py-0.5 text-label-md font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant;
   }
 
+  /* Pills de utilidad en topbar (publica, admin y caja) */
+  .ledger-pill,
+  .topbar-pill {
+    @apply inline-flex items-center gap-1.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-2.5 py-1 text-label-md font-semibold text-light-on-surface dark:text-dark-on-surface transition-colors duration-75;
+  }
+
+  .ledger-pill:hover,
+  .topbar-pill:hover {
+    @apply bg-light-surface-container dark:bg-dark-surface-container-high;
+  }
+
   [role="region"][tabindex="0"]:focus-visible {
     @apply outline-none ring-2 ring-light-secondary dark:ring-dark-secondary;
   }
+}
+
+/* Restauración global de botones .btn (fuera de @layer para evitar purge y prevalecer sobre Preflight/app.css) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.35rem;
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong, #8392a9);
+  background-color: var(--bg-subtle, #152031);
+  color: var(--ink-primary, #d8e3fb);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 90ms ease-out, border-color 90ms ease-out, color 90ms ease-out, transform 90ms ease-out;
+}
+
+.btn:hover:not(:disabled) {
+  background-color: var(--bg-hover, #1f2a3c);
+  border-color: var(--cobalt, #93ccff);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn--cobalt,
+.btn-primary {
+  background-color: #760009;
+  border-color: #760009;
+  color: #ffffff;
+}
+
+.btn--cobalt:hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  background-color: #991b1b;
+  border-color: #991b1b;
+}
+
+.dark .btn--cobalt,
+.dark .btn-primary {
+  background-color: #b4c5ff;
+  border-color: #b4c5ff;
+  color: #002a78;
+}
+
+.dark .btn--cobalt:hover:not(:disabled),
+.dark .btn-primary:hover:not(:disabled) {
+  background-color: #2563eb;
+  border-color: #2563eb;
+  color: #eeefff;
+}
+
+.btn--emerald {
+  background-color: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.btn--emerald:hover:not(:disabled) {
+  background-color: #166534;
+  border-color: #166534;
+}
+
+.btn--amber {
+  background-color: var(--amber-soft, #fef3c7);
+  border-color: var(--amber-border, #f59e0b);
+  color: var(--amber, #b45309);
+}
+
+.dark .btn--amber {
+  background-color: rgba(180, 83, 9, 0.24);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.btn--coral,
+.btn-danger {
+  background-color: var(--coral-soft, #ffdad6);
+  border-color: var(--coral-border, #ba1a1a);
+  color: var(--coral, #ba1a1a);
+}
+
+.dark .btn--coral,
+.dark .btn-danger {
+  background-color: rgba(147, 0, 10, 0.45);
+  border-color: rgba(255, 180, 171, 0.45);
+  color: #ffdad6;
+}
+
+.btn--secondary,
+.btn-secondary {
+  background-color: var(--bg-subtle, #152031);
+  border-color: var(--border-strong, #3a485c);
+  color: var(--ink-primary, #d8e3fb);
+}
+
+.btn--secondary:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-hover, #1f2a3c);
+}
+
+.btn--ghost,
+.btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary, #b9c7e0);
+}
+
+.btn--ghost:hover:not(:disabled),
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-hover, #1f2a3c);
+  border-color: transparent;
+  color: var(--ink-primary, #d8e3fb);
+}
+
+.btn--sm {
+  min-height: 1.9rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+}
+
+.btn-touch {
+  min-height: 3rem;
+  padding-inline: 1rem;
+}
+
+/* Contenedor de input con ícono izquierdo y toggle derecho integrado */
+.input-icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.input-icon-left {
+  position: absolute;
+  left: 0.75rem;
+  pointer-events: none;
+  color: var(--ink-secondary, #b9c7e0);
+  display: inline-flex;
+  align-items: center;
+}
+
+.pwd-toggle-inset {
+  position: absolute;
+  right: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary, #b9c7e0);
+  cursor: pointer;
+  transition: background-color 90ms ease-out, color 90ms ease-out;
+}
+
+.pwd-toggle-inset:hover {
+  background-color: var(--bg-hover, #1f2a3c);
+  color: var(--ink-primary, #d8e3fb);
+}
+
+#login-form label {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  letter-spacing: 0.01em;
+  font-weight: 600;
+  color: var(--ink-primary, #d8e3fb);
 }

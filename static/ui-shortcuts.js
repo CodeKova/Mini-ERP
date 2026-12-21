@@ -218,6 +218,12 @@
         } else {
           pwdToggle.textContent = showing ? "Mostrar" : "Ocultar";
         }
+        const eyeOpen = pwdToggle.querySelector("[data-eye-open]");
+        const eyeClosed = pwdToggle.querySelector("[data-eye-closed]");
+        if (eyeOpen && eyeClosed) {
+          eyeOpen.classList.toggle("hidden", !showing);
+          eyeClosed.classList.toggle("hidden", showing);
+        }
       }
       return;
     }
