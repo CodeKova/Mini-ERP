@@ -1,4 +1,5 @@
 use axum::extract::{Path, Query, State};
+use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -9,13 +10,17 @@ use serde_json::json;
 use crate::auth::rbac::RequireAdmin;
 use crate::db::backup_repo::{ejecutar_backup_321, listar_historial_backups, BackupOpciones};
 use crate::db::dashboard_repo::{
-    consultar_alertas, consultar_dashboard, evaluar_transiciones_estado, reactivar_producto_manual,
+    consultar_alertas, consultar_conciliacion_dashboard, consultar_dashboard,
+    consultar_panel_extra, evaluar_transiciones_estado, reactivar_producto_manual,
 };
 use crate::db::DbError;
 use crate::domain::backups::{BackupError, OrigenBackup};
 use crate::domain::dashboard::{DashboardError, PeriodoDashboard};
+use crate::domain::money::{formatear_centavos_ars, Centavos};
 
-use super::htmx::{htmx_alert_danger, htmx_alert_success, is_htmx, should_respond_htmx, wants_json};
+use super::htmx::{
+    htmx_alert_danger, htmx_alert_success, is_htmx, should_respond_htmx, wants_json,
+};
 use super::routes::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -41,6 +46,10 @@ fn normalizar_tipo_alerta(raw: Option<&str>) -> &'static str {
 pub fn dashboard_router() -> Router<AppState> {
     Router::new()
         .route("/admin/panel", get(admin_dashboard_handler))
+        .route(
+            "/admin/panel/exportar-csv",
+            get(admin_dashboard_exportar_csv_handler),
+        )
         .route("/admin/alertas", get(admin_alertas_handler))
         .route(
             "/admin/productos/evaluar-estados",
@@ -57,9 +66,10 @@ pub fn dashboard_router() -> Router<AppState> {
 fn dashboard_error_to_response(headers: &HeaderMap, err: DashboardError) -> Response {
     if should_respond_htmx(headers) {
         let (status, msg) = match &err {
-            DashboardError::ProductoNoEncontrado(id) => {
-                (StatusCode::NOT_FOUND, format!("producto no encontrado: {id}"))
-            }
+            DashboardError::ProductoNoEncontrado(id) => (
+                StatusCode::NOT_FOUND,
+                format!("producto no encontrado: {id}"),
+            ),
             DashboardError::Db(DbError::WriterBusyTimeout) => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "escritor ocupado, reintente en unos segundos".to_string(),
@@ -124,8 +134,16 @@ async fn admin_dashboard_handler(
         return (StatusCode::OK, Json(resumen)).into_response();
     }
 
+    let extra = match consultar_panel_extra(&state.db, &resumen).await {
+        Ok(e) => e,
+        Err(err) => return dashboard_error_to_response(&headers, err),
+    };
+
     if is_htmx(&headers) {
-        return match state.templates.render_admin_dashboard_kpis(&resumen) {
+        return match state
+            .templates
+            .render_admin_dashboard_kpis_panel(&resumen, &extra)
+        {
             Ok(html) => Html(html).into_response(),
             Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         };
@@ -136,15 +154,64 @@ async fn admin_dashboard_handler(
         .ok()
         .flatten();
 
-    match state.templates.render_admin_dashboard_con_turno(
+    match state.templates.render_admin_dashboard_panel(
         &user.username,
         user.rol.as_str(),
         &resumen,
+        &extra,
         turno.as_ref(),
     ) {
         Ok(html) => Html(html).into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+fn escapar_campo_csv(raw: &str) -> String {
+    if raw.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", raw.replace('"', "\"\""))
+    } else {
+        raw.to_string()
+    }
+}
+
+async fn admin_dashboard_exportar_csv_handler(
+    State(state): State<AppState>,
+    RequireAdmin(_user): RequireAdmin,
+    headers: HeaderMap,
+    Query(query): Query<PeriodoQuery>,
+) -> Response {
+    let periodo = PeriodoDashboard::from_query(query.periodo.as_deref());
+    let items = match consultar_conciliacion_dashboard(&state.db, periodo, None).await {
+        Ok(i) => i,
+        Err(err) => return dashboard_error_to_response(&headers, err),
+    };
+
+    let mut csv = String::from("medio_de_pago,operaciones,estado,monto_centavos,monto_ars\n");
+    for item in &items {
+        let monto_ars = formatear_centavos_ars(Centavos(item.monto_centavos));
+        csv.push_str(&format!(
+            "{},{},{},{},{}\n",
+            escapar_campo_csv(&item.medio_label),
+            item.operaciones,
+            escapar_campo_csv(&item.estado_label),
+            item.monto_centavos,
+            escapar_campo_csv(&monto_ars),
+        ));
+    }
+
+    let filename = format!("conciliacion-{}.csv", periodo.as_str());
+    (
+        StatusCode::OK,
+        [
+            (CONTENT_TYPE, "text/csv; charset=utf-8".to_string()),
+            (
+                CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{filename}\""),
+            ),
+        ],
+        csv,
+    )
+        .into_response()
 }
 
 async fn admin_alertas_handler(

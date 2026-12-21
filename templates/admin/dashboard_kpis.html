@@ -1,74 +1,177 @@
-{% from "components/macros.html" import kpi_card %}
-<div class="space-y-4">
-  <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Indicadores — {{ resumen.periodo_etiqueta }}</h2>
-  <div class="kpi-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 tabular-nums">
-    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Ventas devengadas</p>
-      <p class="font-mono text-mono-lg font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.ventas_devengadas_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Facturación del período</p>
+<div class="space-y-6">
+  <section aria-labelledby="kpis-heading" class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="kpis-heading" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+        Indicadores — <span>{{ resumen.periodo_etiqueta }}</span>
+      </h2>
+      <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Aritmética exacta · i64 Centavos</span>
     </div>
-    <div class="rounded-lg border border-success/40 bg-success-container/30 dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-on-success-container dark:text-success">Dinero real percibido</p>
-      <p class="font-mono text-mono-lg font-bold text-on-success-container dark:text-dark-on-surface tabular-nums">{{ resumen.dinero_real_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Cobros acreditados</p>
-    </div>
-    <div class="rounded-lg border border-warning/40 bg-warning-container/30 dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-on-warning-container dark:text-warning">Transferencias pendientes ({{ resumen.transferencias_pendientes_cantidad }})</p>
-      <p class="font-mono text-mono-lg font-bold text-on-warning-container dark:text-dark-on-surface tabular-nums">{{ resumen.transferencias_pendientes_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pendientes de conciliación</p>
-    </div>
-    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Margen bruto estimado</p>
-      <p class="font-mono text-mono-lg font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.margen_bruto_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Estimado sobre costo</p>
-    </div>
-    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Deuda CC a cobrar</p>
-      <p class="font-mono text-mono-lg font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.deuda_cc_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo en cuentas corrientes</p>
-    </div>
-    <div class="rounded-lg border border-light-error/40 dark:border-dark-error/40 bg-light-error-container/30 dark:bg-dark-surface-container p-4 space-y-1">
-      <p class="text-label-md text-light-on-error-container dark:text-dark-error">Deuda a proveedores</p>
-      <p class="font-mono text-mono-lg font-bold text-light-on-error-container dark:text-dark-on-surface tabular-nums">{{ resumen.deuda_proveedores_centavos | ars }}</p>
-      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo pendiente de pago</p>
-    </div>
-  </div>
 
-  <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-kpis-title">
-    <table class="tech-table ledger-table tabular-nums">
-      <caption id="tabla-kpis-title" class="px-3 py-2 text-left text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant border-b border-light-outline-variant dark:border-dark-outline-variant">Resumen tabular de indicadores ({{ resumen.periodo_etiqueta }})</caption>
-      <thead>
-        <tr>
-          <th scope="col">Indicador</th>
-          <th scope="col" class="text-right num">Monto ($)</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row" class="font-medium">Ventas devengadas</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.ventas_devengadas_centavos | ars }}</td>
-        </tr>
-        <tr>
-          <th scope="row" class="font-medium">Dinero real percibido</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.dinero_real_centavos | ars }}</td>
-        </tr>
-        <tr>
-          <th scope="row" class="font-medium">Transferencias pendientes</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.transferencias_pendientes_centavos | ars }}</td>
-        </tr>
-        <tr>
-          <th scope="row" class="font-medium">Margen bruto estimado</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.margen_bruto_centavos | ars }}</td>
-        </tr>
-        <tr>
-          <th scope="row" class="font-medium">Deuda CC a cobrar</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.deuda_cc_centavos | ars }}</td>
-        </tr>
-        <tr>
-          <th scope="row" class="font-medium">Deuda a proveedores</th>
-          <td class="text-right font-mono tabular-nums">{{ resumen.deuda_proveedores_centavos | ars }}</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+    <div class="kpi-grid tabular-nums">
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Ventas devengadas</h3>
+          <span class="ledger-badge-neutral kpi-badge-neutral font-label text-label-sm">Facturado</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.ventas_devengadas_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Total comprobantes emitidos en el período</p>
+      </article>
+
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Dinero real percibido</h3>
+          <span class="ledger-badge-success kpi-badge-success font-label text-label-sm">Acreditado</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-success dark:text-success-container tabular-nums">{{ resumen.dinero_real_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Efectivo y cobros conciliados en caja</p>
+      </article>
+
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Transferencias ({{ resumen.transferencias_pendientes_cantidad }})</h3>
+          <span class="ledger-badge-warning kpi-badge-warning font-label text-label-sm">Conciliar</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-warning dark:text-warning-container tabular-nums">{{ resumen.transferencias_pendientes_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pendientes de verificación bancaria</p>
+      </article>
+
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Margen bruto estimado</h3>
+          <span class="ledger-badge-info kpi-badge-info font-label text-label-sm">{{ extra.margen_bp_str }}</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.margen_bruto_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Estimado sobre costo de reposición</p>
+      </article>
+
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Deuda CC a cobrar</h3>
+          <span class="ledger-badge-neutral kpi-badge-neutral font-label text-label-sm tabular-nums">{{ extra.clientes_cc_cantidad }} clientes</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">{{ resumen.deuda_cc_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Saldo exigible en cuentas corrientes</p>
+      </article>
+
+      <article class="ledger-kpi h-full flex flex-col justify-between gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h3 class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Deuda a proveedores</h3>
+          <span class="ledger-badge-error kpi-badge-error font-label text-label-sm">Venc. 48h</span>
+        </header>
+        <p class="kpi-value font-mono font-bold text-light-error dark:text-dark-error tabular-nums">{{ resumen.deuda_proveedores_centavos | ars }}</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Facturas de compra pendientes de pago</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="dashboard-lower-grid">
+    <div class="ledger-card flex flex-col gap-3 min-w-0">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="tabla-conciliacion-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Conciliación por medio de pago</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Desglose de cobros acreditados y pendientes de verificación</p>
+        </div>
+        <a href="/admin/panel/exportar-csv?periodo={{ resumen.periodo }}" class="btn btn--sm btn--secondary inline-flex items-center gap-1.5 shrink-0">
+          <svg width="14" height="14" class="w-3.5 h-3.5 shrink-0 text-light-secondary dark:text-dark-secondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Exportar CSV</span>
+        </a>
+      </div>
+
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-conciliacion-title">
+        <table class="tech-table ledger-table w-full tabular-nums">
+          <caption class="sr-only">Conciliación por medio de pago ({{ resumen.periodo_etiqueta }})</caption>
+          <thead>
+            <tr>
+              <th scope="col">MEDIO DE PAGO</th>
+              <th scope="col" class="text-right num">OPS.</th>
+              <th scope="col">ESTADO</th>
+              <th scope="col" class="text-right num">MONTO ($)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in extra.conciliacion %}
+            <tr>
+              <td class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">{{ item.medio_label }}</td>
+              <td class="text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">{{ item.operaciones }}</td>
+              <td>
+                {% if item.estado_tone == "success" %}
+                <span class="ledger-badge-success whitespace-nowrap">{{ item.estado_label }}</span>
+                {% elif item.estado_tone == "warning" %}
+                <span class="ledger-badge-warning whitespace-nowrap">{{ item.estado_label }}</span>
+                {% else %}
+                <span class="ledger-badge-neutral whitespace-nowrap">{{ item.estado_label }}</span>
+                {% endif %}
+              </td>
+              <td class="text-right font-mono text-mono-md font-semibold tabular-nums whitespace-nowrap {% if item.estado_tone == "warning" %}text-warning dark:text-warning-container{% else %}text-light-on-surface dark:text-dark-on-surface{% endif %}">{{ item.monto_centavos | ars }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="4" class="text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-4">
+                Sin movimientos registrados en el período.
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="dashboard-aside-stack min-w-0">
+      <article class="ledger-card flex flex-col gap-3">
+        <header class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Alertas accionables</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Consulta indexada en &lt; 5 ms</p>
+          </div>
+          <span class="{% if extra.alertas_activas_total > 0 %}ledger-badge-error{% else %}ledger-badge-success{% endif %} font-mono text-mono-sm whitespace-nowrap tabular-nums">
+            {{ extra.alertas_activas_total }} {% if extra.alertas_activas_total == 1 %}activa{% else %}activas{% endif %}
+          </span>
+        </header>
+
+        {% if extra.alertas_items %}
+        <ul class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+          {% for alerta in extra.alertas_items %}
+          <li class="py-2 flex items-center justify-between gap-2">
+            <div class="flex flex-col min-w-0">
+              <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate">{{ alerta.titulo }}</span>
+              <span class="font-mono text-mono-sm tabular-nums {% if alerta.severidad == "error" %}text-light-error dark:text-dark-error{% elif alerta.severidad == "warning" %}text-warning dark:text-warning-container{% else %}text-light-on-surface-variant dark:text-dark-on-surface-variant{% endif %}">{{ alerta.detalle }}</span>
+            </div>
+            <a href="{{ alerta.accion_href }}" class="shrink-0 whitespace-nowrap {% if alerta.severidad == "error" %}ledger-badge-error{% elif alerta.severidad == "warning" %}ledger-badge-warning{% else %}ledger-badge-info{% endif %}">{{ alerta.accion_label }}</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-2">
+          Sin alertas activas en este momento.
+        </p>
+        {% endif %}
+
+        <footer class="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+          <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Atajo <kbd>R</kbd> en /admin/alertas</span>
+          <a href="/admin/alertas" class="btn btn--sm btn--secondary">Ver todas</a>
+        </footer>
+      </article>
+
+      <article class="ledger-card flex flex-col gap-2">
+        <header class="flex items-center justify-between gap-2">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Respaldo 3-2-1 (GFS)</h2>
+          {% if extra.backup.estado == "OK" %}
+          <span class="ledger-badge-success font-label text-label-sm">Verificado</span>
+          {% elif extra.backup.estado == "FALLIDO" or extra.backup.estado == "ERROR" %}
+          <span class="ledger-badge-error font-label text-label-sm">Fallido</span>
+          {% elif extra.backup.estado == "PENDIENTE" %}
+          <span class="ledger-badge-warning font-label text-label-sm">Pendiente</span>
+          {% else %}
+          <span class="ledger-badge-neutral font-label text-label-sm">Sin backups</span>
+          {% endif %}
+        </header>
+        <p class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">
+          VACUUM INTO{% if extra.backup_fecha_str %} · {{ extra.backup_fecha_str }}{% endif %}{% if extra.backup_tamano_str %} · {{ extra.backup_tamano_str }}{% endif %}
+        </p>
+        <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {{ extra.backup.mensaje }}{% if extra.backup.detalle_error %} — {{ extra.backup.detalle_error }}{% endif %}
+        </p>
+      </article>
+    </div>
+  </section>
 </div>
