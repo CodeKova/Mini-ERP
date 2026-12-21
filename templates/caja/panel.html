@@ -1,28 +1,28 @@
 {% extends "layouts/caja.html" %}
 {% import "components/macros.html" as ui %}
-{% block title %}Caja — erp-mini{% endblock %}
+{% block title %}Caja — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" data-hid-max-interval-ms="{{ hid_max_interval_ms }}" data-turno-estado="{% if turno %}ABIERTO{% else %}CERRADO{% endif %}">
-    <header class="page-header no-print">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" data-hid-max-interval-ms="{{ hid_max_interval_ms }}" data-turno-estado="{% if turno %}ABIERTO{% else %}CERRADO{% endif %}">
+    <header class="page-header no-print flex flex-wrap items-center justify-between gap-3 border-b border-light-outline-variant dark:border-dark-outline-variant pb-4">
       <div>
-        <h1>Panel de Caja</h1>
-        <p>Operador: <strong>{{ username }}</strong> (<span class="badge">{{ rol }}</span>)</p>
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Panel de Caja</h1>
+        <p class="mt-1 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Operador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
       </div>
-      <div class="actions-row">
+      <div class="actions-row flex flex-wrap items-center gap-2">
         <a href="/caja/arqueo" class="btn btn-secondary">Arqueo Ciego</a>
         <button type="button" class="btn btn-ghost" data-print-doc>Documento Interno</button>
       </div>
     </header>
 
     {% if turno %}
-      <div id="caja-estado" class="kpi-grid no-print" hx-get="/caja/turno" hx-trigger="load" hx-swap="none" aria-live="polite">
+      <div id="caja-estado" class="kpi-grid no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums" hx-get="/caja/turno" hx-trigger="load" hx-swap="none" aria-live="polite">
         {{ ui.kpi_card("Turno de Caja abierto", "#" ~ turno.id, "Estado: " ~ turno.estado, "success") }}
         {{ ui.kpi_card("Fondo inicial", turno.fondo_inicial_centavos | ars, "Efectivo de apertura", "neutral") }}
       </div>
 
-      <div id="erp-busqueda-root" class="card no-print" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
-        <h2>Buscador Rápido y Lector USB HID</h2>
+      <search id="erp-busqueda-root" class="block no-print rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
+        <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Buscador Rápido y Lector USB HID</h2>
         <div class="field">
           <label for="erp-busqueda-input">Buscar producto por nombre o código</label>
           <input
@@ -48,20 +48,20 @@
           <span><kbd>Esc</kbd> Limpiar</span>
         </div>
         <div id="erp-busqueda-resultados" aria-live="polite"></div>
-      </div>
+      </search>
 
-      <div id="caja-pedidos-section" class="card no-print">
-        <div class="row-between">
-          <h2>Cola de Pedidos POS</h2>
+      <div id="caja-pedidos-section" class="no-print rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 space-y-3">
+        <div class="row-between flex items-center justify-between gap-2">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Cola de Pedidos POS</h2>
           <span id="sse-status-label" class="badge badge-success">SSE Activo</span>
         </div>
-        <div id="caja-pedidos-cola" aria-live="polite">Cargando cola de pedidos...</div>
+        <div id="caja-pedidos-cola" class="overflow-x-auto tabular-nums" aria-live="polite">Cargando cola de pedidos...</div>
       </div>
 
-      <div id="caja-acciones" class="no-print">
-        <div class="card">
-          <h2>Movimiento de Caja</h2>
-          <form class="form-grid" hx-post="/caja/turnos/movimientos" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+      <div id="caja-acciones" class="no-print grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Movimiento de Caja</h2>
+          <form class="form-grid space-y-3" hx-post="/caja/turnos/movimientos" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
             <input type="hidden" id="caja-mov-turno-id" name="turno_id" value="{{ turno.id }}">
             <div class="field">
               <label for="caja-mov-tipo">Tipo</label>
@@ -72,7 +72,7 @@
             </div>
             <div class="field">
               <label for="caja-mov-monto">Monto ($)</label>
-              <input id="caja-mov-monto" class="num" type="text" inputmode="decimal" name="monto_pesos" placeholder="Ej: 1500,00" required>
+              <input id="caja-mov-monto" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="monto_pesos" placeholder="Ej: 1500,00" required>
             </div>
             <div class="field">
               <label for="caja-mov-motivo">Motivo</label>
@@ -82,28 +82,28 @@
           </form>
         </div>
 
-        <div class="card">
-          <h2>Arqueo Ciego (Cierre)</h2>
-          <p class="text-muted">Contá e ingresá solo el efectivo físico (por denominación o total declarado). Los medios no efectivos se suman automáticamente al cerrar y el saldo teórico permanece oculto para el operador.</p>
-          <div class="bill-grid" aria-label="Calculadora de billetes">
-            <label class="bill-row"><span class="mono">$ 20.000</span><input type="number" min="0" value="0" data-bill-denom="20000" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 10.000</span><input type="number" min="0" value="0" data-bill-denom="10000" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 2.000</span><input type="number" min="0" value="0" data-bill-denom="2000" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 1.000</span><input type="number" min="0" value="0" data-bill-denom="1000" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 500</span><input type="number" min="0" value="0" data-bill-denom="500" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 200</span><input type="number" min="0" value="0" data-bill-denom="200" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 100</span><input type="number" min="0" value="0" data-bill-denom="100" class="num"></label>
-            <label class="bill-row"><span class="mono">$ 50</span><input type="number" min="0" value="0" data-bill-denom="50" class="num"></label>
+        <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Arqueo Ciego (Cierre)</h2>
+          <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Contá e ingresá solo el efectivo físico (por denominación o total declarado). Los medios no efectivos se suman automáticamente al cerrar y el saldo teórico permanece oculto para el operador.</p>
+          <div class="bill-grid tabular-nums" aria-label="Calculadora de billetes">
+            <label class="bill-row"><span class="font-mono">$ 20.000</span><input type="number" min="0" value="0" data-bill-denom="20000" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 10.000</span><input type="number" min="0" value="0" data-bill-denom="10000" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 2.000</span><input type="number" min="0" value="0" data-bill-denom="2000" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 1.000</span><input type="number" min="0" value="0" data-bill-denom="1000" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 500</span><input type="number" min="0" value="0" data-bill-denom="500" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 200</span><input type="number" min="0" value="0" data-bill-denom="200" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 100</span><input type="number" min="0" value="0" data-bill-denom="100" class="num font-mono tabular-nums"></label>
+            <label class="bill-row"><span class="font-mono">$ 50</span><input type="number" min="0" value="0" data-bill-denom="50" class="num font-mono tabular-nums"></label>
           </div>
-          <div class="row-between">
-            <span>Total contado en billetes:</span>
-            <strong id="arqueo-total-preview" class="mono num">$ 0,00</strong>
+          <div class="row-between flex items-center justify-between rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2">
+            <span class="text-body-sm">Total contado en billetes:</span>
+            <strong id="arqueo-total-preview" class="font-mono num tabular-nums">$ 0,00</strong>
           </div>
-          <form id="caja-cerrar-turno-form" class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button">
+          <form id="caja-cerrar-turno-form" class="form-grid space-y-3" hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button">
             <input type="hidden" id="caja-cierre-turno-id" name="turno_id" value="{{ turno.id }}">
             <div class="field">
               <label for="caja-cierre-conteo">Conteo físico ($)</label>
-              <input id="caja-cierre-conteo" class="num" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
+              <input id="caja-cierre-conteo" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
             </div>
             <button type="button" class="btn btn-danger" data-shortcut-f8 data-modal-open="modal-arqueo-ciego">Cerrar Turno (Arqueo Ciego) (<kbd>F8</kbd>)</button>
           </form>
@@ -115,7 +115,7 @@
           <h2 id="modal-arqueo-ciego-title">Confirmar Arqueo Ciego</h2>
         </div>
         <div class="modal-body dlg-body">
-          <p>¿Confirmás cerrar el Turno de Caja <span class="mono">#{{ turno.id }}</span> con el conteo físico ingresado? Esta acción es definitiva.</p>
+          <p>¿Confirmás cerrar el Turno de Caja <span class="font-mono tabular-nums">#{{ turno.id }}</span> con el conteo físico ingresado? Esta acción es definitiva.</p>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-modal-close="modal-arqueo-ciego">Cancelar</button>
@@ -123,17 +123,17 @@
         </div>
       </dialog>
     {% else %}
-      <div id="caja-estado" class="card turno-banner turno-banner--cerrado no-print" aria-live="polite">
+      <div id="caja-estado" class="rounded-lg border border-warning/40 bg-warning-container/20 dark:bg-dark-surface-container turno-banner turno-banner--cerrado no-print p-4 tabular-nums" aria-live="polite">
         <p>Sin Turno de Caja abierto. Abrí un turno para habilitar movimientos, cobros y arqueo.</p>
       </div>
 
       <div id="caja-acciones" class="no-print">
-        <div class="card">
-          <h2>Abrir Turno de Caja</h2>
-          <form class="form-grid" hx-post="/caja/turnos/abrir" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+        <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 max-w-md space-y-3">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Abrir Turno de Caja</h2>
+          <form class="form-grid space-y-3" hx-post="/caja/turnos/abrir" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
             <div class="field">
               <label for="caja-fondo-inicial">Fondo inicial ($)</label>
-              <input id="caja-fondo-inicial" class="num" type="text" inputmode="decimal" name="fondo_inicial_pesos" placeholder="Ej: 1500,50" required>
+              <input id="caja-fondo-inicial" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="fondo_inicial_pesos" placeholder="Ej: 1500,50" required>
             </div>
             <button type="submit" class="btn btn-primary" data-shortcut-f8>Abrir Turno (<kbd>F8</kbd>)</button>
           </form>

@@ -2,45 +2,45 @@
 {% from "components/macros.html" import badge %}
 {% block title %}Monitor de Sistema — ERP Mini{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="sistema-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="sistema-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="sistema-title" class="panel-title">Monitor de Sistema e Invariantes</h1>
-        <p class="text-muted">Auditoría read-only del núcleo SQLite, variables ERP_* sanitizadas y sesiones activas.</p>
+        <h1 id="sistema-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Monitor de Sistema e Invariantes</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Auditoría read-only del núcleo SQLite, variables ERP_* sanitizadas y sesiones activas.</p>
       </div>
-      <div class="actions-row">
-        <span class="badge badge--emerald">SQLite <span class="num">{{ estado.sqlite_version }}</span></span>
-        <span class="badge badge--cobalt">WAL={{ estado.journal_mode }}</span>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="ledger-badge-success font-mono tabular-nums">SQLite {{ estado.sqlite_version }}</span>
+        <span class="ledger-badge-info font-mono tabular-nums">WAL={{ estado.journal_mode }}</span>
       </div>
     </header>
 
     <div id="sistema-feedback" aria-live="polite" class="alert-region"></div>
 
-    <div class="panel-body">
-      <h2>Invariantes del Núcleo (Read-Only)</h2>
-      <div class="kpi-grid">
+    <div class="space-y-3">
+      <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Invariantes del Núcleo (Read-Only)</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
         {% for inv in estado.invariantes %}
-          <article class="kpi-card">
-            <div class="row-between">
-              <span class="kpi-label mono">{{ inv.codigo }}</span>
+          <article class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{{ inv.codigo }}</span>
               {% if inv.estado == "ACTIVA" %}
-                {{ badge(inv.estado, "emerald") }}
+                <span class="ledger-badge-success font-mono">{{ inv.estado }}</span>
               {% else %}
-                {{ badge(inv.estado, "coral") }}
+                <span class="ledger-badge-error font-mono">{{ inv.estado }}</span>
               {% endif %}
             </div>
-            <strong class="kpi-value">{{ inv.nombre }}</strong>
-            <span class="kpi-sub">{{ inv.detalle }}</span>
+            <strong class="block font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{{ inv.nombre }}</strong>
+            <span class="block text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{{ inv.detalle }}</span>
           </article>
         {% endfor %}
       </div>
     </div>
 
-    <div class="panel-body">
-      <h2 id="tabla-erp-vars-title">Variables de Configuración (ERP_*)</h2>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-erp-vars-title">
-        <table class="tech-table">
+    <div class="space-y-2">
+      <h2 id="tabla-erp-vars-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Variables de Configuración (ERP_*)</h2>
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-erp-vars-title">
+        <table class="ledger-table tabular-nums">
           <thead>
             <tr>
               <th scope="col">Variable</th>
@@ -51,9 +51,9 @@
           <tbody>
             {% for row in variables_erp %}
               <tr>
-                <th scope="row" class="mono">{{ row.clave }}</th>
-                <td class="mono num">{{ row.valor }}</td>
-                <td><span class="badge badge--cobalt">{{ row.origen }}</span></td>
+                <th scope="row" class="font-mono">{{ row.clave }}</th>
+                <td class="font-mono tabular-nums">{{ row.valor }}</td>
+                <td><span class="ledger-badge-info font-mono">{{ row.origen }}</span></td>
               </tr>
             {% endfor %}
           </tbody>
@@ -61,18 +61,18 @@
       </div>
     </div>
 
-    <div class="panel-body">
-      <div class="row-between">
-        <h2 id="tabla-usuarios-caja-title">Operadores CAJA</h2>
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-3">
+        <h2 id="tabla-usuarios-caja-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Operadores CAJA</h2>
         <button
           type="button"
-          class="btn btn-primary"
+          class="btn btn--cobalt btn--sm"
           data-modal-open="dlg-crear-caja">
           Nuevo operador CAJA
         </button>
       </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-usuarios-caja-title">
-        <table class="tech-table">
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-usuarios-caja-title">
+        <table class="ledger-table tabular-nums">
           <thead>
             <tr>
               <th scope="col" class="num">ID</th>

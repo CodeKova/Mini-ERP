@@ -2,122 +2,144 @@
 {% import "components/macros.html" as ui %}
 {% block title %}Arqueo Ciego — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" data-turno-estado="{% if arqueo.turno %}ABIERTO{% else %}CERRADO{% endif %}">
-    <header class="page-header no-print">
+<div class="mx-auto max-w-5xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" data-turno-estado="{% if arqueo.turno %}ABIERTO{% else %}CERRADO{% endif %}">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant no-print">
       <div>
-        <h1>Arqueo Ciego de Caja</h1>
-        <p>Operador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Arqueo Ciego de Caja</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Operador: <strong>{{ username }}</strong> (<span class="ledger-badge-info font-mono">{{ rol }}</span>)</p>
       </div>
-      <div class="actions-row">
-        <a href="/caja/panel" class="btn btn-ghost">Volver a Caja</a>
+      <div>
+        <a href="/caja/panel" class="btn btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Volver a Caja</a>
       </div>
     </header>
 
     {% if arqueo.turno %}
-      <div class="kpi-grid no-print">
-        {{ ui.kpi_card("Turno de Caja activo", "#" ~ arqueo.turno.id, "Estado: " ~ arqueo.turno.estado, "success") }}
-        {{ ui.kpi_card("Fondo inicial", arqueo.turno.fondo_inicial_centavos | ars, "Efectivo de apertura", "neutral") }}
-        {{ ui.kpi_card("Total no efectivo", arqueo.no_efectivo.total_no_efectivo_centavos | ars, "Autosuma de medios electrónicos y CC", "neutral") }}
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums no-print">
+        <div class="rounded-lg border border-success/40 bg-success-container/25 dark:bg-dark-surface-container p-4 space-y-1">
+          <p class="text-label-md text-on-success-container dark:text-success">Turno de Caja activo</p>
+          <p class="font-mono text-mono-lg font-bold tabular-nums">#{{ arqueo.turno.id }}</p>
+          <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Estado: {{ arqueo.turno.estado }}</p>
+        </div>
+        <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+          <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Fondo inicial</p>
+          <p class="font-mono text-mono-lg font-bold tabular-nums">{{ arqueo.turno.fondo_inicial_centavos | ars }}</p>
+          <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Efectivo de apertura</p>
+        </div>
+        <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+          <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total no efectivo</p>
+          <p class="font-mono text-mono-lg font-bold tabular-nums">{{ arqueo.no_efectivo.total_no_efectivo_centavos | ars }}</p>
+          <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Autosuma de medios electrónicos y CC</p>
+        </div>
       </div>
 
-      <div class="card no-print">
-        <h2>Conteo físico de efectivo</h2>
-        <p class="text-muted">Contá e ingresá únicamente el efectivo físico en cajón por denominación o total declarado. Los medios electrónicos y de cuenta corriente se totalizan automáticamente al cerrar.</p>
-        <div class="bill-grid" aria-label="Calculadora de billetes">
-          <label class="bill-row"><span class="mono tabular-nums">$ 20.000</span><input type="number" min="0" value="0" data-bill-denom="20000" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 10.000</span><input type="number" min="0" value="0" data-bill-denom="10000" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 2.000</span><input type="number" min="0" value="0" data-bill-denom="2000" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 1.000</span><input type="number" min="0" value="0" data-bill-denom="1000" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 500</span><input type="number" min="0" value="0" data-bill-denom="500" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 200</span><input type="number" min="0" value="0" data-bill-denom="200" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 100</span><input type="number" min="0" value="0" data-bill-denom="100" class="num tabular-nums"></label>
-          <label class="bill-row"><span class="mono tabular-nums">$ 50</span><input type="number" min="0" value="0" data-bill-denom="50" class="num tabular-nums"></label>
+      <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-4 no-print">
+        <div>
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Conteo físico de efectivo</h2>
+          <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1">Contá e ingresá únicamente el efectivo físico en cajón por denominación o total declarado. Los medios electrónicos y de cuenta corriente se totalizan automáticamente al cerrar.</p>
         </div>
-        <div class="row-between">
-          <span>Total contado en billetes:</span>
-          <strong id="arqueo-total-preview" class="mono num tabular-nums">$ 0,00</strong>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Calculadora de billetes">
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 20.000</span><input type="number" min="0" value="0" data-bill-denom="20000" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 10.000</span><input type="number" min="0" value="0" data-bill-denom="10000" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 2.000</span><input type="number" min="0" value="0" data-bill-denom="2000" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 1.000</span><input type="number" min="0" value="0" data-bill-denom="1000" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 500</span><input type="number" min="0" value="0" data-bill-denom="500" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 200</span><input type="number" min="0" value="0" data-bill-denom="200" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 100</span><input type="number" min="0" value="0" data-bill-denom="100" class="w-16 text-right font-mono tabular-nums"></label>
+          <label class="flex items-center justify-between gap-2 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2"><span class="font-mono text-mono-sm tabular-nums">$ 50</span><input type="number" min="0" value="0" data-bill-denom="50" class="w-16 text-right font-mono tabular-nums"></label>
         </div>
-        <form id="caja-cerrar-turno-form" class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button">
+        <div class="flex items-center justify-between rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-4 py-2.5">
+          <span class="text-body-sm">Total contado en billetes:</span>
+          <strong id="arqueo-total-preview" class="font-mono text-mono-lg tabular-nums text-light-primary dark:text-dark-primary">$ 0,00</strong>
+        </div>
+        <form id="caja-cerrar-turno-form" class="flex flex-col sm:flex-row sm:items-end gap-3" hx-post="/caja/turnos/cerrar" hx-target="#caja-feedback" hx-swap="innerHTML" hx-disabled-elt="find button">
           <input type="hidden" id="caja-cierre-turno-id" name="turno_id" value="{{ arqueo.turno.id }}">
-          <div class="field">
+          <div class="field flex-1">
             <label for="caja-cierre-conteo">Conteo físico declarado ($)</label>
-            <input id="caja-cierre-conteo" class="num tabular-nums" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
+            <input id="caja-cierre-conteo" class="w-full font-mono tabular-nums text-right rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
           </div>
-          <button type="button" class="btn btn-danger" data-shortcut-f8 data-modal-open="modal-arqueo-ciego">Cerrar Turno (Arqueo Ciego) (<kbd>F8</kbd>)</button>
+          <button type="button" class="btn btn--danger" data-shortcut-f8 data-modal-open="modal-arqueo-ciego">Cerrar Turno (Arqueo Ciego) (<kbd>F8</kbd>)</button>
         </form>
       </div>
 
-      <section class="card no-print">
-        <div class="row-between">
-          <h2>Medios no efectivos (autosuma)</h2>
+      <section class="space-y-2 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Medios no efectivos (autosuma)</h2>
           {% if arqueo.no_efectivo.transferencias_pendientes_centavos > 0 %}
-            <span class="badge badge-warning" role="status">Transferencias pendientes de verificación</span>
+            <span class="ledger-badge-warning" role="status">Transferencias pendientes de verificación</span>
           {% endif %}
         </div>
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Autosuma de medios no efectivos del turno">
-          <table class="data-table data-table--compact">
+        <div class="ledger-table-wrap" role="region" tabindex="0" aria-label="Autosuma de medios no efectivos del turno">
+          <table class="ledger-table tabular-nums">
             <caption class="sr-only">Detalle informativo de medios no efectivos del turno actual</caption>
             <thead>
               <tr>
                 <th scope="col">Medio / Concepto</th>
-                <th scope="col" class="num">Importe</th>
+                <th scope="col" class="text-right">Importe</th>
               </tr>
             </thead>
             <tbody>
-              <tr><th scope="row">Ventas con tarjeta</th><td class="num tabular-nums">{{ arqueo.no_efectivo.ventas_tarjeta_centavos | ars }}</td></tr>
-              <tr><th scope="row">Transferencias verificadas</th><td class="num tabular-nums">{{ arqueo.no_efectivo.transferencias_verificadas_centavos | ars }}</td></tr>
-              <tr><th scope="row">Transferencias pendientes</th><td class="num tabular-nums">{{ arqueo.no_efectivo.transferencias_pendientes_centavos | ars }}</td></tr>
-              <tr><th scope="row">Ventas a cuenta corriente</th><td class="num tabular-nums">{{ arqueo.no_efectivo.ventas_cuenta_corriente_centavos | ars }}</td></tr>
-              <tr><th scope="row">Cobros CC con tarjeta (neto)</th><td class="num tabular-nums">{{ arqueo.no_efectivo.cobros_cc_tarjeta_centavos | ars }}</td></tr>
-              <tr><th scope="row">Cobros CC por transferencia (neto)</th><td class="num tabular-nums">{{ arqueo.no_efectivo.cobros_cc_transferencia_centavos | ars }}</td></tr>
-              <tr><th scope="row"><strong>Total no efectivo</strong></th><td class="num tabular-nums"><strong>{{ arqueo.no_efectivo.total_no_efectivo_centavos | ars }}</strong></td></tr>
+              <tr><th scope="row" class="font-medium">Ventas con tarjeta</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.ventas_tarjeta_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-medium">Transferencias verificadas</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.transferencias_verificadas_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-medium">Transferencias pendientes</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.transferencias_pendientes_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-medium">Ventas a cuenta corriente</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.ventas_cuenta_corriente_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-medium">Cobros CC con tarjeta (neto)</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.cobros_cc_tarjeta_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-medium">Cobros CC por transferencia (neto)</th><td class="text-right font-mono tabular-nums">{{ arqueo.no_efectivo.cobros_cc_transferencia_centavos | ars }}</td></tr>
+              <tr><th scope="row" class="font-bold">Total no efectivo</th><td class="text-right font-mono font-bold tabular-nums">{{ arqueo.no_efectivo.total_no_efectivo_centavos | ars }}</td></tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <dialog id="modal-arqueo-ciego" class="modal" aria-labelledby="modal-arqueo-ciego-title">
+      <dialog id="modal-arqueo-ciego" class="modal rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface" aria-labelledby="modal-arqueo-ciego-title">
         <div class="modal-header dlg-head">
-          <h1 id="modal-arqueo-ciego-title">Confirmar Arqueo Ciego</h1>
+          <h2 id="modal-arqueo-ciego-title" class="font-title text-title-md">Confirmar Arqueo Ciego</h2>
         </div>
         <div class="modal-body dlg-body">
-          <p>¿Confirmás cerrar el Turno de Caja <span class="mono">#{{ arqueo.turno.id }}</span> con el conteo físico ingresado? Esta acción es definitiva.</p>
+          <p>¿Confirmás cerrar el Turno de Caja <span class="font-mono">#{{ arqueo.turno.id }}</span> con el conteo físico ingresado? Esta acción es definitiva.</p>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" data-modal-close="modal-arqueo-ciego" autofocus>Cancelar</button>
-          <button type="button" class="btn btn-danger" data-modal-confirm="modal-arqueo-ciego" data-confirm-form="caja-cerrar-turno-form">Confirmar cierre</button>
+          <button type="button" class="btn btn--ghost" data-modal-close="modal-arqueo-ciego" autofocus>Cancelar</button>
+          <button type="button" class="btn btn--danger" data-modal-confirm="modal-arqueo-ciego" data-confirm-form="caja-cerrar-turno-form">Confirmar cierre</button>
         </div>
       </dialog>
     {% else %}
-      <div class="card turno-banner turno-banner--cerrado no-print" role="status">
-        <p>No tenés un Turno de Caja abierto en este momento. Abrí un turno desde <a href="/caja/panel">Panel de Caja</a> para registrar operaciones y realizar el conteo físico.</p>
+      <div class="rounded-lg border border-warning/40 bg-warning-container/25 dark:bg-dark-surface-container p-4 text-body-sm no-print" role="status">
+        <p>No tenés un Turno de Caja abierto en este momento. Abrí un turno desde <a href="/caja/panel" class="underline text-light-secondary dark:text-dark-secondary font-semibold">Panel de Caja</a> para registrar operaciones y realizar el conteo físico.</p>
       </div>
 
       {% if arqueo.ultimo_cierre %}
-        <section class="card no-print">
-          <h2>Último cierre registrado (<span class="mono">#{{ arqueo.ultimo_cierre.turno_id }}</span>)</h2>
-          <div class="kpi-grid">
-            {{ ui.kpi_card("Conteo físico declarado", arqueo.ultimo_cierre.conteo_fisico_centavos | ars, "Efectivo contado al cierre", "neutral") }}
-            {{ ui.kpi_card("Total no efectivo", arqueo.ultimo_cierre.no_efectivo.total_no_efectivo_centavos | ars, "Autosuma de medios electrónicos y CC", "neutral") }}
+        <section class="space-y-4 no-print">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Último cierre registrado (<span class="font-mono">#{{ arqueo.ultimo_cierre.turno_id }}</span>)</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
+            <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+              <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Conteo físico declarado</p>
+              <p class="font-mono text-mono-lg font-bold tabular-nums">{{ arqueo.ultimo_cierre.conteo_fisico_centavos | ars }}</p>
+              <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Efectivo contado al cierre</p>
+            </div>
+            <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+              <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total no efectivo</p>
+              <p class="font-mono text-mono-lg font-bold tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.total_no_efectivo_centavos | ars }}</p>
+              <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Autosuma de medios electrónicos y CC</p>
+            </div>
           </div>
-          <div class="table-wrap" role="region" tabindex="0" aria-label="Resumen no efectivo del último turno cerrado">
-            <table class="data-table data-table--compact">
+          <div class="ledger-table-wrap" role="region" tabindex="0" aria-label="Resumen no efectivo del último turno cerrado">
+            <table class="ledger-table tabular-nums">
               <caption class="sr-only">Autosuma de medios no efectivos del último cierre</caption>
               <thead>
                 <tr>
                   <th scope="col">Medio / Concepto</th>
-                  <th scope="col" class="num">Importe</th>
+                  <th scope="col" class="text-right">Importe</th>
                 </tr>
               </thead>
               <tbody>
-                <tr><th scope="row">Ventas con tarjeta</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.ventas_tarjeta_centavos | ars }}</td></tr>
-                <tr><th scope="row">Transferencias verificadas</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.transferencias_verificadas_centavos | ars }}</td></tr>
-                <tr><th scope="row">Transferencias pendientes</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.transferencias_pendientes_centavos | ars }}</td></tr>
-                <tr><th scope="row">Ventas a cuenta corriente</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.ventas_cuenta_corriente_centavos | ars }}</td></tr>
-                <tr><th scope="row">Cobros CC con tarjeta (neto)</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.cobros_cc_tarjeta_centavos | ars }}</td></tr>
-                <tr><th scope="row">Cobros CC por transferencia (neto)</th><td class="num tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.cobros_cc_transferencia_centavos | ars }}</td></tr>
-                <tr><th scope="row"><strong>Total no efectivo</strong></th><td class="num tabular-nums"><strong>{{ arqueo.ultimo_cierre.no_efectivo.total_no_efectivo_centavos | ars }}</strong></td></tr>
+                <tr><th scope="row" class="font-medium">Ventas con tarjeta</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.ventas_tarjeta_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-medium">Transferencias verificadas</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.transferencias_verificadas_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-medium">Transferencias pendientes</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.transferencias_pendientes_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-medium">Ventas a cuenta corriente</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.ventas_cuenta_corriente_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-medium">Cobros CC con tarjeta (neto)</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.cobros_cc_tarjeta_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-medium">Cobros CC por transferencia (neto)</th><td class="text-right font-mono tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.cobros_cc_transferencia_centavos | ars }}</td></tr>
+                <tr><th scope="row" class="font-bold">Total no efectivo</th><td class="text-right font-mono font-bold tabular-nums">{{ arqueo.ultimo_cierre.no_efectivo.total_no_efectivo_centavos | ars }}</td></tr>
               </tbody>
             </table>
           </div>

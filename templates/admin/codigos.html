@@ -1,21 +1,21 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Catálogo y Códigos — erp-mini{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="codigos-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="codigos-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="codigos-title" class="panel-title">Catálogo y Códigos en Tiempo Real</h1>
-        <p class="text-muted">Administrador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
+        <h1 id="codigos-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Catálogo y Códigos en Tiempo Real</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Administrador: <strong>{{ username }}</strong> (<span class="ledger-badge-info font-mono">{{ rol }}</span>)</p>
       </div>
       <div>
-        <button type="button" class="btn btn-primary btn-touch" data-modal-open="dlg-alta-producto">
+        <button type="button" class="btn btn--cobalt" data-modal-open="dlg-alta-producto">
           + Nuevo producto
         </button>
       </div>
     </header>
 
-    <div class="panel-body">
+    <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-2">
       <search>
         <form method="get"
               action="/admin/codigos"
@@ -23,8 +23,8 @@
               hx-trigger="input changed delay:250ms from:#admin-codigos-filtro, search from:#admin-codigos-filtro, submit"
               hx-target="#admin-codigos-tbody"
               hx-swap="innerHTML"
-              class="form-grid">
-          <div class="field">
+              class="flex flex-col sm:flex-row sm:items-end gap-3">
+          <div class="field flex-1">
             <label for="admin-codigos-filtro">Filtrar por nombre o código</label>
             <input id="admin-codigos-filtro"
                    type="search"
@@ -32,12 +32,13 @@
                    value="{{ filtro }}"
                    data-shortcut-f2
                    autocomplete="off"
+                   class="w-full font-mono rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-1.5"
                    placeholder="Ej: Caño, CAN-20, 779...">
           </div>
-          <button type="submit" class="btn btn-secondary">Buscar</button>
+          <button type="submit" class="btn btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high">Buscar</button>
         </form>
       </search>
-      <div class="kbd-legend" aria-label="Atajos de teclado">
+      <div class="kbd-legend font-mono text-mono-sm" aria-label="Atajos de teclado">
         <span><kbd>F2</kbd> Filtrar</span>
         <span><kbd>Esc</kbd> Cerrar diálogo</span>
       </div>
@@ -45,17 +46,17 @@
 
     <div id="admin-codigos-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div class="panel-body">
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="codigos-table-caption">
-        <table class="tech-table data-table data-table--compact">
+    <div>
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="codigos-table-caption">
+        <table class="tech-table ledger-table tabular-nums">
           <caption id="codigos-table-caption" class="sr-only">Listado administrativo de productos y códigos asociados</caption>
           <thead>
             <tr>
-              <th scope="col" class="num">ID</th>
+              <th scope="col" class="text-right">ID</th>
               <th scope="col">Producto</th>
-              <th scope="col" class="num">Precio</th>
+              <th scope="col" class="text-right num">Precio</th>
               <th scope="col">Modalidad</th>
-              <th scope="col" class="num">Stock</th>
+              <th scope="col" class="text-right">Stock</th>
               <th scope="col">Estado</th>
               <th scope="col">Códigos Asociados</th>
               <th scope="col">Acciones</th>

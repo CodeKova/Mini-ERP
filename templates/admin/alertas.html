@@ -2,73 +2,73 @@
 {% from "components/macros.html" import badge %}
 {% block title %}Alertas Operativas — Mini-ERP{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="alertas-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="alertas-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="alertas-title" class="panel-title">Alertas Operativas</h1>
-        <p class="text-muted">Medición de consulta: <span class="num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
+        <h1 id="alertas-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Alertas Operativas</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Medición de consulta: <span class="font-mono tabular-nums num">{{ alertas.latencia_ms }} ms ({{ alertas.latencia_us }} µs)</span></p>
       </div>
-      <div class="actions-row" role="group" aria-label="Acciones de alertas">
+      <div class="flex items-center gap-2" role="group" aria-label="Acciones de alertas">
         <button type="button"
                 hx-post="/admin/productos/evaluar-estados"
                 hx-target="#alertas-feedback"
                 hx-swap="innerHTML"
                 hx-disabled-elt="this"
-                class="btn btn--sm btn-secondary">Evaluar estados ahora</button>
+                class="btn btn--sm btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Evaluar estados ahora</button>
       </div>
     </header>
 
-    <div class="panel-body">
-      <nav class="actions-row" aria-label="Filtrar alertas por categoría">
+    <div>
+      <nav class="flex flex-wrap items-center gap-2" aria-label="Filtrar alertas por categoría">
         {% set f = tipo_filtro | default("todas") %}
         <a href="/admin/alertas?tipo=todas"
            hx-get="/admin/alertas?tipo=todas"
            hx-target="#alertas-contenido"
            hx-swap="innerHTML"
-           class="btn btn--sm {% if f == 'todas' %}btn-primary{% else %}btn-secondary{% endif %}">Todas</a>
+           class="btn btn--sm {% if f == 'todas' %}btn--cobalt{% else %}btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container{% endif %}">Todas</a>
         <a href="/admin/alertas?tipo=stock"
            hx-get="/admin/alertas?tipo=stock"
            hx-target="#alertas-contenido"
            hx-swap="innerHTML"
-           class="btn btn--sm {% if f == 'stock' %}btn-primary{% else %}btn-secondary{% endif %}">Stock</a>
+           class="btn btn--sm {% if f == 'stock' %}btn--cobalt{% else %}btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container{% endif %}">Stock</a>
         <a href="/admin/alertas?tipo=rotacion"
            hx-get="/admin/alertas?tipo=rotacion"
            hx-target="#alertas-contenido"
            hx-swap="innerHTML"
-           class="btn btn--sm {% if f == 'rotacion' %}btn-primary{% else %}btn-secondary{% endif %}">Sin rotación</a>
+           class="btn btn--sm {% if f == 'rotacion' %}btn--cobalt{% else %}btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container{% endif %}">Sin rotación</a>
         <a href="/admin/alertas?tipo=margen"
            hx-get="/admin/alertas?tipo=margen"
            hx-target="#alertas-contenido"
            hx-swap="innerHTML"
-           class="btn btn--sm {% if f == 'margen' %}btn-primary{% else %}btn-secondary{% endif %}">Desvío de margen</a>
+           class="btn btn--sm {% if f == 'margen' %}btn--cobalt{% else %}btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container{% endif %}">Desvío de margen</a>
         <a href="/admin/alertas?tipo=backup"
            hx-get="/admin/alertas?tipo=backup"
            hx-target="#alertas-contenido"
            hx-swap="innerHTML"
-           class="btn btn--sm {% if f == 'backup' %}btn-primary{% else %}btn-secondary{% endif %}">Backup 3-2-1</a>
+           class="btn btn--sm {% if f == 'backup' %}btn--cobalt{% else %}btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container{% endif %}">Backup 3-2-1</a>
       </nav>
     </div>
 
     <div id="alertas-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div id="alertas-contenido" aria-live="polite">
+    <div id="alertas-contenido" class="space-y-4" aria-live="polite">
       {% include "admin/_alertas_contenido.html" %}
     </div>
   </section>
 </div>
 
-<dialog id="dlg-reactivar-producto" class="modal" aria-labelledby="dlg-reactivar-producto-title">
+<dialog id="dlg-reactivar-producto" class="modal rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface" aria-labelledby="dlg-reactivar-producto-title">
   <form method="post" action="/admin/productos/0/reactivar" hx-post="/admin/productos/0/reactivar" hx-target="#alertas-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
     <div class="modal-header dlg-head">
-      <h2 id="dlg-reactivar-producto-title">Confirmar reactivación de producto</h2>
+      <h2 id="dlg-reactivar-producto-title" class="font-title text-title-md">Confirmar reactivación de producto</h2>
     </div>
     <div class="modal-body dlg-body">
       <p>¿Confirmás reactivar el producto sin rotación <strong data-modal-target-label>seleccionado</strong> para habilitarlo nuevamente en el catálogo activo?</p>
     </div>
     <div class="modal-actions">
-      <button type="button" class="btn btn-ghost" data-modal-close="dlg-reactivar-producto">Cancelar</button>
-      <button type="submit" class="btn btn-primary" hx-disabled-elt="this">Confirmar reactivación</button>
+      <button type="button" class="btn btn--ghost" data-modal-close="dlg-reactivar-producto">Cancelar</button>
+      <button type="submit" class="btn btn--cobalt" hx-disabled-elt="this">Confirmar reactivación</button>
     </div>
   </form>
 </dialog>

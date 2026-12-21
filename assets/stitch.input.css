@@ -1,0 +1,199 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ledger-dark-bg: #081425;
+  --ledger-dark-surface-lowest: #040e1f;
+  --ledger-dark-surface-low: #111c2d;
+  --ledger-dark-surface: #152031;
+  --ledger-dark-surface-high: #1f2a3c;
+  --ledger-dark-surface-highest: #2a3548;
+  --ledger-dark-outline: #3a485c;
+  --ledger-dark-primary: #b4c5ff;
+  --ledger-dark-secondary: #93ccff;
+  --ledger-dark-on-surface: #d8e3fb;
+  --ledger-dark-on-surface-variant: #b9c7e0;
+
+  --ledger-light-bg: #fff8f5;
+  --ledger-light-surface-lowest: #ffffff;
+  --ledger-light-surface-low: #faf2ee;
+  --ledger-light-surface: #f4ece8;
+  --ledger-light-surface-high: #eee7e3;
+  --ledger-light-surface-highest: #e9e1dd;
+  --ledger-light-outline: #e1bfbb;
+  --ledger-light-primary: #760009;
+  --ledger-light-secondary: #1d4ed8;
+  --ledger-light-on-surface: #1e1b19;
+  --ledger-light-on-surface-variant: #59413e;
+
+  --ledger-success: #15803d;
+  --ledger-warning: #b45309;
+  --ledger-error: #ba1a1a;
+  --ledger-error-dark: #ffb4ab;
+}
+
+@keyframes cardEnter {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes panelEnter {
+  0% { opacity: 0; transform: translateY(-4px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ledgerFlash {
+  0% { background-color: rgba(147, 204, 255, 0.22); }
+  100% { background-color: transparent; }
+}
+
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+.anim-card {
+  animation: cardEnter 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.anim-enter {
+  animation: panelEnter 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.anim-flash {
+  animation: ledgerFlash 0.42s ease-out;
+}
+
+.anim-shake {
+  animation: shakeX 0.24s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-card,
+  .anim-enter,
+  .anim-flash,
+  .anim-shake {
+    animation: none !important;
+  }
+
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+  scrollbar-color: #3a485c #040e1f;
+}
+
+html:not(.dark) {
+  color-scheme: light;
+  scrollbar-color: #b5a3a0 #faf2ee;
+}
+
+@supports not (scrollbar-color: auto) {
+  html.dark ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html.dark ::-webkit-scrollbar-track {
+    background: #040e1f;
+  }
+  html.dark ::-webkit-scrollbar-thumb {
+    background: #3a485c;
+    border-radius: 9999px;
+  }
+  html:not(.dark) ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html:not(.dark) ::-webkit-scrollbar-track {
+    background: #faf2ee;
+  }
+  html:not(.dark) ::-webkit-scrollbar-thumb {
+    background: #b5a3a0;
+    border-radius: 9999px;
+  }
+}
+
+html.dark body {
+  background-color: var(--ledger-dark-bg);
+  color: var(--ledger-dark-on-surface);
+}
+
+html:not(.dark) body {
+  background-color: var(--ledger-light-bg);
+  color: var(--ledger-light-on-surface);
+}
+
+/* Mapeo de utilidades tonales sobre los componentes base de Mini-ERP Ledger */
+@layer components {
+  .topbar {
+    @apply h-12 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low;
+  }
+
+  .ledger-card {
+    @apply rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low;
+  }
+
+  .ledger-surface {
+    @apply rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container;
+  }
+
+  .ledger-table-wrap {
+    @apply w-full overflow-x-auto rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low;
+  }
+
+  .ledger-table-wrap:focus-visible {
+    @apply outline-none ring-2 ring-light-secondary dark:ring-dark-secondary;
+  }
+
+  .ledger-table {
+    @apply w-full border-collapse text-left text-body-sm;
+  }
+
+  .ledger-table thead th {
+    @apply sticky top-0 z-10 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-3 py-2 text-label-md uppercase tracking-wide text-light-on-surface-variant dark:text-dark-on-surface-variant;
+  }
+
+  .ledger-table tbody tr {
+    @apply border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 transition-colors duration-75 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container;
+    height: 34px;
+  }
+
+  .ledger-table tbody td,
+  .ledger-table tbody th {
+    @apply px-3 py-1.5 align-middle text-light-on-surface dark:text-dark-on-surface;
+  }
+
+  .ledger-kpi {
+    @apply rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4;
+  }
+
+  .ledger-badge-success {
+    @apply inline-flex items-center gap-1 rounded-xs border border-success/30 bg-success-container px-2 py-0.5 text-label-md font-semibold text-on-success-container;
+  }
+
+  .ledger-badge-warning {
+    @apply inline-flex items-center gap-1 rounded-xs border border-warning/30 bg-warning-container px-2 py-0.5 text-label-md font-semibold text-on-warning-container;
+  }
+
+  .ledger-badge-error {
+    @apply inline-flex items-center gap-1 rounded-xs border border-light-error/30 dark:border-dark-error/30 bg-light-error-container dark:bg-dark-error-container px-2 py-0.5 text-label-md font-semibold text-light-on-error-container dark:text-dark-on-error-container;
+  }
+
+  .ledger-badge-info {
+    @apply inline-flex items-center gap-1 rounded-xs border border-light-secondary/30 dark:border-dark-secondary/30 bg-light-secondary-container dark:bg-dark-secondary-container px-2 py-0.5 text-label-md font-semibold text-light-on-secondary-container dark:text-dark-on-secondary-container;
+  }
+
+  .ledger-badge-neutral {
+    @apply inline-flex items-center gap-1 rounded-xs border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high px-2 py-0.5 text-label-md font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant;
+  }
+
+  [role="region"][tabindex="0"]:focus-visible {
+    @apply outline-none ring-2 ring-light-secondary dark:ring-dark-secondary;
+  }
+}

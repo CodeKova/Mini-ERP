@@ -371,7 +371,7 @@ async fn verificar_transferencia_handler(
 
 async fn obtener_arqueo_admin_handler(
     State(state): State<AppState>,
-    RequireAdmin(_user): RequireAdmin,
+    RequireAdmin(user): RequireAdmin,
     headers: HeaderMap,
     Path(turno_id): Path<i64>,
 ) -> Response {
@@ -383,7 +383,10 @@ async fn obtener_arqueo_admin_handler(
     match caja_repo::obtener_arqueo_admin(&state.db, turno_id).await {
         Ok(arqueo) => {
             if wants_html {
-                match state.templates.render_arqueo_admin(&arqueo) {
+                match state
+                    .templates
+                    .render_arqueo_admin(&user.username, user.rol.as_str(), &arqueo)
+                {
                     Ok(html) => return Html(html).into_response(),
                     Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
                 }

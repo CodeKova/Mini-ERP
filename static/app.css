@@ -158,20 +158,22 @@
   /* Fallback declarativo para navegadores sin light-dark() */
   @supports not (color: light-dark(white, black)) {
     :root {
-      --bg-canvas: #f1f4f8;
-      --bg-surface: #fcfdff;
-      --bg-subtle: #e9eef5;
-      --bg-hover: #dfe7f1;
-      --grid-line: rgba(160, 178, 204, 0.35);
-      --ink-primary: #141c2b;
-      --ink-secondary: #435068;
-      --ink-muted: #5d6c85;
-      --border-subtle: #cdd7e5;
-      --border-strong: #7b8da8;
-      --cobalt: #1d5bd6;
+      --bg-canvas: #fff8f5;
+      --bg-surface: #ffffff;
+      --bg-subtle: #faf2ee;
+      --bg-hover: #f4ece8;
+      --grid-line: rgba(225, 191, 187, 0.35);
+      --ink-primary: #1e1b19;
+      --ink-secondary: #59413e;
+      --ink-muted: #6b524f;
+      --border-subtle: #e1bfbb;
+      --border-strong: #8d706d;
+      --cobalt: #1d4ed8;
       --cobalt-fg: #ffffff;
       --cobalt-soft: #eaf1fd;
       --cobalt-border: #8eb0f0;
+      --brand: #760009;
+      --brand-fg: #ffffff;
       --emerald: #0f7653;
       --emerald-fg: #ffffff;
       --emerald-soft: #e6f6ef;
@@ -187,20 +189,22 @@
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg-canvas: #0f1624;
-        --bg-surface: #172133;
-        --bg-subtle: #1e2a40;
-        --bg-hover: #26354f;
-        --grid-line: rgba(88, 138, 196, 0.16);
-        --ink-primary: #ecf1f8;
-        --ink-secondary: #afc0d8;
-        --ink-muted: #8a9cb8;
-        --border-subtle: #2b3a54;
-        --border-strong: #5d769e;
-        --cobalt: #6aa4ff;
-        --cobalt-fg: #0b1220;
+        --bg-canvas: #081425;
+        --bg-surface: #111c2d;
+        --bg-subtle: #152031;
+        --bg-hover: #1f2a3c;
+        --grid-line: rgba(58, 72, 92, 0.25);
+        --ink-primary: #d8e3fb;
+        --ink-secondary: #b9c7e0;
+        --ink-muted: #9aa9c4;
+        --border-subtle: #3a485c;
+        --border-strong: #8392a9;
+        --cobalt: #93ccff;
+        --cobalt-fg: #003351;
         --cobalt-soft: #1a2d4c;
         --cobalt-border: #3d639e;
+        --brand: #b4c5ff;
+        --brand-fg: #002a78;
         --emerald: #44cf99;
         --emerald-fg: #0b1713;
         --emerald-soft: #153129;
@@ -217,20 +221,22 @@
 
     :root:has(> head > meta[name="color-scheme"][content="dark"]),
     html[data-theme="dark"] {
-      --bg-canvas: #0f1624;
-      --bg-surface: #172133;
-      --bg-subtle: #1e2a40;
-      --bg-hover: #26354f;
-      --grid-line: rgba(88, 138, 196, 0.16);
-      --ink-primary: #ecf1f8;
-      --ink-secondary: #afc0d8;
-      --ink-muted: #8a9cb8;
-      --border-subtle: #2b3a54;
-      --border-strong: #5d769e;
-      --cobalt: #6aa4ff;
-      --cobalt-fg: #0b1220;
+      --bg-canvas: #081425;
+      --bg-surface: #111c2d;
+      --bg-subtle: #152031;
+      --bg-hover: #1f2a3c;
+      --grid-line: rgba(58, 72, 92, 0.25);
+      --ink-primary: #d8e3fb;
+      --ink-secondary: #b9c7e0;
+      --ink-muted: #9aa9c4;
+      --border-subtle: #3a485c;
+      --border-strong: #8392a9;
+      --cobalt: #93ccff;
+      --cobalt-fg: #003351;
       --cobalt-soft: #1a2d4c;
       --cobalt-border: #3d639e;
+      --brand: #b4c5ff;
+      --brand-fg: #002a78;
       --emerald: #44cf99;
       --emerald-fg: #0b1713;
       --emerald-soft: #153129;

@@ -348,11 +348,16 @@ impl TemplateEngine {
 
     pub fn render_arqueo_admin(
         &self,
+        username: &str,
+        rol: &str,
         arqueo: &crate::domain::caja::DetalleArqueoAdmin,
     ) -> Result<String, minijinja::Error> {
-        self.env
-            .get_template("caja/arqueo.html")?
-            .render(context!(arqueo => arqueo))
+        self.env.get_template("caja/arqueo.html")?.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "caja",
+            arqueo => arqueo
+        ))
     }
 
     pub fn render_caja_arqueo_ciego(

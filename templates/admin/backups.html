@@ -2,16 +2,16 @@
 {% from "components/macros.html" import badge %}
 {% block title %}Backups 3-2-1 — ERP Mini{% endblock %}
 {% block content %}
-<div class="container">
-  <section class="panel" aria-labelledby="backups-title">
-    <header class="panel-head page-header">
+<div class="mx-auto max-w-7xl space-y-5">
+  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="backups-title">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
       <div>
-        <h1 id="backups-title" class="panel-title">Backups 3-2-1 (VACUUM INTO)</h1>
-        <p class="text-muted">Respaldo transaccional local y copia externa con retención GFS.</p>
+        <h1 id="backups-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Backups 3-2-1 (VACUUM INTO)</h1>
+        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Respaldo transaccional local y copia externa con retención GFS.</p>
       </div>
-      <div class="actions-row">
+      <div>
         <button type="button"
-                class="btn btn-primary"
+                class="btn btn--cobalt"
                 data-modal-open="dlg-ejecutar-backup">
           Ejecutar Backup 3-2-1 ahora
         </button>
@@ -20,49 +20,58 @@
 
     <div id="backups-feedback" class="alert-region" aria-live="polite"></div>
 
-    <div class="panel-body">
-      <h2>Configuración vigente</h2>
-      <p>Directorio local: <code class="mono">{{ backup_dir }}</code></p>
-      <p>Destino externo: <code class="mono">{{ external_dir if external_dir else "No configurado" }}</code></p>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 tabular-nums">
+      <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+        <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Directorio local</p>
+        <p class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all">{{ backup_dir }}</p>
+      </div>
+      <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+        <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Destino externo</p>
+        <p class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface break-all">{{ external_dir if external_dir else "No configurado" }}</p>
+      </div>
+      <div class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-1">
+        <p class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Ejecuciones registradas</p>
+        <p class="font-mono text-mono-lg font-bold tabular-nums text-light-on-surface dark:text-dark-on-surface">{{ historial | length }}</p>
+      </div>
     </div>
 
-    <div class="panel-body">
-      <h2 id="tabla-backups-title">Historial inmutable de backups</h2>
-      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="tabla-backups-title">
-        <table class="tech-table data-table">
+    <div class="space-y-2">
+      <h2 id="tabla-backups-title" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Historial inmutable de backups</h2>
+      <div class="ledger-table-wrap" tabindex="0" role="region" aria-labelledby="tabla-backups-title">
+        <table class="data-table tech-table ledger-table tabular-nums">
           <thead>
             <tr>
-              <th scope="col" class="num">ID</th>
+              <th scope="col" class="text-right">ID</th>
               <th scope="col">Origen</th>
               <th scope="col">Estado</th>
-              <th scope="col" class="num">Ventas</th>
-              <th scope="col" class="num">Tamaño (bytes)</th>
-              <th scope="col" class="num">Duración (ms)</th>
+              <th scope="col" class="text-right num">Ventas</th>
+              <th scope="col" class="text-right num">Tamaño (bytes)</th>
+              <th scope="col" class="text-right num">Duración (ms)</th>
               <th scope="col">Detalle</th>
             </tr>
           </thead>
           <tbody>
             {% for row in historial %}
               <tr>
-                <td class="num">{{ row.id }}</td>
+                <td class="text-right font-mono tabular-nums">{{ row.id }}</td>
                 <td>{{ row.origen }}</td>
                 <td>
                   {% if row.estado == "OK" %}
-                    {{ badge(row.estado, "emerald") }}
+                    <span class="ledger-badge-success font-mono">{{ row.estado }}</span>
                   {% elif row.estado == "COPIA_EXTERNA_PENDIENTE" %}
-                    {{ badge(row.estado, "amber") }}
+                    <span class="ledger-badge-warning font-mono">{{ row.estado }}</span>
                   {% else %}
-                    {{ badge(row.estado, "coral") }}
+                    <span class="ledger-badge-error font-mono">{{ row.estado }}</span>
                   {% endif %}
                 </td>
-                <td class="num">{{ row.ventas_count }}</td>
-                <td class="num">{{ row.tamano_bytes }}</td>
-                <td class="num">{{ row.duracion_ms }}</td>
-                <td class="mono">{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
+                <td class="text-right font-mono tabular-nums">{{ row.ventas_count }}</td>
+                <td class="text-right font-mono tabular-nums">{{ row.tamano_bytes }}</td>
+                <td class="text-right font-mono tabular-nums">{{ row.duracion_ms }}</td>
+                <td class="font-mono text-mono-sm">{{ row.detalle_error if row.detalle_error else (row.ruta_local if row.ruta_local else "-") }}</td>
               </tr>
             {% else %}
               <tr>
-                <td colspan="7" class="empty-state">Aún no hay ejecuciones registradas.</td>
+                <td colspan="7" class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Aún no hay ejecuciones registradas.</td>
               </tr>
             {% endfor %}
           </tbody>
