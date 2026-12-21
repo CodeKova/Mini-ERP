@@ -9,9 +9,6 @@
 
 ## Active Increment
 
-2. **`ui-paridad-consola-gerencial`** *(Depende de: `ui-paridad-acceso-login`)*:
-   - Carpeta Stitch `consola_gerencial_admin` · Ruta `/admin/panel` · Puerto `3102` · Índice [`V6-02`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-02)
-   - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3102` al cerrar apply).
 3. **`ui-paridad-alertas-operativas`** *(Depende de: `ui-paridad-acceso-login`)*:
    - Carpeta Stitch `alertas_operativas_admin` · Ruta `/admin/alertas` · Puerto `3103` · Índice [`V6-03`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-03)
    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3103` al cerrar apply).
@@ -138,3 +135,5 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] ui-stitch-paridad-visual-y-navegacion (archived 2026-12-21)
 - [x] ui-paridad-acceso-login (archived 2026-12-20)
 - [x] ui-paridad-acceso-login (archived 2026-12-21)
+- [x] ui-paridad-consola-gerencial (archived 2026-12-21) — paridad HTML `31/36 (86.1%)`, `4/4` BDD, `446/446` corpus, confirmación humana aprobada
+- [x] ui-paridad-consola-gerencial (archived 2026-12-21)

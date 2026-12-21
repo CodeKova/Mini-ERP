@@ -2,8 +2,7 @@ use minijinja::{context, Environment};
 use std::sync::Arc;
 
 use crate::domain::money::{
-    formatear_bp_ar, formatear_centavos_ars, formatear_mili_ar, BasisPoints, Centavos,
-    MiliUnidades,
+    formatear_bp_ar, formatear_centavos_ars, formatear_mili_ar, BasisPoints, Centavos, MiliUnidades,
 };
 
 #[derive(Clone)]
@@ -266,15 +265,13 @@ impl TemplateEngine {
         turno: Option<&crate::domain::caja::TurnoCajaResumen>,
         hid_max_interval_ms: u64,
     ) -> Result<String, minijinja::Error> {
-        self.env
-            .get_template("caja/panel.html")?
-            .render(context!(
-                username => username,
-                rol => rol,
-                active_nav => "caja",
-                turno => turno,
-                hid_max_interval_ms => hid_max_interval_ms
-            ))
+        self.env.get_template("caja/panel.html")?.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "caja",
+            turno => turno,
+            hid_max_interval_ms => hid_max_interval_ms
+        ))
     }
 
     pub fn render_pos_panel(
@@ -286,17 +283,15 @@ impl TemplateEngine {
         medios_pago: &[crate::domain::medios_pago::MedioPagoConfig],
         clientes: &[crate::domain::cc::ClienteResumen],
     ) -> Result<String, minijinja::Error> {
-        self.env
-            .get_template("pos/panel.html")?
-            .render(context!(
-                username => username,
-                rol => rol,
-                active_nav => "pos",
-                turno => turno,
-                hid_max_interval_ms => hid_max_interval_ms,
-                medios_pago => medios_pago,
-                clientes => clientes
-            ))
+        self.env.get_template("pos/panel.html")?.render(context!(
+            username => username,
+            rol => rol,
+            active_nav => "pos",
+            turno => turno,
+            hid_max_interval_ms => hid_max_interval_ms,
+            medios_pago => medios_pago,
+            clientes => clientes
+        ))
     }
 
     pub fn render_pos_buscar_resultados(
@@ -317,15 +312,17 @@ impl TemplateEngine {
         rubros: &[crate::domain::catalogo::CategoriaItem],
         marcas: &[crate::domain::catalogo::CategoriaItem],
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/codigos.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "codigos",
-            productos => productos,
-            filtro => filtro,
-            rubros => rubros,
-            marcas => marcas
-        ))
+        self.env
+            .get_template("admin/codigos.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "codigos",
+                productos => productos,
+                filtro => filtro,
+                rubros => rubros,
+                marcas => marcas
+            ))
     }
 
     pub fn render_admin_codigos_tabla(
@@ -384,13 +381,15 @@ impl TemplateEngine {
         proveedores: &[crate::domain::compras::ProveedorResumen],
         facturas: &[crate::domain::compras::FacturaCompraResumen],
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/compras.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "compras",
-            proveedores => proveedores,
-            facturas => facturas
-        ))
+        self.env
+            .get_template("admin/compras.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "compras",
+                proveedores => proveedores,
+                facturas => facturas
+            ))
     }
 
     pub fn render_admin_proveedores(
@@ -488,12 +487,14 @@ impl TemplateEngine {
         rol: &str,
         categorias: &[crate::domain::catalogo::CategoriaItem],
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/categorias.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "categorias",
-            categorias => categorias
-        ))
+        self.env
+            .get_template("admin/categorias.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "categorias",
+                categorias => categorias
+            ))
     }
 
     pub fn render_admin_remarcador(
@@ -505,15 +506,17 @@ impl TemplateEngine {
         proveedores: &[crate::domain::compras::ProveedorResumen],
         historial: &[crate::domain::remarcador::RemarcacionHistorialItem],
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/remarcador.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "remarcador",
-            rubros => rubros,
-            marcas => marcas,
-            proveedores => proveedores,
-            historial => historial
-        ))
+        self.env
+            .get_template("admin/remarcador.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "remarcador",
+                rubros => rubros,
+                marcas => marcas,
+                proveedores => proveedores,
+                historial => historial
+            ))
     }
 
     pub fn render_admin_remarcador_preview(
@@ -525,11 +528,7 @@ impl TemplateEngine {
             .render(context!(preview => preview))
     }
 
-    pub fn render_admin_csv(
-        &self,
-        username: &str,
-        rol: &str,
-    ) -> Result<String, minijinja::Error> {
+    pub fn render_admin_csv(&self, username: &str, rol: &str) -> Result<String, minijinja::Error> {
         self.env
             .get_template("admin/csv.html")?
             .render(context!(username => username, rol => rol, active_nav => "csv"))
@@ -560,22 +559,46 @@ impl TemplateEngine {
         resumen: &crate::domain::dashboard::DashboardResumen,
         turno: Option<&crate::domain::caja::TurnoCajaResumen>,
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/dashboard.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "dashboard",
-            resumen => resumen,
-            turno => turno
-        ))
+        let extra = crate::domain::dashboard::DashboardPanelExtra::default();
+        self.render_admin_dashboard_panel(username, rol, resumen, &extra, turno)
+    }
+
+    pub fn render_admin_dashboard_panel(
+        &self,
+        username: &str,
+        rol: &str,
+        resumen: &crate::domain::dashboard::DashboardResumen,
+        extra: &crate::domain::dashboard::DashboardPanelExtra,
+        turno: Option<&crate::domain::caja::TurnoCajaResumen>,
+    ) -> Result<String, minijinja::Error> {
+        self.env
+            .get_template("admin/dashboard.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "dashboard",
+                resumen => resumen,
+                extra => extra,
+                turno => turno
+            ))
     }
 
     pub fn render_admin_dashboard_kpis(
         &self,
         resumen: &crate::domain::dashboard::DashboardResumen,
     ) -> Result<String, minijinja::Error> {
+        let extra = crate::domain::dashboard::DashboardPanelExtra::default();
+        self.render_admin_dashboard_kpis_panel(resumen, &extra)
+    }
+
+    pub fn render_admin_dashboard_kpis_panel(
+        &self,
+        resumen: &crate::domain::dashboard::DashboardResumen,
+        extra: &crate::domain::dashboard::DashboardPanelExtra,
+    ) -> Result<String, minijinja::Error> {
         self.env
             .get_template("admin/dashboard_kpis.html")?
-            .render(context!(resumen => resumen))
+            .render(context!(resumen => resumen, extra => extra))
     }
 
     pub fn render_admin_alertas(
@@ -595,14 +618,16 @@ impl TemplateEngine {
         tipo_filtro: &str,
         turno: Option<&crate::domain::caja::TurnoCajaResumen>,
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/alertas.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "alertas",
-            alertas => alertas,
-            tipo_filtro => tipo_filtro,
-            turno => turno
-        ))
+        self.env
+            .get_template("admin/alertas.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "alertas",
+                alertas => alertas,
+                tipo_filtro => tipo_filtro,
+                turno => turno
+            ))
     }
 
     pub fn render_admin_alertas_contenido(
@@ -653,14 +678,16 @@ impl TemplateEngine {
         backup_dir: &str,
         external_dir: Option<&str>,
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/backups.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "backups",
-            historial => historial,
-            backup_dir => backup_dir,
-            external_dir => external_dir
-        ))
+        self.env
+            .get_template("admin/backups.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "backups",
+                historial => historial,
+                backup_dir => backup_dir,
+                external_dir => external_dir
+            ))
     }
 
     pub fn render_admin_tokens(
@@ -688,17 +715,19 @@ impl TemplateEngine {
         rol: &str,
         view: &AdminSistemaView<'_>,
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/sistema.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "sistema",
-            estado => view.estado,
-            variables_erp => view.variables_erp,
-            sesiones => view.sesiones,
-            auditoria => view.auditoria,
-            usuarios_caja => view.usuarios_caja,
-            tiene_pin_supervisor => view.tiene_pin_supervisor
-        ))
+        self.env
+            .get_template("admin/sistema.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "sistema",
+                estado => view.estado,
+                variables_erp => view.variables_erp,
+                sesiones => view.sesiones,
+                auditoria => view.auditoria,
+                usuarios_caja => view.usuarios_caja,
+                tiene_pin_supervisor => view.tiene_pin_supervisor
+            ))
     }
 
     pub fn render_admin_medios_pago(
@@ -707,12 +736,14 @@ impl TemplateEngine {
         rol: &str,
         medios: &[super::medios_pago_routes::MedioPagoView],
     ) -> Result<String, minijinja::Error> {
-        self.env.get_template("admin/medios_pago.html")?.render(context!(
-            username => username,
-            rol => rol,
-            active_nav => "medios_pago",
-            medios => medios
-        ))
+        self.env
+            .get_template("admin/medios_pago.html")?
+            .render(context!(
+                username => username,
+                rol => rol,
+                active_nav => "medios_pago",
+                medios => medios
+            ))
     }
 
     pub fn render_admin_medios_pago_row(
@@ -789,7 +820,9 @@ mod tests {
             .render_admin_dashboard("admin1", "ADMIN", &resumen)
             .unwrap();
         assert!(dash_html.contains("app-shell"));
-        assert!(dash_html.contains(r#"href="/admin/panel" class="shell-nav-link" aria-current="page""#));
+        assert!(
+            dash_html.contains(r#"href="/admin/panel" class="shell-nav-link" aria-current="page""#)
+        );
         assert!(dash_html.contains("Alertas"));
         assert!(dash_html.contains("Backups 3-2-1"));
         assert!(dash_html.contains("Cerrar sesión"));
@@ -815,22 +848,32 @@ mod tests {
         let alertas_html = engine
             .render_admin_alertas("admin1", "ADMIN", &alertas)
             .unwrap();
-        assert!(alertas_html.contains(r#"href="/admin/alertas" class="shell-nav-link" aria-current="page""#));
+        assert!(alertas_html
+            .contains(r#"href="/admin/alertas" class="shell-nav-link" aria-current="page""#));
     }
 
     #[test]
     fn filtros_monetarios_argentinos_formatean_enteros() {
         let engine = TemplateEngine::new().unwrap();
         assert_eq!(
-            engine.env.render_str("{{ v | ars }}", context!(v => 125_050_i64)).unwrap(),
+            engine
+                .env
+                .render_str("{{ v | ars }}", context!(v => 125_050_i64))
+                .unwrap(),
             "$ 1.250,50"
         );
         assert_eq!(
-            engine.env.render_str("{{ v | pct_bp }}", context!(v => 1050_i64)).unwrap(),
+            engine
+                .env
+                .render_str("{{ v | pct_bp }}", context!(v => 1050_i64))
+                .unwrap(),
             "10,50 %"
         );
         assert_eq!(
-            engine.env.render_str("{{ v | mili }}", context!(v => 1500_i64)).unwrap(),
+            engine
+                .env
+                .render_str("{{ v | mili }}", context!(v => 1500_i64))
+                .unwrap(),
             "1,500"
         );
     }

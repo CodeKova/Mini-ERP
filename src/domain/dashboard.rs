@@ -105,6 +105,57 @@ pub struct DashboardResumen {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConciliacionMedioPagoItem {
+    pub medio_label: String,
+    pub operaciones: i64,
+    pub estado_label: String,
+    pub estado_tone: String, // "success" | "warning" | "neutral"
+    pub monto_centavos: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DashboardAlertaAccionable {
+    pub titulo: String,
+    pub detalle: String,
+    pub severidad: String,    // "error" | "warning" | "info"
+    pub accion_label: String, // "Reponer" | "Ordenar" | "Pagar" | "Conciliar"
+    pub accion_href: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DashboardPanelExtra {
+    pub margen_bp_str: String, // ej. "30,9 %"
+    pub clientes_cc_cantidad: i64,
+    pub conciliacion: Vec<ConciliacionMedioPagoItem>,
+    pub alertas_activas_total: usize,
+    pub alertas_items: Vec<DashboardAlertaAccionable>,
+    pub backup: AlertaBackupEstado,
+    pub backup_fecha_str: Option<String>,
+    pub backup_tamano_str: Option<String>,
+}
+
+impl Default for DashboardPanelExtra {
+    fn default() -> Self {
+        Self {
+            margen_bp_str: "0,0 %".to_string(),
+            clientes_cc_cantidad: 0,
+            conciliacion: Vec::new(),
+            alertas_activas_total: 0,
+            alertas_items: Vec::new(),
+            backup: AlertaBackupEstado {
+                severidad: "info".to_string(),
+                estado: "SIN_BACKUPS".to_string(),
+                mensaje: "Sin backups registrados".to_string(),
+                creado_ts: None,
+                detalle_error: None,
+            },
+            backup_fecha_str: None,
+            backup_tamano_str: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlertaStockItem {
     pub producto_id: i64,
     pub nombre: String,

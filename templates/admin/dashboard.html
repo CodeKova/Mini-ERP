@@ -1,35 +1,39 @@
 {% extends "layouts/admin.html" %}
 {% block title %}Consola Gerencial — Mini-ERP{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-7xl space-y-5">
-  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-5 space-y-5" aria-labelledby="panel-title">
-    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-light-outline-variant dark:border-dark-outline-variant">
-      <div>
-        <h1 id="panel-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Consola Gerencial</h1>
-        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Indicadores consolidados de ventas, caja, cobranzas y proveedores.</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filtro temporal de indicadores">
-        <a href="/admin/panel?periodo=hoy"
-           hx-get="/admin/panel?periodo=hoy"
-           hx-target="#kpi-container"
-           hx-swap="innerHTML"
-           class="btn btn--sm btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Hoy</a>
-        <a href="/admin/panel?periodo=7d"
-           hx-get="/admin/panel?periodo=7d"
-           hx-target="#kpi-container"
-           hx-swap="innerHTML"
-           class="btn btn--sm btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Últimos 7 días</a>
-        <a href="/admin/panel?periodo=mes"
-           hx-get="/admin/panel?periodo=mes"
-           hx-target="#kpi-container"
-           hx-swap="innerHTML"
-           class="btn btn--sm btn--ghost border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">Mes actual</a>
-      </div>
-    </header>
-
-    <div id="kpi-container" class="panel-body" aria-live="polite">
-      {% include "admin/dashboard_kpis.html" %}
+<div class="w-full max-w-7xl space-y-6" style="margin-inline:0;" aria-labelledby="panel-title">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div class="flex flex-col gap-1">
+      <h1 id="panel-title" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Consola Gerencial</h1>
+      <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        Indicadores consolidados de ventas devengadas, dinero real percibido, cobranzas y saldos con proveedores.
+      </p>
     </div>
-  </section>
+
+    <div class="segmented-control" role="group" aria-label="Filtro temporal de indicadores">
+      <a href="/admin/panel?periodo=hoy"
+         hx-get="/admin/panel?periodo=hoy"
+         hx-target="#kpi-container"
+         hx-swap="innerHTML"
+         aria-pressed="{% if resumen.periodo == "hoy" %}true{% else %}false{% endif %}"
+         class="period-btn{% if resumen.periodo == "hoy" %} period-btn--active{% endif %}">Hoy</a>
+      <a href="/admin/panel?periodo=7d"
+         hx-get="/admin/panel?periodo=7d"
+         hx-target="#kpi-container"
+         hx-swap="innerHTML"
+         aria-pressed="{% if resumen.periodo == "7d" %}true{% else %}false{% endif %}"
+         class="period-btn{% if resumen.periodo == "7d" %} period-btn--active{% endif %}">Últimos 7 días</a>
+      <a href="/admin/panel?periodo=mes"
+         hx-get="/admin/panel?periodo=mes"
+         hx-target="#kpi-container"
+         hx-swap="innerHTML"
+         aria-pressed="{% if resumen.periodo == "mes" %}true{% else %}false{% endif %}"
+         class="period-btn{% if resumen.periodo == "mes" %} period-btn--active{% endif %}">Mes actual</a>
+    </div>
+  </header>
+
+  <div id="kpi-container" class="panel-body space-y-6" aria-live="polite">
+    {% include "admin/dashboard_kpis.html" %}
+  </div>
 </div>
 {% endblock %}
