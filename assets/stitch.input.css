@@ -402,3 +402,342 @@ html:not(.dark) body {
   font-weight: 600;
   color: var(--ink-primary, #d8e3fb);
 }
+
+/* Garantiza que el atributo hidden prevalezca sobre display: flex/grid (ej. .turno-banner en static/app.css) */
+[hidden] {
+  display: none !important;
+}
+
+/* Chips rápidos de efectivo en Mostrador POS (fuera de @layer para evitar purge) */
+.cash-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid var(--ledger-light-outline, #e1bfbb);
+  background-color: var(--ledger-light-surface-lowest, #ffffff);
+  color: var(--ledger-light-on-surface, #1e1b19);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 90ms ease-out, border-color 90ms ease-out, color 90ms ease-out, transform 90ms ease-out;
+}
+
+.cash-chip:hover:not(:disabled) {
+  background-color: var(--ledger-light-surface-high, #eee7e3);
+  border-color: var(--ledger-light-secondary, #1d4ed8);
+  color: var(--ledger-light-on-surface, #1e1b19);
+}
+
+.cash-chip:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.cash-chip:focus-visible {
+  outline: 2px solid var(--ledger-light-secondary, #1d4ed8);
+  outline-offset: 2px;
+}
+
+.dark .cash-chip {
+  border-color: var(--ledger-dark-outline, #3a485c);
+  background-color: var(--ledger-dark-surface-high, #1f2a3c);
+  color: var(--ledger-dark-on-surface, #d8e3fb);
+}
+
+.dark .cash-chip:hover:not(:disabled) {
+  background-color: var(--ledger-dark-surface-highest, #2a3548);
+  border-color: var(--ledger-dark-secondary, #93ccff);
+  color: #ffffff;
+}
+
+.dark .cash-chip:focus-visible {
+  outline: 2px solid var(--ledger-dark-secondary, #93ccff);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cash-chip:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+/* Contraste de medios de pago y radios en Mostrador POS (Plano Nocturno) */
+#pos-medios-pago-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pos-medio-option input[type="radio"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.dark .pos-medio-option {
+  background: rgba(13, 20, 36, 0.72);
+  border: 1px solid #1e2a3d;
+  padding: 10px 14px;
+  gap: 10px;
+  color: #cbd5e1;
+  transition: background-color 90ms ease-out, border-color 90ms ease-out;
+}
+
+.dark .pos-medio-option:hover {
+  background: #131d31;
+  border-color: #2f4263;
+}
+
+.dark .pos-medio-option:has(input:checked) {
+  background: #142038;
+  border-color: #6c8ee8;
+  color: #f8fafc;
+}
+
+.dark .pos-medio-option input[type="radio"] {
+  accent-color: var(--ledger-dark-secondary, #93ccff);
+}
+
+.dark .pos-medio-option .pos-medio-nombre {
+  color: #cbd5e1;
+}
+
+.dark .pos-medio-option:has(input:checked) .pos-medio-nombre {
+  color: #f8fafc;
+}
+
+.dark .pos-medio-costo,
+.dark .pos-medio-option .pos-medio-costo {
+  color: #7c8ea6;
+}
+
+.dark .pos-medio-costo--surcharge,
+.dark .pos-medio-option .pos-medio-costo--surcharge {
+  color: #fbbf24;
+}
+
+.dark .pos-medio-option:focus-within {
+  outline: 2px solid var(--ledger-dark-secondary, #93ccff);
+  outline-offset: 2px;
+}
+
+/* Remediación de paridad visual Mostrador POS / Shell Caja (fuera de @layer) */
+.app-sidebar,
+.shell-sidebar {
+  width: 240px;
+  min-width: 240px;
+  max-width: 240px;
+  flex: 0 0 240px;
+  box-sizing: border-box;
+}
+
+.shell-footer {
+  border-top: 1px solid var(--ledger-light-outline, #e1bfbb);
+  padding-top: 12px;
+}
+
+.dark .shell-footer {
+  border-top: 1px solid #1e2a3d;
+  padding-top: 12px;
+}
+
+.pos-workspace {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0;
+  padding: 20px 24px 24px;
+  box-sizing: border-box;
+}
+
+.pos-card {
+  background: var(--ledger-light-surface-lowest, #ffffff);
+  border: 1px solid var(--ledger-light-outline, #e1bfbb);
+  border-radius: 10px;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.dark .pos-card {
+  background: #0f1729;
+  border: 1px solid #223047;
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.pos-summary-inset {
+  background: var(--ledger-light-surface-low, #faf2ee);
+  border: 1px solid var(--ledger-light-outline, #e1bfbb);
+  border-radius: 8px;
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+
+.dark .pos-summary-inset {
+  background: #0b1221;
+  border: 1px solid #1b273c;
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.pos-search-input {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+
+.pos-cash-input {
+  min-height: 40px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+
+.pos-cta-primary {
+  background: #760009;
+  border-color: #760009;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pos-cta-primary:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
+  color: #ffffff;
+}
+
+.dark .pos-cta-primary {
+  background: #bccbff;
+  border-color: #bccbff;
+  color: #0b1220;
+  font-weight: 600;
+}
+
+.dark .pos-cta-primary:hover:not(:disabled) {
+  background: #cdd9ff;
+  border-color: #cdd9ff;
+  color: #0b1220;
+}
+
+.pos-cta-secondary {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.pos-cta-secondary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
+.dark .pos-cta-secondary {
+  background: #a4dbff;
+  border-color: #a4dbff;
+  color: #082032;
+  font-weight: 600;
+}
+
+.dark .pos-cta-secondary:hover:not(:disabled) {
+  background: #bce5ff;
+  border-color: #bce5ff;
+  color: #082032;
+}
+
+/* Feedback visual usuario: grilla 2x2 de buscador, carrito y limpieza de alert vacío */
+.pos-search-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.pos-search-card {
+  background: var(--ledger-light-surface-lowest, #ffffff);
+  border: 1px solid var(--ledger-light-outline, #e1bfbb);
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: background-color 90ms ease-out, border-color 90ms ease-out;
+}
+
+.pos-search-card:hover {
+  background: var(--ledger-light-surface-low, #faf2ee);
+  border-color: var(--ledger-light-secondary, #1d4ed8);
+}
+
+.pos-search-card.is-selected {
+  background: rgba(29, 78, 216, 0.08);
+  border-color: var(--ledger-light-secondary, #1d4ed8);
+}
+
+.dark .pos-search-card {
+  background: #121c30;
+  border: 1px solid #223047;
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dark .pos-search-card:hover {
+  background: #17243d;
+  border-color: #2f4263;
+}
+
+.dark .pos-search-card.is-selected {
+  background: #142038;
+  border-color: #6c8ee8;
+}
+
+.pos-search-price {
+  color: var(--ledger-light-secondary, #1d4ed8);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dark .pos-search-price {
+  color: #9ec5ff;
+  font-weight: 700;
+}
+
+.pos-cart-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pos-cart-table thead th {
+  padding: 10px 12px;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  border-bottom: 1px solid var(--ledger-light-outline, #e1bfbb);
+  background: var(--ledger-light-surface-low, #faf2ee);
+  color: var(--ledger-light-on-surface-variant, #59413e);
+}
+
+.dark .pos-cart-table thead th {
+  padding: 10px 12px;
+  background: #131d31;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  border-bottom-color: #223047;
+}
+
+.pos-cart-table tbody td {
+  padding: 10px 12px;
+  vertical-align: middle;
+}
+
+#pos-feedback.alert:empty {
+  display: none;
+}

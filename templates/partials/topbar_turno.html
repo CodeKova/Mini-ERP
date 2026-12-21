@@ -1,5 +1,5 @@
-<div id="topbar-turno-badge" class="inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-mono text-mono-sm {% if turno %}border-success/40 bg-success-container/20 text-success{% else %}border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant{% endif %}" role="status" aria-live="polite">
-  <span class="inline-block h-2 w-2 rounded-full {% if turno %}bg-success{% else %}bg-warning{% endif %}" aria-hidden="true"></span>
+<div id="topbar-turno-badge" class="inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 font-mono text-mono-sm {% if turno %}ledger-badge-success{% else %}border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface{% endif %}" role="status" aria-live="polite">
+  <span class="inline-block h-2 w-2 rounded-full {% if turno %}bg-current{% else %}bg-warning{% endif %}" aria-hidden="true"></span>
   {% if turno %}
     <span>Turno #{{ turno.id }} Abierto</span>
   {% else %}

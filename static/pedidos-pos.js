@@ -827,6 +827,67 @@
           }
         });
       }
+
+      document.addEventListener("click", (ev) => {
+        const chip = ev.target.closest(".cash-chip");
+        if (!chip) return;
+        const pagaConInput = document.getElementById("pos-paga-con");
+        if (!pagaConInput) return;
+
+        let formatted = null;
+        if (chip.dataset.cashExact === "1") {
+          const totEl = document.getElementById("pos-total-cobrar");
+          const hidApi = window.ErpBusquedaHid;
+          const cent =
+            totEl && hidApi && typeof hidApi.parsePesosToCentavos === "function"
+              ? hidApi.parsePesosToCentavos(totEl.textContent)
+              : null;
+          if (cent === null || cent < 0) return;
+          const abs = Math.trunc(cent);
+          const pesos = Math.trunc(abs / 100);
+          const dec = String(abs % 100).padStart(2, "0");
+          formatted = `${pesos},${dec}`;
+        } else if (chip.dataset.cashAmt !== undefined) {
+          const rawAmt = String(chip.dataset.cashAmt).trim();
+          if (!/^\d+$/.test(rawAmt)) return;
+          const pesos = Number.parseInt(rawAmt, 10);
+          if (!Number.isSafeInteger(pesos) || pesos < 0) return;
+          formatted = `${pesos},00`;
+        }
+
+        if (formatted === null) return;
+        pagaConInput.value = formatted;
+        pagaConInput.dispatchEvent(new Event("input", { bubbles: true }));
+        pagaConInput.focus();
+      });
+
+      function updateCarritoCountBadge() {
+        const badge = document.getElementById("pos-carrito-count");
+        if (!badge) return;
+        const cartApi =
+          window.ErpBusquedaHid && typeof window.ErpBusquedaHid.getActiveCart === "function"
+            ? window.ErpBusquedaHid.getActiveCart()
+            : null;
+        let count = 0;
+        if (cartApi && typeof cartApi.getItems === "function") {
+          const items = cartApi.getItems();
+          count = Array.isArray(items) ? items.length : 0;
+        } else {
+          const tbody = document.getElementById("pos-carrito-tbody");
+          if (tbody) {
+            count = tbody.querySelectorAll("tr:not(.empty-row)").length;
+          }
+        }
+        badge.textContent = count === 1 ? "1 ítem" : `${count} ítems`;
+      }
+
+      updateCarritoCountBadge();
+      window.addEventListener("erp:pos-cart-updated", updateCarritoCountBadge);
+      const cartTbodyForBadge = document.getElementById("pos-carrito-tbody");
+      if (cartTbodyForBadge && typeof MutationObserver === "function") {
+        const badgeObserver = new MutationObserver(updateCarritoCountBadge);
+        badgeObserver.observe(cartTbodyForBadge, { childList: true });
+      }
     }
   });
 })();

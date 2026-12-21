@@ -39,9 +39,6 @@
 11. **`ui-paridad-sistema-usuarios`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `sistema_y_usuarios_admin` · Ruta `/admin/sistema` · Puerto `3111` · Índice [`V6-11`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-11)
     - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3111` al cerrar apply).
-12. **`ui-paridad-mostrador-pos`** *(Depende de: `ui-paridad-acceso-login`)*:
-    - Carpeta Stitch `mostrador_pos_caja` · Ruta `/pos/panel` · Puerto `3112` · Índice [`V6-12`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-12)
-    - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3112` al cerrar apply).
 13. **`ui-paridad-caja-arqueo-ciego`** *(Depende de: `ui-paridad-acceso-login`)*:
     - Carpeta Stitch `caja_y_arqueo_ciego_caja` · Ruta `/caja/panel` · Puerto `3113` · Índice [`V6-13`](../ROADMAP_V6_PARIDAD_VISUAL.md#v6-13)
     - Alcance: paridad HTML con `code.html` + comparación forense con `agy` CLI + paridad visual real confirmada por el usuario (servidor en puerto `3113` al cerrar apply).
@@ -138,3 +135,5 @@ _(Sin ítems pendientes en Next Increment.)_
 - [x] ui-stitch-paridad-visual-y-navegacion (archived 2026-12-21)
 - [x] ui-paridad-acceso-login (archived 2026-12-20)
 - [x] ui-paridad-acceso-login (archived 2026-12-21)
+- [x] ui-paridad-mostrador-pos (archived 2026-12-21)
+- [x] ui-paridad-mostrador-pos (archived 2026-12-21)

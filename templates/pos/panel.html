@@ -2,50 +2,71 @@
 {% import "components/macros.html" as ui %}
 {% block title %}Mostrador POS — Mini-ERP{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-[1600px]">
-  <section class="rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 lg:p-5 space-y-4" data-hid-max-interval-ms="{{ hid_max_interval_ms }}" data-turno-estado="{% if turno %}ABIERTO{% else %}CERRADO{% endif %}">
-    <header class="page-header no-print flex flex-wrap items-center justify-between gap-3 border-b border-light-outline-variant dark:border-dark-outline-variant pb-3">
-      <div>
-        <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Mostrador POS</h1>
-        <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Operador: <strong>{{ username }}</strong> (<span class="badge badge--cobalt">{{ rol }}</span>)</p>
-      </div>
-      <div class="actions-row flex flex-wrap items-center gap-2">
-        {% if turno %}
-          <span class="badge badge-success font-mono tabular-nums">Turno #{{ turno.id }} abierto</span>
-          <button type="button" class="btn btn-secondary" data-modal-open="modal-pos-movimiento">Movimiento de Caja</button>
-          <button type="button" class="btn btn-secondary" data-modal-open="modal-pos-turno" data-shortcut-f8>Turno / Arqueo (<kbd>F8</kbd>)</button>
-        {% else %}
-          <span class="badge badge-danger">Sin Turno de Caja abierto</span>
-          <button type="button" class="btn btn-primary" data-modal-open="modal-pos-turno" data-shortcut-f8>Abrir Turno (<kbd>F8</kbd>)</button>
-        {% endif %}
-        <button type="button" class="btn btn-ghost" data-print-doc>Documento Interno</button>
-      </div>
-    </header>
-
-    {% if not turno %}
-      <div id="pos-turno-banner" class="turno-banner turno-banner--cerrado no-print rounded-lg border border-warning/40 bg-warning-container/20 dark:bg-dark-surface-container p-3 flex flex-wrap items-center justify-between gap-3" role="status">
-        <span class="text-body-sm">Sin Turno de Caja abierto: el cobro directo está deshabilitado, pero podés buscar productos y enviar Pedidos POS a Caja.</span>
-        <div class="actions-row flex items-center gap-2">
-          <button type="button" class="btn btn-primary" data-modal-open="modal-pos-turno">Abrir Turno de Caja (F8)</button>
-          <a href="/caja/panel" class="btn btn-ghost">Ir a Caja</a>
-        </div>
-      </div>
-    {% endif %}
-
-    <div id="pos-editando-pedido-banner" class="turno-banner no-print rounded-lg border border-light-secondary/40 dark:border-dark-secondary/40 bg-light-surface-container dark:bg-dark-surface-container p-3 flex flex-wrap items-center justify-between gap-3" role="region" aria-label="Edición de Pedido POS" hidden>
-      <span><strong id="pos-editando-pedido-label">Editando Pedido POS</strong> — Los ítems originales conservan su precio congelado.</span>
-      <div class="actions-row flex items-center gap-2">
-        <button type="button" id="pos-guardar-pedido-btn" class="btn btn-secondary">Guardar cambios</button>
-        <button type="button" id="pos-liberar-pedido-btn" class="btn btn-ghost">Liberar pedido</button>
+<section class="pos-workspace flex flex-col gap-5" data-hid-max-interval-ms="{{ hid_max_interval_ms }}" data-turno-estado="{% if turno %}ABIERTO{% else %}CERRADO{% endif %}">
+  <header class="page-header no-print flex flex-col gap-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-4 w-full">
+      <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Mostrador POS</h1>
+      <div class="kbd-legend flex flex-wrap items-center gap-4 text-light-on-surface-variant dark:text-dark-on-surface-variant font-mono text-mono-sm" aria-label="Atajos de teclado">
+        <span class="inline-flex items-center gap-1.5"><kbd class="px-1.5 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">F2</kbd> Buscar</span>
+        <span class="inline-flex items-center gap-1.5"><kbd class="px-1.5 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">F4</kbd> Cobrar</span>
+        <span class="inline-flex items-center gap-1.5"><kbd class="px-1.5 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">F6</kbd> Cola POS</span>
+        <span class="inline-flex items-center gap-1.5"><kbd class="px-1.5 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">F9</kbd> Limpiar</span>
       </div>
     </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+      <p class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-2">
+        <span>Operador: <strong class="text-light-on-surface dark:text-dark-on-surface">{{ username }}</strong></span>
+        <span class="badge badge--cobalt">{{ rol }}</span>
+      </p>
+      <div class="actions-row flex flex-wrap items-center gap-2">
+        {% if turno %}
+          <button type="button" class="btn btn--sm btn-secondary" data-modal-open="modal-pos-movimiento">Movimiento de Caja</button>
+          <button type="button" class="btn btn--sm btn-secondary" data-modal-open="modal-pos-turno" data-shortcut-f8>Turno / Arqueo (F8)</button>
+        {% else %}
+          <span class="ledger-badge-error font-mono text-mono-sm">Sin Turno de Caja abierto</span>
+          <button type="button" class="btn btn--sm btn--cobalt" data-modal-open="modal-pos-turno" data-shortcut-f8>Abrir Turno (F8)</button>
+        {% endif %}
+        <button type="button" class="btn btn--sm btn-ghost" data-print-doc>Documento Interno</button>
+      </div>
+    </div>
+  </header>
 
-    <div class="pos-split no-print grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4 items-start">
-      <div class="pos-split-primary space-y-4">
-        <search id="erp-busqueda-root" class="block rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-3" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
-          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Buscador Rápido y Lector USB HID</h2>
-          <div class="field">
-            <label for="erp-busqueda-input">Buscar producto por nombre o código</label>
+  {% if not turno %}
+    <div id="pos-turno-banner" class="turno-banner turno-banner--cerrado no-print rounded border border-warning/40 bg-warning-container/20 dark:bg-dark-surface-container p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md" role="status">
+      <span class="text-body-sm">Sin Turno de Caja abierto: el cobro directo está deshabilitado, pero podés buscar productos y enviar Pedidos POS a Caja.</span>
+      <div class="actions-row flex items-center gap-gutter-sm">
+        <button type="button" class="btn btn--sm btn--cobalt" data-modal-open="modal-pos-turno">Abrir Turno de Caja (F8)</button>
+        <a href="/caja/panel" class="btn btn--sm btn-ghost">Ir a Caja</a>
+      </div>
+    </div>
+  {% endif %}
+
+  <div id="pos-editando-pedido-banner" class="turno-banner no-print rounded border border-light-secondary/40 dark:border-dark-secondary/40 bg-light-surface-container dark:bg-dark-surface-container p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md" role="region" aria-label="Edición de Pedido POS" hidden>
+    <span><strong id="pos-editando-pedido-label">Editando Pedido POS</strong> — Los ítems originales conservan su precio congelado.</span>
+    <div class="actions-row flex items-center gap-gutter-sm">
+      <button type="button" id="pos-guardar-pedido-btn" class="btn btn--sm btn-secondary">Guardar cambios</button>
+      <button type="button" id="pos-liberar-pedido-btn" class="btn btn--sm btn-ghost">Liberar pedido</button>
+    </div>
+  </div>
+
+  <div class="pos-split no-print grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+    <!-- Columna izquierda: Buscador FTS5/HID + Carrito en vivo (7 cols) -->
+    <div class="pos-split-primary lg:col-span-7 flex flex-col gap-5 min-w-0">
+      <search id="erp-busqueda-root" class="pos-card flex flex-col gap-3" data-hid-max-interval-ms="{{ hid_max_interval_ms }}">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="search-heading" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Buscador FTS5 y lector HID</h2>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">EAN-13 / SKU exacto</span>
+        </div>
+        <div class="flex flex-col gap-1 w-full">
+          <label for="erp-busqueda-input" class="sr-only">Buscar producto por nombre o código</label>
+          <div class="relative flex items-center">
+            <svg class="h-4 w-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 5v14"/>
+              <path d="M8 5v14"/>
+              <path d="M12 5v14"/>
+              <path d="M17 5v14"/>
+              <path d="M21 5v14"/>
+            </svg>
             <input
               id="erp-busqueda-input"
               type="search"
@@ -56,279 +77,285 @@
               hx-get="/pos/productos/buscar"
               hx-trigger="input changed delay:150ms"
               hx-target="#erp-busqueda-resultados"
+              class="pos-search-input w-full pl-10 pr-14 py-2.5 rounded-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-1 focus:ring-light-secondary dark:focus:ring-dark-secondary"
             >
+            <kbd class="absolute right-2.5 px-1.5 py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm pointer-events-none">F2</kbd>
           </div>
-          <div class="kbd-legend" aria-label="Atajos de teclado">
-            <span><kbd>F2</kbd> Buscar</span>
-            <span><kbd>F4</kbd> Confirmar cobro</span>
-            <span><kbd>F6</kbd> Enviar a Cola</span>
-            <span><kbd>F8</kbd> Turno / Arqueo</span>
-            <span><kbd>F9</kbd> Limpiar carrito</span>
-            <span><kbd>Alt+1..5</kbd> Módulos</span>
-            <span><kbd>?</kbd> Ayuda</span>
-            <span><kbd>Esc</kbd> Limpiar</span>
-          </div>
-          <div id="erp-busqueda-resultados" aria-live="polite"></div>
-        </search>
+        </div>
+        <div id="erp-busqueda-resultados" class="w-full" aria-live="polite"></div>
+      </search>
 
-        <div class="pos-cart rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-4 space-y-3">
-          <div class="row-between flex items-center justify-between gap-2">
-            <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Carrito en Vivo</h2>
-            <button type="button" id="pos-clear-cart-btn" class="btn btn--sm btn-ghost" data-shortcut-f9>Limpiar carrito (<kbd>F9</kbd>)</button>
+      <div class="pos-cart pos-card flex flex-col gap-3 mt-5" aria-labelledby="cart-heading">
+        <div class="row-between flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-2">
+            <h2 id="cart-heading" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Carrito en vivo</h2>
+            <span id="pos-carrito-count" class="ledger-badge-neutral font-mono text-mono-sm tabular-nums">0 ítems</span>
           </div>
-          <div class="table-wrap table-scroll overflow-x-auto rounded border border-light-outline-variant dark:border-dark-outline-variant" role="region" tabindex="0" aria-label="Carrito en vivo">
-            <table class="pos-cart-table" aria-live="polite">
-              <caption class="sr-only">Ítems del carrito editable en Mostrador POS</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Producto</th>
-                  <th scope="col">Cantidad</th>
-                  <th scope="col" class="num">Precio Unit.</th>
-                  <th scope="col" class="num">Subtotal</th>
-                  <th scope="col">Quitar</th>
-                </tr>
-              </thead>
-              <tbody id="pos-carrito-tbody">
-                <tr class="empty-row">
-                  <td colspan="5" class="empty-state">Sin ítems escaneados todavía.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <button type="button" id="pos-clear-cart-btn" class="px-gutter-sm py-gutter-xs rounded-xs text-light-error dark:text-dark-error hover:bg-light-error-container dark:hover:bg-dark-error-container dark:hover:text-dark-on-error-container font-label text-label-lg transition-colors duration-state-change ease-state-change" data-shortcut-f9>Limpiar (F9)</button>
+        </div>
+        <div class="table-wrap table-scroll overflow-x-auto bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded" role="region" tabindex="0" aria-label="Carrito en vivo">
+          <table class="pos-cart-table" aria-live="polite">
+            <caption class="sr-only">Ítems del carrito editable en Mostrador POS</caption>
+            <thead class="bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <tr>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Producto</th>
+                <th scope="col">Cantidad</th>
+                <th scope="col" class="num">Precio Unit.</th>
+                <th scope="col" class="num px-gutter-sm py-gutter-sm font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Subtotal</th>
+                <th scope="col" class="px-gutter-sm py-gutter-sm text-right font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="sr-only">Quitar</span></th>
+              </tr>
+            </thead>
+            <tbody id="pos-carrito-tbody" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              <tr class="empty-row">
+                <td colspan="5" class="empty-state py-6 text-center text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Escaneá un código de barras o buscá un producto arriba.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
-
-      <aside class="pos-split-secondary">
-        <div class="pos-cart rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container p-4 space-y-4">
-          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Cobro Directo y Resumen</h2>
-          <form id="pos-nuevo-pedido-form" class="form-grid space-y-3">
-            <div class="pos-totals rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-3 space-y-2 tabular-nums" aria-live="polite">
-              <div class="row-between flex items-center justify-between text-body-sm">
-                <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Subtotal bruto</span>
-                <span id="pos-subtotal-bruto" class="font-mono num tabular-nums">$ 0,00</span>
-              </div>
-              <div class="field">
-                <label for="pos-descuento-pct">Descuento global (%)</label>
-                <input id="pos-descuento-pct" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="descuento_pct" value="0" autocomplete="off">
-              </div>
-              <div class="row-between flex items-center justify-between text-body-sm">
-                <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Recargo / costo medio</span>
-                <span id="pos-recargo-monto" class="font-mono num tabular-nums">$ 0,00</span>
-              </div>
-              <div class="row-between pos-total-grand flex items-center justify-between border-t border-light-outline-variant dark:border-dark-outline-variant pt-2">
-                <span class="font-semibold">Total a cobrar</span>
-                <strong id="pos-total-cobrar" class="font-mono text-mono-lg num tabular-nums text-light-primary dark:text-dark-primary">$ 0,00</strong>
-              </div>
-            </div>
-
-            <fieldset class="pos-medios-fieldset">
-              <legend class="text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Medio de pago</legend>
-              <div class="pos-medios-grid" id="pos-medios-pago-list">
-                {% for mp in medios_pago %}
-                  <label class="pos-medio-option rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high">
-                    <span>
-                      <input
-                        type="radio"
-                        name="pos_medio_pago"
-                        value="{{ mp.id }}"
-                        data-codigo="{{ mp.codigo }}"
-                        data-tipo-base="{{ mp.tipo_base }}"
-                        data-recargo-bp="{{ mp.recargo_bp }}"
-                        data-costo-fijo-centavos="{{ mp.costo_fijo_centavos }}"
-                        data-cuotas="{{ mp.cuotas if mp.cuotas else '' }}"
-                        data-requiere-cliente="{{ 1 if mp.requiere_cliente else 0 }}"
-                        data-requiere-cuenta="{{ 1 if mp.requiere_cuenta_transferencia else 0 }}"
-                        {% if loop.first %}checked{% endif %}
-                      >
-                      <span class="pos-medio-nombre font-semibold">{{ mp.nombre }}</span>
-                    </span>
-                    <span class="pos-medio-costo text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                      {% if mp.recargo_bp > 0 %}
-                        +{{ mp.recargo_bp | pct_bp }}
-                      {% elif mp.recargo_bp < 0 %}
-                        {{ mp.recargo_bp | pct_bp }}
-                      {% else %}
-                        Sin recargo
-                      {% endif %}
-                      {% if mp.costo_fijo_centavos > 0 %}
-                        + {{ mp.costo_fijo_centavos | ars }} fijo
-                      {% endif %}
-                    </span>
-                  </label>
-                {% endfor %}
-                {% if medios_pago | length == 0 %}
-                  <label class="pos-medio-option rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-high">
-                    <span>
-                      <input type="radio" name="pos_medio_pago" value="0" data-codigo="EFECTIVO" data-tipo-base="EFECTIVO" data-recargo-bp="0" data-costo-fijo-centavos="0" data-cuotas="" data-requiere-cliente="0" data-requiere-cuenta="0" checked>
-                      <span class="pos-medio-nombre font-semibold">Efectivo</span>
-                    </span>
-                    <span class="pos-medio-costo text-light-on-surface-variant dark:text-dark-on-surface-variant">Sin recargo</span>
-                  </label>
-                {% endif %}
-              </div>
-            </fieldset>
-
-            <div id="pos-cliente-wrap" class="field" hidden>
-              <div class="row-between flex items-center justify-between gap-2">
-                <label for="pos-cliente-id">Cliente (Cuenta Corriente)</label>
-                <button type="button" id="pos-nuevo-cliente-btn" class="btn btn--sm btn-secondary" data-modal-open="modal-pos-nuevo-cliente">+ Nuevo cliente</button>
-              </div>
-              <select id="pos-cliente-id" name="cliente_id">
-                <option value="">Seleccionar cliente...</option>
-                {% for c in clientes %}
-                  <option value="{{ c.id }}">{{ c.nombre }}{% if c.documento %} ({{ c.documento }}){% endif %}</option>
-                {% endfor %}
-              </select>
-            </div>
-
-            <div id="pos-efectivo-wrap" class="form-grid space-y-2">
-              <div class="field">
-                <label for="pos-paga-con">Paga con ($)</label>
-                <input id="pos-paga-con" class="num font-mono tabular-nums" type="text" inputmode="decimal" placeholder="Ej: 20000,00" autocomplete="off">
-              </div>
-              <div class="row-between flex items-center justify-between rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-3 py-2 border border-light-outline-variant dark:border-dark-outline-variant">
-                <span class="text-body-sm">Vuelto estimado</span>
-                <strong id="pos-vuelto-preview" class="font-mono num tabular-nums">$ 0,00</strong>
-              </div>
-            </div>
-
-            <div>
-              <button type="button" id="pos-combinar-pago-btn" class="btn btn--sm btn-ghost">+ Combinar otro medio de pago</button>
-              <div id="pos-pagos-combinados" hidden></div>
-            </div>
-
-            <div class="actions-row confirm-zone flex flex-wrap gap-2">
-              <button
-                type="button"
-                id="pos-cobrar-directo-btn"
-                class="btn btn-primary btn-confirm-cobro cobro-requires-turno flex-1"
-                data-shortcut-f4
-                {% if not turno %}disabled aria-disabled="true" title="Requiere Turno de Caja abierto (F8)"{% endif %}
-              >Confirmar Cobro (<kbd>F4</kbd>)</button>
-              <button type="submit" id="pos-submit-btn" class="btn btn-secondary" data-shortcut-f6>Enviar a Cola (<kbd>F6</kbd>)</button>
-            </div>
-          </form>
-
-          <div id="pos-feedback" class="alert" aria-live="polite"></div>
-          <div id="pos-error-alert" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
-
-          <div id="pos-post-cobro-card" class="rounded-lg border border-success/40 bg-success-container/20 p-3 space-y-2" hidden>
-            <h3 class="font-title text-title-md">Venta Confirmada</h3>
-            <p id="pos-post-cobro-resumen" class="text-body-sm tabular-nums"></p>
-            <button type="button" class="btn btn-secondary" data-print-doc>Imprimir comprobante</button>
-          </div>
-        </div>
-      </aside>
     </div>
 
-    <dialog id="modal-pos-turno" class="modal" aria-labelledby="modal-pos-turno-title">
-      {% if turno %}
-        <div class="modal-header dlg-head">
-          <h2 id="modal-pos-turno-title" class="font-title text-title-md">Cerrar Turno #{{ turno.id }} (Arqueo Ciego)</h2>
-        </div>
-        <div class="modal-body dlg-body">
-          <p class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Contá e ingresá solo el efectivo físico declarado. Los medios no efectivos se suman automáticamente al cerrar y el saldo teórico permanece oculto para el operador.</p>
-          <form id="pos-cerrar-turno-form" class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#pos-turno-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
-            <input type="hidden" name="turno_id" value="{{ turno.id }}">
-            <div class="field">
-              <label for="pos-cierre-conteo">Conteo físico ($)</label>
-              <input id="pos-cierre-conteo" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
-            </div>
-            <div id="pos-turno-feedback" aria-live="polite"></div>
-            <div class="modal-actions">
-              <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-turno" autofocus>Cancelar</button>
-              <button type="submit" class="btn btn-danger">Confirmar Cierre</button>
-            </div>
-          </form>
-        </div>
-      {% else %}
-        <div class="modal-header dlg-head">
-          <h2 id="modal-pos-turno-title" class="font-title text-title-md">Abrir Turno de Caja</h2>
-        </div>
-        <div class="modal-body dlg-body">
-          <form id="pos-abrir-turno-form" class="form-grid" hx-post="/caja/turnos/abrir" hx-target="#pos-turno-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
-            <div class="field">
-              <label for="pos-fondo-inicial">Fondo inicial ($)</label>
-              <input id="pos-fondo-inicial" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="fondo_inicial_pesos" placeholder="Ej: 1500,00" autofocus required>
-            </div>
-            <div id="pos-turno-feedback" aria-live="polite"></div>
-            <div class="modal-actions">
-              <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-turno">Cancelar</button>
-              <button type="submit" class="btn btn-primary">Abrir Turno</button>
-            </div>
-          </form>
-        </div>
-      {% endif %}
-    </dialog>
+    <!-- Columna derecha: Cobro directo y resumen (5 cols) -->
+    <aside class="pos-split-secondary pos-card lg:col-span-5 flex flex-col gap-4 min-w-0" aria-labelledby="checkout-heading">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="checkout-heading" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Cobro directo y resumen</h2>
+        {% if turno %}
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Turno #{{ turno.id }}</span>
+        {% endif %}
+      </div>
 
+      <form id="pos-nuevo-pedido-form" class="form-grid flex flex-col gap-4">
+        <div class="pos-totals pos-summary-inset flex flex-col gap-2.5 tabular-nums" aria-live="polite">
+          <div class="row-between flex items-center justify-between text-body-md">
+            <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Subtotal bruto</span>
+            <span id="pos-subtotal-bruto" class="font-mono text-mono-md num tabular-nums text-light-on-surface dark:text-dark-on-surface">$ 0,00</span>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <label for="pos-descuento-pct" class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Descuento global (%)</label>
+            <input id="pos-descuento-pct" class="w-24 px-2 py-1 text-right rounded-xs bg-light-surface-container-lowest dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md num tabular-nums text-light-on-surface dark:text-dark-on-surface focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-1 focus:ring-light-secondary dark:focus:ring-dark-secondary" type="text" inputmode="decimal" name="descuento_pct" value="0" autocomplete="off">
+          </div>
+          <div class="row-between flex items-center justify-between text-body-md">
+            <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Recargo / costo medio</span>
+            <span id="pos-recargo-monto" class="font-mono text-mono-md num tabular-nums text-light-on-surface dark:text-dark-on-surface">$ 0,00</span>
+          </div>
+          <div class="row-between pos-total-grand flex items-baseline justify-between border-t border-light-outline-variant dark:border-dark-outline-variant pt-2.5">
+            <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Total a cobrar</span>
+            <strong id="pos-total-cobrar" class="text-[22px] font-bold font-mono num tabular-nums text-light-primary dark:text-dark-primary">$ 0,00</strong>
+          </div>
+        </div>
+
+        <fieldset class="pos-medios-fieldset">
+          <legend class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Medio de pago</legend>
+          <div class="flex flex-col gap-2 mt-1.5" id="pos-medios-pago-list">
+            {% for mp in medios_pago %}
+              <label class="pos-medio-option flex flex-row items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container cursor-pointer">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <input
+                    type="radio"
+                    name="pos_medio_pago"
+                    value="{{ mp.id }}"
+                    data-codigo="{{ mp.codigo }}"
+                    data-tipo-base="{{ mp.tipo_base }}"
+                    data-recargo-bp="{{ mp.recargo_bp }}"
+                    data-costo-fijo-centavos="{{ mp.costo_fijo_centavos }}"
+                    data-cuotas="{{ mp.cuotas if mp.cuotas else '' }}"
+                    data-requiere-cliente="{{ 1 if mp.requiere_cliente else 0 }}"
+                    data-requiere-cuenta="{{ 1 if mp.requiere_cuenta_transferencia else 0 }}"
+                    {% if loop.first %}checked{% endif %}
+                  >
+                  <span class="pos-medio-nombre font-body text-body-md font-semibold truncate">{{ mp.nombre }}</span>
+                </span>
+                <span class="pos-medio-costo{% if mp.recargo_bp > 0 %} pos-medio-costo--surcharge{% endif %} font-mono text-mono-sm shrink-0 tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {% if mp.recargo_bp > 0 %}
+                    +{{ mp.recargo_bp | pct_bp }}
+                  {% elif mp.recargo_bp < 0 %}
+                    {{ mp.recargo_bp | pct_bp }}
+                  {% else %}
+                    Sin recargo
+                  {% endif %}
+                  {% if mp.costo_fijo_centavos > 0 %}
+                    + {{ mp.costo_fijo_centavos | ars }} fijo
+                  {% endif %}
+                </span>
+              </label>
+            {% endfor %}
+            {% if medios_pago | length == 0 %}
+              <label class="pos-medio-option flex flex-row items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container cursor-pointer">
+                <span class="flex items-center gap-2.5 min-w-0">
+                  <input type="radio" name="pos_medio_pago" value="0" data-codigo="EFECTIVO" data-tipo-base="EFECTIVO" data-recargo-bp="0" data-costo-fijo-centavos="0" data-cuotas="" data-requiere-cliente="0" data-requiere-cuenta="0" checked>
+                  <span class="pos-medio-nombre font-body text-body-md font-semibold">Efectivo</span>
+                </span>
+                <span class="pos-medio-costo font-mono text-mono-sm shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">Sin recargo</span>
+              </label>
+            {% endif %}
+          </div>
+        </fieldset>
+
+        <div id="pos-cliente-wrap" class="field flex flex-col gap-gutter-xs" hidden>
+          <div class="row-between flex items-center justify-between gap-gutter-sm">
+            <label for="pos-cliente-id" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Cliente (Cuenta Corriente)</label>
+            <button type="button" id="pos-nuevo-cliente-btn" class="btn btn--sm btn-secondary" data-modal-open="modal-pos-nuevo-cliente">+ Nuevo cliente</button>
+          </div>
+          <select id="pos-cliente-id" name="cliente_id" class="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-1 focus:ring-light-secondary dark:focus:ring-dark-secondary">
+            <option value="">Seleccionar cliente...</option>
+            {% for c in clientes %}
+              <option value="{{ c.id }}">{{ c.nombre }}{% if c.documento %} ({{ c.documento }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div id="pos-efectivo-wrap" class="form-grid flex flex-col gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label for="pos-paga-con" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Paga con ($)</label>
+            <div class="flex items-center gap-1" aria-label="Billetes rápidos">
+              <button type="button" data-cash-exact="1" class="cash-chip">Exacto</button>
+              <button type="button" data-cash-amt="30000" class="cash-chip">$ 30k</button>
+              <button type="button" data-cash-amt="40000" class="cash-chip">$ 40k</button>
+              <button type="button" data-cash-amt="50000" class="cash-chip">$ 50k</button>
+            </div>
+          </div>
+          <input id="pos-paga-con" class="pos-cash-input w-full px-3 py-2 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md num tabular-nums text-light-on-surface dark:text-dark-on-surface focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-1 focus:ring-light-secondary dark:focus:ring-dark-secondary" type="text" inputmode="decimal" placeholder="Ej: 20000,00" autocomplete="off">
+          <div class="row-between flex items-center justify-between pt-1">
+            <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Vuelto estimado</span>
+            <strong id="pos-vuelto-preview" class="font-mono text-mono-md num tabular-nums text-success dark:text-success-container">$ 0,00</strong>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" id="pos-combinar-pago-btn" class="btn btn--sm btn-ghost">+ Combinar otro medio de pago</button>
+          <div id="pos-pagos-combinados" hidden></div>
+        </div>
+
+        <div class="actions-row confirm-zone flex flex-col gap-2 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant">
+          <button
+            type="button"
+            id="pos-cobrar-directo-btn"
+            class="btn btn--cobalt pos-cta-primary btn-confirm-cobro cobro-requires-turno w-full"
+            data-shortcut-f4
+            {% if not turno %}disabled aria-disabled="true" title="Requiere Turno de Caja abierto (F8)"{% endif %}
+          >Confirmar Cobro (F4)</button>
+          <button type="submit" id="pos-submit-btn" class="btn btn-secondary pos-cta-secondary w-full" data-shortcut-f6>Enviar a Cola POS (F6)</button>
+        </div>
+      </form>
+
+      <div id="pos-feedback" class="alert" aria-live="polite"></div>
+      <div id="pos-error-alert" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
+
+      <div id="pos-post-cobro-card" class="rounded-lg border border-success/40 bg-success-container/20 p-gutter-md space-y-2" hidden>
+        <h3 class="font-title text-title-md">Venta Confirmada</h3>
+        <p id="pos-post-cobro-resumen" class="text-body-sm tabular-nums"></p>
+        <button type="button" class="btn btn-secondary" data-print-doc>Imprimir comprobante</button>
+      </div>
+    </aside>
+  </div>
+
+  <dialog id="modal-pos-turno" class="modal" aria-labelledby="modal-pos-turno-title">
     {% if turno %}
-    <dialog id="modal-pos-movimiento" class="modal" aria-labelledby="modal-pos-movimiento-title">
       <div class="modal-header dlg-head">
-        <h2 id="modal-pos-movimiento-title" class="font-title text-title-md">Movimiento de Caja (Turno #{{ turno.id }})</h2>
+        <h2 id="modal-pos-turno-title" class="font-title text-title-md">Cerrar Turno #{{ turno.id }} (Arqueo Ciego)</h2>
       </div>
       <div class="modal-body dlg-body">
-        <form id="pos-movimiento-form" class="form-grid" hx-post="/caja/turnos/movimientos" hx-target="#pos-movimiento-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+        <p class="text-light-on-surface-variant dark:text-dark-on-surface-variant">Contá e ingresá solo el efectivo físico declarado. Los medios no efectivos se suman automáticamente al cerrar y el saldo teórico permanece oculto para el operador.</p>
+        <form id="pos-cerrar-turno-form" class="form-grid" hx-post="/caja/turnos/cerrar" hx-target="#pos-turno-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
           <input type="hidden" name="turno_id" value="{{ turno.id }}">
           <div class="field">
-            <label for="pos-mov-tipo">Tipo</label>
-            <select id="pos-mov-tipo" name="tipo" autofocus>
-              <option value="INGRESO">INGRESO</option>
-              <option value="RETIRO">RETIRO</option>
-            </select>
+            <label for="pos-cierre-conteo">Conteo físico ($)</label>
+            <input id="pos-cierre-conteo" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="conteo_fisico_pesos" placeholder="Ej: 25000,00" required>
           </div>
-          <div class="field">
-            <label for="pos-mov-monto">Monto ($)</label>
-            <input id="pos-mov-monto" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="monto_pesos" placeholder="Ej: 500,00" required>
-          </div>
-          <div class="field">
-            <label for="pos-mov-motivo">Motivo</label>
-            <input id="pos-mov-motivo" type="text" name="motivo" required>
-          </div>
-          <div id="pos-movimiento-feedback" aria-live="polite"></div>
+          <div id="pos-turno-feedback" aria-live="polite"></div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-movimiento">Cancelar</button>
-            <button type="submit" class="btn btn-secondary">Registrar Movimiento</button>
+            <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-turno" autofocus>Cancelar</button>
+            <button type="submit" class="btn btn-danger">Confirmar Cierre</button>
           </div>
         </form>
       </div>
-    </dialog>
-    {% endif %}
-
-    {{ ui.doc_interno_dialog(username) }}
-
-    <dialog id="modal-pos-nuevo-cliente" class="modal" aria-labelledby="modal-pos-nuevo-cliente-title">
+    {% else %}
       <div class="modal-header dlg-head">
-        <h2 id="modal-pos-nuevo-cliente-title" class="font-title text-title-md">Nuevo Cliente (Cuenta Corriente)</h2>
+        <h2 id="modal-pos-turno-title" class="font-title text-title-md">Abrir Turno de Caja</h2>
       </div>
       <div class="modal-body dlg-body">
-        <form id="pos-nuevo-cliente-form" class="form-grid" novalidate>
+        <form id="pos-abrir-turno-form" class="form-grid" hx-post="/caja/turnos/abrir" hx-target="#pos-turno-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
           <div class="field">
-            <label for="pos-cli-nombre">Nombre o razón social</label>
-            <input id="pos-cli-nombre" type="text" name="nombre" required autofocus autocomplete="off" aria-invalid="false">
+            <label for="pos-fondo-inicial">Fondo inicial ($)</label>
+            <input id="pos-fondo-inicial" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="fondo_inicial_pesos" placeholder="Ej: 1500,00" autofocus required>
           </div>
-          <div class="field">
-            <label for="pos-cli-documento">DNI / CUIT (opcional)</label>
-            <input id="pos-cli-documento" type="text" name="documento" autocomplete="off" aria-invalid="false">
-          </div>
-          <div class="field">
-            <label for="pos-cli-telefono">Teléfono (opcional)</label>
-            <input id="pos-cli-telefono" type="tel" name="telefono" autocomplete="off">
-          </div>
-          <div class="field">
-            <label for="pos-cli-limite-pesos">Límite de crédito ($)</label>
-            <input id="pos-cli-limite-pesos" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="limite_credito_pesos" value="0" placeholder="Ej: 50000,00" autocomplete="off" aria-invalid="false">
-          </div>
-          <div id="pos-nuevo-cliente-feedback" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
+          <div id="pos-turno-feedback" aria-live="polite"></div>
           <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-nuevo-cliente">Cancelar</button>
-            <button type="submit" id="pos-nuevo-cliente-submit" class="btn btn-primary">Guardar cliente</button>
+            <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-turno">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Abrir Turno</button>
           </div>
         </form>
       </div>
-    </dialog>
+    {% endif %}
+  </dialog>
 
-    <script src="/static/busqueda-hid.js"></script>
-    <script src="/static/pedidos-pos.js"></script>
-  </section>
-</div>
+  {% if turno %}
+  <dialog id="modal-pos-movimiento" class="modal" aria-labelledby="modal-pos-movimiento-title">
+    <div class="modal-header dlg-head">
+      <h2 id="modal-pos-movimiento-title" class="font-title text-title-md">Movimiento de Caja (Turno #{{ turno.id }})</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <form id="pos-movimiento-form" class="form-grid" hx-post="/caja/turnos/movimientos" hx-target="#pos-movimiento-feedback" hx-swap="innerHTML" hx-disabled-elt="find button[type='submit']">
+        <input type="hidden" name="turno_id" value="{{ turno.id }}">
+        <div class="field">
+          <label for="pos-mov-tipo">Tipo</label>
+          <select id="pos-mov-tipo" name="tipo" autofocus>
+            <option value="INGRESO">INGRESO</option>
+            <option value="RETIRO">RETIRO</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pos-mov-monto">Monto ($)</label>
+          <input id="pos-mov-monto" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="monto_pesos" placeholder="Ej: 500,00" required>
+        </div>
+        <div class="field">
+          <label for="pos-mov-motivo">Motivo</label>
+          <input id="pos-mov-motivo" type="text" name="motivo" required>
+        </div>
+        <div id="pos-movimiento-feedback" aria-live="polite"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-movimiento">Cancelar</button>
+          <button type="submit" class="btn btn-secondary">Registrar Movimiento</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+
+  {{ ui.doc_interno_dialog(username) }}
+
+  <dialog id="modal-pos-nuevo-cliente" class="modal" aria-labelledby="modal-pos-nuevo-cliente-title">
+    <div class="modal-header dlg-head">
+      <h2 id="modal-pos-nuevo-cliente-title" class="font-title text-title-md">Nuevo Cliente (Cuenta Corriente)</h2>
+    </div>
+    <div class="modal-body dlg-body">
+      <form id="pos-nuevo-cliente-form" class="form-grid" novalidate>
+        <div class="field">
+          <label for="pos-cli-nombre">Nombre o razón social</label>
+          <input id="pos-cli-nombre" type="text" name="nombre" required autofocus autocomplete="off" aria-invalid="false">
+        </div>
+        <div class="field">
+          <label for="pos-cli-documento">DNI / CUIT (opcional)</label>
+          <input id="pos-cli-documento" type="text" name="documento" autocomplete="off" aria-invalid="false">
+        </div>
+        <div class="field">
+          <label for="pos-cli-telefono">Teléfono (opcional)</label>
+          <input id="pos-cli-telefono" type="tel" name="telefono" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="pos-cli-limite-pesos">Límite de crédito ($)</label>
+          <input id="pos-cli-limite-pesos" class="num font-mono tabular-nums" type="text" inputmode="decimal" name="limite_credito_pesos" value="0" placeholder="Ej: 50000,00" autocomplete="off" aria-invalid="false">
+        </div>
+        <div id="pos-nuevo-cliente-feedback" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-modal-close="modal-pos-nuevo-cliente">Cancelar</button>
+          <button type="submit" id="pos-nuevo-cliente-submit" class="btn btn-primary">Guardar cliente</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="/static/busqueda-hid.js"></script>
+  <script src="/static/pedidos-pos.js"></script>
+</section>
 {% endblock %}
