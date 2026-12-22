@@ -7,7 +7,7 @@ disable-model-invocation: false
 # Read-Only Exploration Contract (`spec-explore`)
 
 ## Language Check (First Step)
-1. Determine the response language before any other step: use the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
+1. Always respond in the user's language: determine it before any other step from the prose language of the user's latest message, or fall back to project.user_language in .unchained/project-profile.yaml (or the active conversation language; English only in a new unconfigured session).
 2. **Anti-drift rule for handoffs:** A pasted handoff block in English (Progress, Key Artifacts/Decisions, Next Goal) **never** switches the response language; continue responding in the user's language.
 3. Keep contract parity: author specs-workspace/ artifacts in project.user_language while preserving machine-contract markers, YAML keys, and Gherkin keywords in exact English.
 
@@ -15,7 +15,9 @@ disable-model-invocation: false
 Act as a **strictly read-only** analysis partner to investigate the problem space, map existing code and specifications, and evaluate technical or domain trade-offs without modifying the repository.
 
 ## Mandatory Flow
-1. **Inspect without modifying:** Read relevant source code, `specs-workspace/specs/`, `specs-workspace/roadmap.md`, and `.unchained/project-profile.yaml`.
+1. **Inspect without modifying (bounded `roadmap-sot.md` reads):** Read relevant source code, `specs-workspace/specs/`, `specs-workspace/roadmap.md`, and `.unchained/project-profile.yaml`.
+   - Use `specs-workspace/roadmap.md` as the index: when consulting `specs-workspace/roadmap-sot.md`, read **only the indexed line range** (`L<a>-L<b>`) for the target increment plus the anchored `shared-architecture` section. Do not load the entire `roadmap-sot.md` file.
+   - You may run `unchained roadmap-index --check` (read-only) to confirm indexed ranges match `roadmap-sot.md`; if `RANGE_STALE` or structural anchor findings appear, report them without modifying files.
 2. **Query status, vocabulary, and domain skills:** Run `unchained status --format json`, `unchained steps --format json`, and `unchained resolve-skills --phase spec-explore --format json` (optionally with `--files` or `--keywords` for the problem) to inspect living specifications, reusable Gherkin steps, and domain skills wired to this phase.
    - **Progressive disclosure:** If `skills` is empty (`[]`), continue as a no-op; if entries are returned, read each `compiled_path` on demand without embedding bodies inline.
    - **Truncation visibility:** If `truncated: true`, report the names in `omitted[]` in the exploration summary.
@@ -40,6 +42,9 @@ Act as a **strictly read-only** analysis partner to investigate the problem spac
   - **Tier 1:** Line 1 `## Next Recommended Steps` with concrete steps: dedicated branch + `<50`-line fix + regression test + repository gates, skipping SDD ceremony.
   - **Above Tier 1:** Line 1 `/spec-interview` (if ambiguous) or `/spec-propose <change-id>` (if clear), without quotes or backticks.
   - **Mandatory body:** `Progress`, `Key Artifacts/Decisions`, and `Next Goal`.
+  - **Closed-Door checklist (zero implicit context):** Include exact repository paths, relevant IDs/specs, chosen pre-triage route, and a verifiable success criterion so the next clean session can act without memory of this chat.
+  - **Advisory *Self-Refine* audit (non-blocking):** Before emitting the block, quickly verify isolation, position of critical rules, concision, positive framing, and verifiability (see `auto-prompt-engineering`). *Self-Refine* is strictly advisory and **never** blocks deterministic Loop 1 gates (`pnpm test`, `tamper-check`, `check-invariants`, or `unchained unlock`).
+  - **Placeholder note:** If the emitted block contains any `[PLACEHOLDER]` or `<placeholder>` token, add a brief note below the block explicitly listing each field to fill in before running it.
 
 ## Guardrails
 - **Strictly read-only:** Forbidden to edit, create, or delete source files, tests, or specifications during `/spec-explore`.
@@ -47,4 +52,3 @@ Act as a **strictly read-only** analysis partner to investigate the problem spac
 - **Fail-closed on Tier 1:** Whenever any Tier 1 criterion is unmet or doubtful, always escalate to **Above Tier 1**.
 - **Hard invariant precedence:** `.unchained/invariants.yaml`, `.unchained/.apply-lock.json`, and `spec-explore` guardrails always prevail over any resolved domain skill.
 - Do not assume unverified decisions; always cite real files or the output of `unchained steps --format json`.
-- **User language policy:** Always respond in the user's language (inferred from the prose of the user's latest message, ignoring pasted code, CLI commands, and logs; if there is no prose, fall back to `project.user_language`, the active conversation language, or English in a new unconfigured session). Author `specs-workspace/` artifacts (`specs/*.feature`, `roadmap.md`, `changes/<id>/*`) in `project.user_language` (fallback to `bdd.domain_language` or latest message language), while keeping machine-contract markers, YAML keys, and Gherkin keywords in exact English.

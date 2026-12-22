@@ -1,0 +1,569 @@
+<!DOCTYPE html><html lang="es" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Compras y Proveedores — Mini-ERP</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#760009',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#991B1B',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#1D4ED8',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DBEAFE',
+        'light-on-secondary-container': '#1E3A8A',
+        'light-tertiary': '#003A5C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#E0F2FE',
+        'light-on-tertiary-container': '#0C4A6E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFF8F5',
+        'light-on-background': '#1E1B19',
+        'light-surface': '#FFF8F5',
+        'light-surface-dim': '#E0D8D5',
+        'light-surface-bright': '#FFF8F5',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAF2EE',
+        'light-surface-container': '#F4ECE8',
+        'light-surface-container-high': '#EEE7E3',
+        'light-surface-container-highest': '#E9E1DD',
+        'light-on-surface': '#1E1B19',
+        'light-surface-variant': '#FEDAD6',
+        'light-on-surface-variant': '#59413E',
+        'light-outline': '#8D706D',
+        'light-outline-variant': '#E1BFBB',
+        'light-inverse-surface': '#33302D',
+        'light-inverse-on-surface': '#F7EFEB',
+        'light-inverse-primary': '#FFB4AC',
+        'dark-primary': '#B4C5FF',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#EEEFFF',
+        'dark-secondary': '#93CCFF',
+        'dark-on-secondary': '#003351',
+        'dark-secondary-container': '#3198DC',
+        'dark-on-secondary-container': '#001221',
+        'dark-tertiary': '#B7C8E1',
+        'dark-on-tertiary': '#213145',
+        'dark-tertiary-container': '#5E6E85',
+        'dark-on-tertiary-container': '#E9F0FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#081425',
+        'dark-on-background': '#D8E3FB',
+        'dark-surface': '#081425',
+        'dark-surface-dim': '#081425',
+        'dark-surface-bright': '#2F3A4C',
+        'dark-surface-container-lowest': '#040E1F',
+        'dark-surface-container-low': '#111C2D',
+        'dark-surface-container': '#152031',
+        'dark-surface-container-high': '#1F2A3C',
+        'dark-surface-container-highest': '#2A3548',
+        'dark-on-surface': '#D8E3FB',
+        'dark-surface-variant': '#3A485C',
+        'dark-on-surface-variant': '#B9C7E0',
+        'dark-outline': '#8392A9',
+        'dark-outline-variant': '#3A485C',
+        'dark-inverse-surface': '#D8E3FB',
+        'dark-inverse-on-surface': '#263143',
+        'dark-inverse-primary': '#0053DB',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Public Sans"', 'sans-serif'],
+        'headline': ['"Public Sans"', 'sans-serif'],
+        'title': ['"Public Sans"', 'sans-serif'],
+        'body': ['"Source Sans 3"', 'sans-serif'],
+        'label': ['"Public Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0em', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0em', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0em', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.01em', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.03em', fontWeight: '600' }],
+        'mono-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.01em', fontWeight: '700' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0em', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.01em', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '90ms',
+        'surface-enter': '180ms',
+        'surface-exit': '120ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    @keyframes panelEnter {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes ledgerFlash {
+      0% { background-color: rgba(147, 204, 255, 0.22); }
+      100% { background-color: transparent; }
+    }
+    .anim-enter { animation: panelEnter 180ms cubic-bezier(0.2, 0, 0, 1); }
+    .anim-flash { animation: ledgerFlash 420ms ease-out; }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    @media (prefers-reduced-motion: reduce) {
+      .anim-enter, .anim-flash { animation: none !important; }
+      button:active:not(:disabled) { transform: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Sidebar Rail (ADMIN — identical shell) -->
+    <aside class="w-56 shrink-0 min-h-[1024px] bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between" aria-label="Navegación principal" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="w-8 h-8 rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-mono text-mono-md flex items-center justify-center shrink-0" aria-hidden="true">ME</span>
+            <div class="flex flex-col">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight">Mini-ERP</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">LAN v1.4</span>
+            </div>
+          </div>
+          <span class="px-gutter-xs py-0.5 rounded-xs bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-mono-sm" data-design-text-token="mono-sm">ADMIN</span>
+        </div>
+
+        <nav class="p-gutter-sm flex flex-col gap-gutter-xs" aria-label="Módulos de administración">
+          <span data-design-text-token="label-sm" class="px-gutter-sm pt-gutter-sm pb-gutter-xs font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Administración</span>
+          <a href="#panel" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">analytics</span>
+            <span data-design-text-token="label-lg">Panel Gerencial</span>
+          </a>
+          <a href="#alertas" class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">warning</span>
+              <span data-design-text-token="label-lg">Alertas</span>
+            </span>
+            <span data-design-text-token="mono-sm" class="px-gutter-xs rounded-xs bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-mono text-mono-sm tabular-nums">4</span>
+          </a>
+          <a href="#inventario" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg">Inventario y Stock</span>
+          </a>
+          <a href="#compras" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">receipt_long</span>
+            <span data-design-text-token="label-lg">Compras</span>
+          </a>
+          <a href="#proveedores" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">local_shipping</span>
+            <span data-design-text-token="label-lg">Proveedores</span>
+          </a>
+          <a href="#remarcador" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">sell</span>
+            <span data-design-text-token="label-lg">Remarcador</span>
+          </a>
+          <a href="#codigos" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">barcode</span>
+            <span data-design-text-token="label-lg">Códigos &amp; SKU</span>
+          </a>
+          <a href="#medios-pago" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">credit_card</span>
+            <span data-design-text-token="label-lg">Medios de Pago</span>
+          </a>
+          <a href="#backups" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">database</span>
+            <span data-design-text-token="label-lg">Backups 3-2-1</span>
+          </a>
+          <a href="#sistema" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">tune</span>
+            <span data-design-text-token="label-lg">Sistema</span>
+          </a>
+
+          <span data-design-text-token="label-sm" class="px-gutter-sm pt-gutter-md pb-gutter-xs font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline-variant dark:border-dark-outline-variant mt-gutter-sm">Operación</span>
+          <a href="#caja" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">point_of_sale</span>
+            <span data-design-text-token="label-lg">Caja &amp; Turnos</span>
+          </a>
+          <a href="#pos" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">storefront</span>
+            <span data-design-text-token="label-lg">Mostrador POS</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+        <div class="flex flex-col">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">M. Benítez</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sesión local</span>
+        </div>
+        <button type="button" aria-label="Cerrar sesión" class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- Compact Utility Topbar -->
+      <header class="h-12 px-gutter-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-lg">
+        <div class="flex items-center gap-gutter-md">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-xs bg-success-container text-on-success-container font-mono text-mono-sm" data-design-text-token="mono-sm">
+            <span class="material-symbols-outlined text-label-lg" aria-hidden="true">check_circle</span>
+            /health 200 OK · WAL
+          </span>
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">
+            Turno #42 abierto · Caja 01
+          </span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <button id="theme-toggle" type="button" aria-label="Alternar tema claro u oscuro" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <span id="theme-toggle-icon" class="material-symbols-outlined text-label-lg" aria-hidden="true">dark_mode</span>
+            <span id="theme-toggle-label" data-design-text-token="mono-sm">Plano Nocturno</span>
+          </button>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">20/12/2026 · 11:28</span>
+        </div>
+      </header>
+
+      <!-- Page Content -->
+      <main class="flex-1 p-gutter-xl flex flex-col gap-gutter-xl max-w-7xl w-full">
+
+        <!-- Header & Actions -->
+        <div class="flex flex-wrap items-end justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">Compras y Proveedores</h1>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Carga de facturas con cálculo en cascada, pagos imputados a caja y comparador por Costo Aterrizado.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-lg border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Nuevo proveedor</span>
+            </button>
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg border border-light-primary dark:border-dark-primary hover:bg-light-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-secondary dark:focus-visible:outline-dark-secondary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+              <span data-design-text-token="label-lg">Cargar factura</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3-Card Summary Strip -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch" aria-label="Resumen de compras">
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Compras del mes</h2>
+              <span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm">18 facturas</span>
+            </header>
+            <p data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">$ 4.820.300,00</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Percepciones discriminadas del costo unitario</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Deuda a proveedores</h2>
+              <span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm">Venc. 48h</span>
+            </header>
+            <p id="kpi-deuda" data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-error dark:text-dark-error tabular-nums">$ 312.450,00</p>
+            <p id="kpi-deuda-sub" data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2 comprobantes pendientes de cancelación</p>
+          </article>
+
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">Proveedores activos</h2>
+              <span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-success-container text-on-success-container font-label text-label-sm">14 cuentas</span>
+            </header>
+            <p data-design-text-token="mono-lg" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">Half-Up</p>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Prevalencia de Ganancia Objetivo por SKU</p>
+          </article>
+        </section>
+
+        <!-- Split Workbench: Left (Invoices & Cascade) / Right (Landed Cost Comparator) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+          <!-- Left Column: Facturas de Compra (7 cols) -->
+          <section class="lg:col-span-7 flex flex-col gap-gutter-md" aria-labelledby="facturas-heading">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <h2 id="facturas-heading" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Últimas facturas de compra</h2>
+              <div class="inline-flex items-center p-gutter-xs rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant gap-gutter-xs" role="group" aria-label="Filtrar facturas">
+                <button type="button" data-inv-filter="ALL" class="inv-tab-btn px-gutter-sm py-0.5 rounded-xs font-label text-label-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant">Todas</button>
+                <button type="button" data-inv-filter="PEND" class="inv-tab-btn px-gutter-sm py-0.5 rounded-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pendientes</button>
+                <button type="button" data-inv-filter="PAGADA" class="inv-tab-btn px-gutter-sm py-0.5 rounded-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Pagadas</button>
+              </div>
+            </div>
+
+            <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded overflow-hidden">
+              <table class="w-full border-collapse text-left">
+                <thead class="bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-gutter-lg py-gutter-sm"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Comprobante</span></th>
+                    <th scope="col" class="px-gutter-md py-gutter-sm"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Proveedor</span></th>
+                    <th scope="col" class="px-gutter-md py-gutter-sm"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Estado</span></th>
+                    <th scope="col" class="px-gutter-md py-gutter-sm text-right"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Total ($)</span></th>
+                    <th scope="col" class="px-gutter-lg py-gutter-sm text-right"><span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-light-on-surface-variant dark:text-dark-on-surface-variant">Acción</span></th>
+                  </tr>
+                </thead>
+                <tbody id="inv-list-tbody" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                  <tr data-inv-state="PEND" class="inv-row hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-sm">
+                      <div data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">A 0004-00018921</div>
+                      <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">18/12/2026 · Vence 22/12</div>
+                    </td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Ferretería Sur S.A.</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container font-label text-label-sm whitespace-nowrap">Pendiente</span></td>
+                    <td class="px-gutter-md py-gutter-sm text-right"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">$ 184.200,00</span></td>
+                    <td class="px-gutter-lg py-gutter-sm text-right">
+                      <button type="button" data-amount="184200" class="pay-inv-btn px-gutter-md py-gutter-xs rounded-sm bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change ease-state-change whitespace-nowrap">
+                        <span data-design-text-token="label-lg">Pagar</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <tr data-inv-state="PEND" class="inv-row hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-sm">
+                      <div data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">A 0002-00044109</div>
+                      <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">16/12/2026 · Vence 26/12</div>
+                    </td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Bulonera Central</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-warning-container text-on-warning-container font-label text-label-sm whitespace-nowrap">Parcial</span></td>
+                    <td class="px-gutter-md py-gutter-sm text-right"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">$ 128.250,00</span></td>
+                    <td class="px-gutter-lg py-gutter-sm text-right">
+                      <button type="button" data-amount="128250" class="pay-inv-btn px-gutter-md py-gutter-xs rounded-sm bg-light-secondary dark:bg-dark-secondary text-light-on-secondary dark:text-dark-on-secondary font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change ease-state-change whitespace-nowrap">
+                        <span data-design-text-token="label-lg">Pagar</span>
+                      </button>
+                    </td>
+                  </tr>
+
+                  <tr data-inv-state="PAGADA" class="inv-row hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container transition-colors duration-state-change ease-state-change">
+                    <td class="px-gutter-lg py-gutter-sm">
+                      <div data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">A 0008-00009312</div>
+                      <div data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">12/12/2026 · Contado</div>
+                    </td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Distribuidora Oeste</span></td>
+                    <td class="px-gutter-md py-gutter-sm"><span data-design-text-token="label-sm" class="px-gutter-sm py-0.5 rounded-xs bg-success-container text-on-success-container font-label text-label-sm whitespace-nowrap">Pagada</span></td>
+                    <td class="px-gutter-md py-gutter-sm text-right"><span data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">$ 412.800,00</span></td>
+                    <td class="px-gutter-lg py-gutter-sm text-right">
+                      <button type="button" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change whitespace-nowrap">
+                        <span data-design-text-token="label-lg">Ver</span>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- Right Column: Comparador por Costo Aterrizado (5 cols) -->
+          <aside class="lg:col-span-5 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md" aria-labelledby="comparador-heading">
+            <div class="flex flex-col gap-gutter-xs">
+              <h2 id="comparador-heading" data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Comparador por Costo Aterrizado</h2>
+              <label class="flex flex-col gap-gutter-xs mt-gutter-xs">
+                <span class="sr-only">Seleccionar producto a comparar</span>
+                <select id="landed-sku-select" class="w-full px-gutter-sm py-gutter-xs rounded-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface focus:border-light-secondary dark:focus:border-dark-secondary focus:ring-1 focus:ring-light-secondary dark:focus:ring-dark-secondary">
+                  <option value="7790123456011">7790123456011 · Disco Corte Tyrolit 115mm</option>
+                  <option value="7790441009023">7790441009023 · Cemento Loma Negra 50kg</option>
+                  <option value="7791122004890">7791122004890 · Cable Unipolar 2.5mm x10m</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="landed-list" class="flex flex-col gap-gutter-sm">
+              <!-- Rendered by inline script -->
+            </div>
+
+            <div class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Ganancia Objetivo: <strong id="landed-margin" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">48,0 %</strong></span>
+              <span id="landed-suggested" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-primary dark:text-dark-primary tabular-nums">Sugerido: $ 3.250,00</span>
+            </div>
+          </aside>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const themeBtn = document.getElementById('theme-toggle');
+      const themeIcon = document.getElementById('theme-toggle-icon');
+      const themeLabel = document.getElementById('theme-toggle-label');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          themeIcon.textContent = isDark ? 'dark_mode' : 'light_mode';
+          themeLabel.textContent = isDark ? 'Plano Nocturno' : 'Papel Técnico';
+        });
+      }
+
+      const COMPARE = {
+        '7790123456011': {
+          margin: '48,0 %',
+          suggested: '$ 3.250,00',
+          offers: [
+            { name: 'Ferretería Sur S.A.', base: '$ 1.980,00', flete: '$ 170,00', total: '$ 2.150,00', best: true },
+            { name: 'Bulonera Central', base: '$ 2.090,00', flete: '$ 220,00', total: '$ 2.310,00', best: false },
+            { name: 'Distribuidora Oeste', base: '$ 2.250,00', flete: '$ 190,00', total: '$ 2.440,00', best: false }
+          ]
+        },
+        '7790441009023': {
+          margin: '41,6 %',
+          suggested: '$ 11.900,00',
+          offers: [
+            { name: 'Corralón del Norte', base: '$ 7.600,00', flete: '$ 800,00', total: '$ 8.400,00', best: true },
+            { name: 'Distribuidora Oeste', base: '$ 7.950,00', flete: '$ 950,00', total: '$ 8.900,00', best: false }
+          ]
+        },
+        '7791122004890': {
+          margin: '44,9 %',
+          suggested: '$ 14.200,00',
+          offers: [
+            { name: 'Electro Mayorista BA', base: '$ 9.350,00', flete: '$ 450,00', total: '$ 9.800,00', best: true },
+            { name: 'Ferretería Sur S.A.', base: '$ 9.800,00', flete: '$ 400,00', total: '$ 10.200,00', best: false }
+          ]
+        }
+      };
+
+      function renderCompare(sku) {
+        const data = COMPARE[sku] || COMPARE['7790123456011'];
+        const list = document.getElementById('landed-list');
+        document.getElementById('landed-margin').textContent = data.margin;
+        document.getElementById('landed-suggested').textContent = 'Sugerido: ' + data.suggested;
+        list.innerHTML = data.offers.map((o) => o.best ? `
+          <div class="p-gutter-md rounded-sm bg-success-container/40 dark:bg-dark-surface-container-high border border-success dark:border-success-container flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <div class="flex items-center gap-gutter-sm">
+                <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">${o.name}</span>
+                <span data-design-text-token="label-sm" class="px-gutter-xs py-0.5 rounded-xs bg-success-container text-on-success-container font-label text-label-sm whitespace-nowrap">Mejor costo</span>
+              </div>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Base ${o.base} + Flete ${o.flete}</span>
+            </div>
+            <strong data-design-text-token="mono-md" class="font-mono text-mono-md text-success dark:text-success-container tabular-nums whitespace-nowrap">${o.total}</strong>
+          </div>
+        ` : `
+          <div class="p-gutter-md rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">${o.name}</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Base ${o.base} + Flete ${o.flete}</span>
+            </div>
+            <strong data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums whitespace-nowrap">${o.total}</strong>
+          </div>
+        `).join('');
+        list.classList.remove('anim-enter');
+        void list.offsetWidth;
+        list.classList.add('anim-enter');
+      }
+
+      const sel = document.getElementById('landed-sku-select');
+      if (sel) {
+        sel.addEventListener('change', () => renderCompare(sel.value));
+        renderCompare(sel.value);
+      }
+
+      let deuda = 312450;
+      let pendCount = 2;
+
+      document.querySelectorAll('.pay-inv-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const row = btn.closest('tr');
+          const amt = Number(btn.getAttribute('data-amount')) || 0;
+          deuda = Math.max(0, deuda - amt);
+          pendCount = Math.max(0, pendCount - 1);
+          const kpiDeuda = document.getElementById('kpi-deuda');
+          kpiDeuda.textContent = '$ ' + deuda.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          kpiDeuda.classList.remove('anim-flash'); void kpiDeuda.offsetWidth; kpiDeuda.classList.add('anim-flash');
+          document.getElementById('kpi-deuda-sub').textContent = pendCount === 0
+            ? 'Sin comprobantes pendientes de cancelación'
+            : `${pendCount} comprobante pendiente de cancelación`;
+
+          row.setAttribute('data-inv-state', 'PAGADA');
+          row.classList.remove('anim-flash'); void row.offsetWidth; row.classList.add('anim-flash');
+          const badge = row.querySelector('td:nth-child(3) span');
+          if (badge) {
+            badge.className = 'px-gutter-sm py-0.5 rounded-xs bg-success-container text-on-success-container font-label text-label-sm whitespace-nowrap anim-enter';
+            badge.textContent = 'Pagada';
+          }
+          btn.outerHTML = '<button type="button" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg whitespace-nowrap">Ver</button>';
+        });
+      });
+
+      document.querySelectorAll('.inv-tab-btn').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const f = tab.getAttribute('data-inv-filter');
+          document.querySelectorAll('.inv-tab-btn').forEach((t) => {
+            t.className = 'inv-tab-btn px-gutter-sm py-0.5 rounded-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+          });
+          tab.className = 'inv-tab-btn px-gutter-sm py-0.5 rounded-xs font-label text-label-sm bg-light-surface-container-lowest dark:bg-dark-surface-container-high text-light-primary dark:text-dark-primary border border-light-outline-variant dark:border-dark-outline-variant';
+          document.querySelectorAll('.inv-row').forEach((r) => {
+            const hide = f !== 'ALL' && r.getAttribute('data-inv-state') !== f;
+            r.hidden = hide;
+            if (!hide) {
+              r.classList.remove('anim-enter');
+              void r.offsetWidth;
+              r.classList.add('anim-enter');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

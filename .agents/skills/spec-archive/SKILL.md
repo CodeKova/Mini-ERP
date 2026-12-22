@@ -26,7 +26,8 @@ Integrate verified deltas into living specifications (`specs-workspace/specs/`) 
 ## 3. Post-Archive Validation and Automatic Terminal Actions
 - Immediately after archiving, validate the full living specification corpus with:
   - `unchained lint --corpus` (for example, `unchained lint specs-workspace/specs --corpus`).
-- If all repository gates are green, automatically execute terminal actions (merge the change branch into `main`, `pnpm build`, and `unchained sync --update-lock`) and report the exact result.
+- Verify that the project's BDD runner/harness (e.g., `tests/bdd.rs` in Rust with `cucumber-rs`, or equivalent in other stacks) points to `specs-workspace/specs/` so living specifications remain the single executable source of truth without a parallel desynchronized `features/` directory.
+- If all repository gates are green, automatically execute terminal actions (merge the change branch into `main`, run the repository's native build/verification command if applicable — e.g., `cargo test`, `pytest`, or the configured project build script — and run `unchained sync --update-lock`) and report the exact result.
 
 ## 4. Closing Recommended Handoff (LLM in `text` Block)
 - Inspect `specs-workspace/roadmap.md` to select the next pending capability (or `/spec-roadmap` if the roadmap is empty).

@@ -13,9 +13,6 @@
 /.sepa-import/
 /*.zip
 
-# Referencia local de diseño Stitch (no versionar HTMLs con CDN)
-/stitch_professional_erp_frontend_interface/
-
 # Python bytecode
 __pycache__/
 *.pyc

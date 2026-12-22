@@ -139,3 +139,59 @@ skills:
       - unwire
       - resolve-skills
       - wires
+  - name: auto-prompt-engineering
+    source: .unchained/skills/auto-prompt-engineering/SKILL.md
+    disable_model_invocation: false
+    tags:
+      - prompt-engineering
+      - handoff
+      - delegation
+      - self-refine
+    keywords:
+      - prompt
+      - handoff
+      - delegation
+      - xml
+      - self-refine
+      - ape
+  - name: spec-autopilot
+    source: .unchained/skills/spec-autopilot/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - autopilot
+      - swarm
+      - orchestration
+    keywords:
+      - autopilot
+      - swarm
+      - waves
+      - lane
+      - gatekeeper
+  - name: spec-autoroadmap
+    source: .unchained/skills/spec-autoroadmap/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - autoroadmap
+      - roadmap
+      - swarm
+      - orchestration
+    keywords:
+      - autoroadmap
+      - roadmap
+      - queue
+      - topological
+      - pilot
+  - name: spec-laya
+    source: .unchained/skills/spec-laya/SKILL.md
+    disable_model_invocation: true
+    tags:
+      - laya
+      - sidecar
+      - calibration
+    keywords:
+      - laya
+      - sidecar
+      - setup
+      - calibrate
+      - heads
+      - doctor
